@@ -513,7 +513,7 @@ func TestLabFavorites(t *testing.T) {
 			c, _ := x.e.Conn(n)
 			x.sync()
 			key := x.e.Lib().W.source(n).Snap
-			it, user := key.Items[slices.IndexFunc(key.Items, func(i model.Item) bool { return i.Name == "Charade" })], key.Users[0]
+			it, user := key.Items[slices.IndexFunc(key.Items, func(i model.Item) bool { return i.Kind == model.Movie })], key.Users[0]
 			kept := func() bool {
 				x.sync()
 				l := x.e.Lib()
