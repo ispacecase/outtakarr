@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/ispacecase/reclaimarr/internal/fsx"
+	"github.com/ispacecase/reclaimarr/internal/press"
 )
 
 type Allow struct {
@@ -208,6 +209,18 @@ func (s *Server) do(ctx context.Context, c call) (any, error) {
 		return l.Hold(ctx, x.Discard)
 	case "tidy":
 		return l.Tidy(ctx, x.Paths)
+	case "studio":
+		return l.Studio(ctx)
+	case "taste":
+		return l.Taste(ctx, x.Press)
+	case "press":
+		return l.Press(ctx, x.Press)
+	case "steer":
+		change(x.Press.Op + " " + x.Do)
+		return nil, l.Steer(ctx, x.Press.Op, x.Do)
+	case "trade":
+		change(x.Pair.Other)
+		return l.Trade(ctx, x.Pair)
 	}
 	return nil, errors.New("this helper is older than Reclaimarr; update it")
 }
@@ -218,6 +231,8 @@ type args struct {
 	Discard fsx.Discard `json:"discard,omitzero"`
 	Move    fsx.Move    `json:"move,omitzero"`
 	Pair    fsx.Pair    `json:"pair,omitzero"`
+	Press   fsx.Press   `json:"press,omitzero"`
+	Do      string      `json:"do,omitempty"`
 }
 
 // Remote is the other end: the same operations, on a machine somewhere else.
@@ -329,6 +344,21 @@ func (m *Remote) Hold(ctx context.Context, d fsx.Discard) (o fsx.Outcome, err er
 }
 func (m *Remote) Tidy(ctx context.Context, ds []string) (o []string, err error) {
 	return o, m.ask(ctx, "tidy", args{Paths: ds}, true, &o)
+}
+func (m *Remote) Studio(ctx context.Context) (o press.Studio, err error) {
+	return o, m.ask(ctx, "studio", args{}, false, &o)
+}
+func (m *Remote) Taste(ctx context.Context, p fsx.Press) (o *press.Taste, err error) {
+	return o, m.ask(ctx, "taste", args{Press: p}, false, &o)
+}
+func (m *Remote) Press(ctx context.Context, p fsx.Press) (o fsx.Pressed, err error) {
+	return o, m.ask(ctx, "press", args{Press: p}, false, &o)
+}
+func (m *Remote) Steer(ctx context.Context, op, do string) error {
+	return m.ask(ctx, "steer", args{Press: fsx.Press{Op: op}, Do: do}, true, nil)
+}
+func (m *Remote) Trade(ctx context.Context, p fsx.Pair) (o fsx.Outcome, err error) {
+	return o, m.ask(ctx, "trade", args{Pair: p}, true, &o)
 }
 
 var _ fsx.FS = (*Remote)(nil)

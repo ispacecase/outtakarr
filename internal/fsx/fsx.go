@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/ispacecase/reclaimarr/internal/press"
 )
 
 type Root struct {
@@ -99,6 +101,11 @@ type FS interface {
 	Join(ctx context.Context, p Pair) (Outcome, error)         // replace Other with a link to Keep, keeping the old copy in the bin
 	Hold(ctx context.Context, d Discard) (Outcome, error)      // an extra link in the bin, so a replacement cannot destroy it
 	Tidy(ctx context.Context, dirs []string) ([]string, error) // remove folders only if empty
+	Studio(ctx context.Context) (press.Studio, error)          // what could make files smaller there
+	Taste(ctx context.Context, p Press) (*press.Taste, error)  // try a few seconds
+	Press(ctx context.Context, p Press) (Pressed, error)       // start, or ask how it is going
+	Steer(ctx context.Context, op, do string) error
+	Trade(ctx context.Context, p Pair) (Outcome, error) // Keep, in the bin, and Other change places
 }
 
 var (
