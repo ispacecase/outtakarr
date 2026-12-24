@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ispacecase/reclaimarr/internal/core"
+	"github.com/ispacecase/reclaimarr/internal/model"
 )
 
 // pickSmaller starts replacing a title with the first smaller version on offer and returns the plan.
@@ -178,6 +179,51 @@ func TestSwapFetchRefused(t *testing.T) {
 	r.w.Fail["grab"] = errors.New("no")
 	r.wait(r.e.Run(bg, "me", p.ID))
 	if s := r.e.Swaps()[0]; s.State != "stuck" || r.w.Shown() != before {
+		t.Fatalf("%+v", s)
+	}
+}
+
+// A release that is already here, seeding on from an earlier swap, is used as it is instead of fetched again.
+func TestSwapWithWhatIsAlreadyHere(t *testing.T) {
+	r := newRig(t)
+	r.w.Now = r.e.Clock()
+	r.e.Clock = func() time.Time { return r.w.Now }
+	row := swappable(r)
+	o, _ := r.e.Smaller(bg, row.Key)
+	pick := o.Releases[1]
+	r.w.mu.Lock()
+	var like model.Job
+	for _, j := range r.w.JobsL {
+		if j.Complete && !j.Busy {
+			like = j
+			break
+		}
+	}
+	title := ""
+	for _, x := range r.w.TitlesL {
+		if x.Name == row.Title && len(x.Files) > 0 {
+			title = x.ID
+		}
+	}
+	like.ID, like.Name, like.Size = "dlb"+title, pick.Title, pick.Size
+	r.w.JobsL = append(r.w.JobsL, like)
+	r.w.Offers[like.ID] = pick
+	r.w.mu.Unlock()
+	r.e.SyncAll(bg)
+	p, err := r.e.PreviewSwap(bg, "me", "replace", core.Choice{Rows: []string{row.Key}, Get: pick.ID})
+	if err != nil || len(p.Blocks) > 0 {
+		t.Fatal(err, p)
+	}
+	if s := p.Steps[len(p.Steps)-1].Text; !strings.Contains(s, "already") {
+		t.Fatal(s)
+	}
+	if x := r.wait(r.e.Run(bg, "me", p.ID)); x.State != "done" {
+		t.Fatalf("%+v", x)
+	}
+	if len(r.w.Coming) > 0 {
+		t.Fatal("it was fetched again")
+	}
+	if s := r.follow(); s.State != "ready" {
 		t.Fatalf("%+v", s)
 	}
 }

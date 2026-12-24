@@ -411,6 +411,17 @@ func safeOp(op string) bool {
 	return true
 }
 
+// ErrOwner: Linux gives a second name only to files that are one's own, or that one may write to.
+var ErrOwner = errors.New("this file belongs to another user on the server, so no second name could be made for it. Run Reclaimarr as the user that owns the media, or let its group write to the files")
+
+func link(ofd int, on string, nfd int, nn string) error {
+	err := unix.Linkat(ofd, on, nfd, nn, 0)
+	if errors.Is(err, unix.EPERM) {
+		return ErrOwner
+	}
+	return err
+}
+
 func rename(ofd int, on string, nfd int, nn string) error {
 	err := unix.Renameat2(ofd, on, nfd, nn, unix.RENAME_NOREPLACE)
 	switch {
@@ -795,7 +806,7 @@ func (l *Local) Join(ctx context.Context, p Pair) (Outcome, error) {
 	}
 	defer unix.Close(b)
 	// Build the new link in the bin, then swap the two in one step, so the path is never missing.
-	if err := unix.Linkat(k.dir, k.name, b, o.name, 0); err != nil {
+	if err := link(k.dir, k.name, b, o.name); err != nil {
 		return out, err
 	}
 	if err := unix.Renameat2(b, o.name, o.dir, o.name, unix.RENAME_EXCHANGE); err != nil {
@@ -834,7 +845,7 @@ func (l *Local) Hold(ctx context.Context, d Discard) (Outcome, error) {
 		return out, err
 	}
 	defer unix.Close(b)
-	if err := unix.Linkat(s.dir, s.name, b, s.name, 0); err != nil && !errors.Is(err, unix.EEXIST) {
+	if err := link(s.dir, s.name, b, s.name); err != nil && !errors.Is(err, unix.EEXIST) {
 		return out, err
 	}
 	if _, err := check(b, s.name, d.Want); err != nil {

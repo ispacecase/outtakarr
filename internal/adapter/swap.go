@@ -2,6 +2,7 @@ package adapter
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/url"
@@ -106,8 +107,11 @@ func (a *arr) arrivals(ctx context.Context, t model.Title, download string) ([]m
 	if download == "" {
 		return nil, nil, errors.New("the download is not known yet")
 	}
+	if _, err := hex.DecodeString(download); err == nil { // a torrent's; news servers' own numbers mind their capitals
+		download = strings.ToUpper(download)
+	}
 	var raw []json.RawMessage
-	if err := a.get(ctx, a.p("manualimport"), url.Values{"downloadId": {strings.ToUpper(download)}, "filterExistingFiles": {"false"}}, &raw); err != nil {
+	if err := a.get(ctx, a.p("manualimport"), url.Values{"downloadId": {download}, "filterExistingFiles": {"false"}}, &raw); err != nil {
 		return nil, nil, err
 	}
 	var fs []model.MFile
@@ -148,7 +152,7 @@ func (a *arr) arrivals(ctx context.Context, t model.Title, download string) ([]m
 			continue
 		}
 		n, _ := strconv.Atoi(t.ID)
-		m := map[string]any{"path": x.Path, a.f.idParam: n, "quality": x.Quality, "downloadId": strings.ToUpper(download), "indexerFlags": x.IndexerFlags}
+		m := map[string]any{"path": x.Path, a.f.idParam: n, "quality": x.Quality, "downloadId": download, "indexerFlags": x.IndexerFlags}
 		if x.FolderName != "" {
 			m["folderName"] = x.FolderName
 		}

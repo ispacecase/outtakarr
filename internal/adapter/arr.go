@@ -3,6 +3,7 @@ package adapter
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -348,7 +349,7 @@ func (a *arr) queue(ctx context.Context, s *model.Snapshot) error {
 			return err
 		}
 		for _, r := range q.Records {
-			i := model.QueueItem{Conn: a.c.ID, ID: string(r.ID), TitleID: string(r.MovieID + r.SeriesID + r.ArtistID + r.AuthorID), DownloadID: strings.ToLower(r.DownloadID), Name: r.Title, Path: r.OutputPath, State: "downloading", Left: int64(r.Sizeleft)}
+			i := model.QueueItem{Conn: a.c.ID, ID: string(r.ID), TitleID: string(r.MovieID + r.SeriesID + r.ArtistID + r.AuthorID), DownloadID: downloadID(r.DownloadID), Name: r.Title, Path: r.OutputPath, State: "downloading", Left: int64(r.Sizeleft)}
 			switch strings.ToLower(r.TrackedDownloadState) {
 			case "importpending", "importing", "imported":
 				i.State = "importing"
@@ -393,7 +394,7 @@ func (a *arr) history(ctx context.Context, s *model.Snapshot) error {
 			return err
 		}
 		for _, r := range h.Records {
-			e := model.Event{Conn: a.c.ID, ID: string(r.ID), TitleID: string(r.MovieID + r.SeriesID + r.ArtistID + r.AuthorID), UnitID: string(r.EpisodeID + r.TrackID + r.BookID), DownloadID: strings.ToLower(r.DownloadID), Name: r.SourceTitle, Type: "other"}
+			e := model.Event{Conn: a.c.ID, ID: string(r.ID), TitleID: string(r.MovieID + r.SeriesID + r.ArtistID + r.AuthorID), UnitID: string(r.EpisodeID + r.TrackID + r.BookID), DownloadID: downloadID(r.DownloadID), Name: r.SourceTitle, Type: "other"}
 			if t := iso(r.Date); t != nil {
 				e.At = *t
 			}
@@ -686,4 +687,13 @@ func (a *arr) Art(ctx context.Context, id string) ([]byte, error) {
 	where := map[string]string{"lidarr": "artist/", "readarr": "author/"}[a.c.Kind]
 	b, _, err := a.do(ctx, req{path: a.p("mediacover/%s%s/poster.jpg", where, url.PathEscape(id))})
 	return b, err
+}
+
+// downloadID writes a torrent's number the way torrent programs do. News servers' numbers mind their capitals and
+// stay as they are.
+func downloadID(id string) string {
+	if _, err := hex.DecodeString(id); err == nil {
+		return strings.ToLower(id)
+	}
+	return id
 }

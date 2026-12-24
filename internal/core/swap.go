@@ -38,6 +38,7 @@ type Swap struct {
 	Note     string        `json:"note,omitempty"`
 	Lost     []string      `json:"lost,omitempty"` // languages the new one turned out not to have
 	Download string        `json:"download,omitempty"`
+	Here     bool          `json:"here,omitempty"` // the download was already there, so no queue will mention it
 	Looked   time.Time     `json:"looked,omitzero"`
 	Placed   time.Time     `json:"placed,omitzero"`
 	Hidden   bool          `json:"hidden,omitempty"`
@@ -288,11 +289,26 @@ func (e *Engine) replacePlan(ctx context.Context, c Choice) (*Plan, error) {
 	if on, watched := watching(t, units); on {
 		p.Steps = append(p.Steps, Step{Kind: "unmonitor", Conn: t.Conn, Target: t.ID, Name: name, Units: watched, IDs: t.IDs, Text: "Tell " + src.Name + " to stop looking for a better version, or it would fetch the big one again"})
 	}
-	p.Steps = append(p.Steps, Step{Kind: "grab", Conn: t.Conn, Target: t.ID, Name: r.Title, Dest: c.Get, Alloc: r.Size, Text: fmt.Sprintf("Have %s download “%s”, %s", src.Name, r.Title, Bytes(r.Size))})
+	get := Step{Kind: "grab", Conn: t.Conn, Target: t.ID, Name: r.Title, Dest: c.Get, Alloc: r.Size, Text: fmt.Sprintf("Have %s download “%s”, %s", src.Name, r.Title, Bytes(r.Size))}
+	if j := l.already(r, src.Host); j != nil {
+		get.IDs, get.Text = map[string]string{"here": j.ID}, fmt.Sprintf("Use “%s”, which is already in %s. Nothing has to be downloaded", r.Title, j.Src.Name)
+	}
+	p.Steps = append(p.Steps, get)
 	p.Stays = append(p.Stays, Survivor{Title: name, Text: "The one you have stays where it is until the new one has arrived. Then the new one takes its place, and the old one waits in the recycle bin until you let it go."})
 	p.Locks = append(p.Locks, "t:"+s.T.Key)
 	sealSteps(p)
 	return p, nil
+}
+
+// already finds a finished download of exactly this release whose files are still there, such as one left seeding from an earlier swap. Whether
+// it really holds this title is asked of the manager later, as with any other download.
+func (l *Library) already(r model.Release, host string) *JobN {
+	for _, j := range l.Jobs {
+		if j.Name == r.Title && j.Complete && !j.Busy && len(j.Objs) > 0 && j.Src.Host == host && j.Src.Trouble == "" && math.Abs(float64(j.Size-r.Size)) <= float64(r.Size)*.05 {
+			return j
+		}
+	}
+	return nil
 }
 
 func or(a, b string) string {
@@ -454,7 +470,7 @@ func (e *Engine) swapped(op *Op) {
 			case x.Kind == "unmonitor" && x.State == "done":
 				s.Watch, s.Watched = true, x.Units
 			case x.Kind == "grab":
-				s.Title = x.Target
+				s.Title, s.Download, s.Here = x.Target, x.IDs["here"], x.IDs["here"] != ""
 				if x.State != "done" {
 					s.State, s.Note = "stuck", "The new one could not be fetched, so nothing was replaced."
 				}
@@ -586,6 +602,7 @@ func (e *Engine) arriving(ctx context.Context, s *Swap) {
 		}
 	}
 	switch {
+	case s.Here:
 	case state == "" && (s.Download != "" || e.Clock().Sub(s.At) > 10*time.Minute):
 		s.State, s.Note = "stuck", e.name(s.Conn)+" no longer lists the download. Nothing was replaced."
 		return

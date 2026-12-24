@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -403,9 +404,13 @@ func TestLabEverybody(t *testing.T) {
 // TestLabSwap replaces big files with smaller ones through real managers, real downloads and a real media server,
 // then puts one of them back.
 func TestLabSwap(t *testing.T) {
-	x := newLabT(t, "qbittorrent", "radarr", "sonarr", "jellyfin")
+	x := newLabT(t, "qbittorrent", "sabnzbd", "radarr", "sonarr", "jellyfin")
 	ctx := context.Background()
-	for _, c := range []struct{ name, part, get string }{{"Night of the Living Dead", "", "SMALL"}, {"The Lucy Show", "Season 1", "SMALL"}} {
+	for _, c := range []struct{ name, part, get string }{
+		{"Night of the Living Dead", "", "SMALL"},
+		{"The Lucy Show", "Season 1", "SMALL"},
+		{"The Lucy Show", "Season 2", "LAB"}, // over a news server: python3 lab/bigger.py first
+	} {
 		row := x.find(c.name).Key
 		if c.part != "" {
 			row = "g:" + row[2:] + sep + c.part
@@ -446,7 +451,10 @@ func TestLabSwap(t *testing.T) {
 			x.e.idle()
 			got, _ := x.e.Op(op.ID)
 			if got.State != "done" {
-				t.Fatalf("%s: %+v", got.State, got.Steps)
+				for _, s := range got.Steps {
+					t.Log(s.State, s.Text, "|", s.Note)
+				}
+				t.Fatal(got.State, got.Note)
 			}
 			return got
 		}
@@ -464,7 +472,7 @@ func TestLabSwap(t *testing.T) {
 			t.Fatal("not ready")
 		}
 		for _, f := range s.New {
-			if !strings.Contains(f.Path, "SMALL") {
+			if !strings.Contains(f.Path, c.get) {
 				t.Fatal(f)
 			}
 		}
@@ -473,7 +481,7 @@ func TestLabSwap(t *testing.T) {
 		if now := x.names(); now != before {
 			t.Fatalf("not as it was:\n%s\n---\n%s", before, now)
 		}
-		if ref := x.e.Lib().Scope(row).T.Refs[0]; len(ref.Files) == 0 || strings.Contains(ref.Files[0].Path, "SMALL") {
+		if ref := x.e.Lib().Scope(row).T.Refs[0]; len(ref.Files) == 0 || slices.ContainsFunc(ref.Files, func(f model.MFile) bool { return strings.Contains(f.Path, "SMALL") }) {
 			t.Fatalf("the manager does not have the old file again: %+v", ref.Files)
 		}
 	}

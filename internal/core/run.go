@@ -261,6 +261,10 @@ func (e *Engine) do(ctx context.Context, op *Op, s *Step) error {
 				if !ok {
 					return adapter.ErrUnsupported
 				}
+				if s.IDs["here"] != "" {
+					s.IDs["sent"] = "yes"
+					return nil
+				}
 				if s.Kind == "grab" {
 					o, err := e.offer(s.Dest)
 					if err != nil {
