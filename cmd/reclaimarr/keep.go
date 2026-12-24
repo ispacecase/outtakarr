@@ -262,7 +262,7 @@ func update(args []string) error {
 		if b, err := exec.Command(me, "start", "--keep", "--data", h.dir).CombinedOutput(); err != nil {
 			os.Rename(old, me)
 			restore([]string{"--data", h.dir, safe})
-			exec.Command(me, "start", "--keep", "--data", h.dir).Run()
+			exec.Command(me, "start", "--data", h.dir).Run() // also puts back the line that keeps it running
 			return fmt.Errorf("version %s did not start, so %s is back:\n%s", v, version, b)
 		}
 	}
@@ -310,6 +310,13 @@ func uninstall(args []string) error {
 		if len(waiting) == 0 && ask("Remove your settings and history too? Type yes, or press Enter to keep them: ") == "yes" {
 			if err := os.RemoveAll(h.dir); err != nil {
 				return err
+			}
+			up := filepath.Dir(h.dir) // the copies a restore put aside hold the same passwords
+			es, _ := os.ReadDir(up)
+			for _, e := range es {
+				if strings.HasPrefix(e.Name(), filepath.Base(h.dir)+".before-") {
+					os.RemoveAll(filepath.Join(up, e.Name()))
+				}
 			}
 			fmt.Println("Settings and history are gone.")
 		} else {

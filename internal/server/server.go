@@ -30,6 +30,7 @@ type Server struct {
 	Version string
 	Open    bool   // the demo needs no sign-in, because nothing in it is real
 	Code    string // shown once in the terminal, to make the first account
+	Used    func() // called when it has been
 	g       gate
 	first   sync.Mutex
 	syncing sync.Mutex
@@ -816,6 +817,9 @@ func (s *Server) makeFirst(c *call) (any, error) {
 		return nil, err
 	}
 	u, _ = s.user(strings.TrimSpace(x.Name))
+	if s.Used != nil {
+		s.Used()
+	}
 	return ok, s.signIn(c.W, c.Request, u)
 }
 

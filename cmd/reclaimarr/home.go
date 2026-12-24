@@ -21,6 +21,9 @@ type home struct {
 	dir    string
 	Listen string `json:"listen"`
 	Base   string `json:"base,omitempty"`
+
+	role string   // empty for Reclaimarr itself, or helper
+	args []string // how the helper was started
 }
 
 func dataDir() string {
@@ -89,7 +92,7 @@ func (h *home) lock() (*os.File, error) {
 	if err := os.MkdirAll(h.dir, 0o700); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(h.at("lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	f, err := os.OpenFile(h.at(h.role+"lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +107,7 @@ func (h *home) lock() (*os.File, error) {
 
 // pid is the running copy, or 0. Only a held lock counts, so an old number can never point at somebody else.
 func (h *home) pid() int {
-	f, err := os.OpenFile(h.at("lock"), os.O_RDWR, 0o600)
+	f, err := os.OpenFile(h.at(h.role+"lock"), os.O_RDWR, 0o600)
 	if err != nil {
 		return 0
 	}

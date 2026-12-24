@@ -74,7 +74,7 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
-	s := &server.Server{E: e, Web: page(), Base: h.Base, Version: version}
+	s := &server.Server{E: e, Web: page(), Base: h.Base, Version: version, Used: func() { os.Remove(h.at("setup-code")) }}
 	if us, err := store.All[server.User](db, "user"); err == nil && len(us) == 0 {
 		if s.Code, err = h.newCode(); err != nil {
 			return err
@@ -301,19 +301,28 @@ func password(args []string) error {
 
 // Staying up needs one line in the user's own crontab. It is looked at every minute, so it covers both a machine
 // that restarted and a program that crashed. Where there is no cron, the user's own systemd does the same.
-const mark = "# reclaimarr: keep running"
+func (h *home) mark() string {
+	return "# reclaimarr" + h.role + ": keep running " + strings.ReplaceAll(h.dir, "%", `\%`)
+}
 
 func (h *home) line() string {
 	me, _ := os.Executable()
 	q := func(s string) string {
 		return "'" + strings.ReplaceAll(strings.ReplaceAll(s, "'", `'\''`), "%", `\%`) + "'"
 	}
-	return "* * * * * " + q(me) + " start --keep --data " + q(h.dir) + " >/dev/null 2>&1 " + mark + " " + strings.ReplaceAll(h.dir, "%", `\%`)
+	run := " start --keep --data " + q(h.dir)
+	if h.role != "" {
+		run = " " + h.role
+		for _, a := range h.args {
+			run += " " + q(a)
+		}
+	}
+	return "* * * * * " + q(me) + run + " >/dev/null 2>&1 " + h.mark()
 }
 
 func (h *home) unit() (string, string) {
 	d, _ := os.UserConfigDir()
-	return "reclaimarr.service", filepath.Join(d, "systemd", "user", "reclaimarr.service")
+	return "reclaimarr" + h.role + ".service", filepath.Join(d, "systemd", "user", "reclaimarr"+h.role+".service")
 }
 
 func cron() ([]string, error) {
@@ -344,7 +353,7 @@ func setCron(ls []string) error {
 
 func (h *home) others(ls []string) (out []string) {
 	for _, l := range ls {
-		if !strings.HasSuffix(l, mark+" "+strings.ReplaceAll(h.dir, "%", `\%`)) {
+		if !strings.HasSuffix(l, h.mark()) {
 			out = append(out, l)
 		}
 	}
