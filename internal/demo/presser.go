@@ -61,6 +61,9 @@ func (d *Disk) Press(_ context.Context, p fsx.Press) (fsx.Pressed, error) {
 	d.w.mu.Lock()
 	defer d.w.mu.Unlock()
 	x := d.presses[p.Op]
+	if x == nil && p.Look {
+		return fsx.Pressed{}, nil
+	}
 	if x == nil {
 		if err := d.w.call("press", p.Path); err != nil {
 			return fsx.Pressed{}, err
@@ -73,7 +76,7 @@ func (d *Disk) Press(_ context.Context, p fsx.Press) (fsx.Pressed, error) {
 		if d.presses == nil {
 			d.presses = map[string]*pressing{}
 		}
-		x = &pressing{p: p, begun: time.Now(), out: fsx.Pressed{State: "working"}}
+		x = &pressing{p: p, begun: time.Now(), paused: p.Hold, out: fsx.Pressed{State: "working"}}
 		d.presses[p.Op] = x
 	}
 	if x.out.State != "working" {

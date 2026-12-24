@@ -45,6 +45,12 @@ func (e *Engine) binPlan(ctx context.Context, kind string, c Choice) (*Plan, err
 	sums := map[string]*PoolSum{}
 	ops := map[string]bool{}
 	going := map[string]map[string]bool{}
+	shrinks := map[string]Shrink{}
+	for _, x := range e.Shrinks() {
+		if x.Op != "" && x.open() {
+			shrinks[x.Op] = x
+		}
+	}
 	swaps := map[string]Swap{}
 	for _, x := range e.Swaps() {
 		for _, o := range x.Old {
@@ -65,6 +71,11 @@ func (e *Engine) binPlan(ctx context.Context, kind string, c Choice) (*Plan, err
 			p.Blocks = append(p.Blocks, Block{Code: "swap", Title: b.Title, Text: b.Shown + " is the safety copy of something being replaced.", Fix: "Go through its replacement under Slim down instead."})
 		} else if ok && x.State != "ready" {
 			p.Warn = append(p.Warn, b.Title+": "+x.Note+" This is the only good copy of the old one.")
+		}
+		if x, ok := shrinks[b.Op]; ok && (x.State == "placing" || x.State == "settling" && kind == "empty") {
+			p.Blocks = append(p.Blocks, Block{Code: "swap", Title: b.Title, Text: b.Shown + " is the original of something that was just made smaller, and that is still being looked at.", Fix: "Try again when that is done."})
+		} else if ok && x.State == "worse" {
+			p.Warn = append(p.Warn, b.Title+": "+x.Note)
 		}
 		p.Locks = append(p.Locks, "b:"+b.ID)
 		f := e.FS(b.Host)
@@ -98,6 +109,8 @@ func (e *Engine) binPlan(ctx context.Context, kind string, c Choice) (*Plan, err
 			s.Kind, s.Text = "restore", "Put "+b.Shown+" back"
 			if b.Hold && ss[1].Exists {
 				p.Blocks = append(p.Blocks, Block{Code: "hold", Title: b.Title, Text: b.Shown + " is a safety copy of a file whose place is in use.", Fix: "Remove the file in its place first."})
+			} else if h := b.Heir; h != nil && h.Path == b.Path && ss[1].Exists && ss[1].ID == h.ID {
+				s.Kind, s.Text, s.IDs = "untrade", "Put "+b.Shown+" back. The smaller one goes to the recycle bin in its place", h.ids()
 			} else if ss[1].Exists {
 				p.Blocks = append(p.Blocks, Block{Code: "occupied", Title: b.Title, Text: "Something else is already at " + b.Shown + ". It will not be overwritten.", Fix: "Move that file away first."})
 			}
@@ -121,6 +134,13 @@ func (e *Engine) binPlan(ctx context.Context, kind string, c Choice) (*Plan, err
 			}
 			if len(going[k]) == 1 {
 				sums[pool].Logical += b.Want.Size
+			}
+		}
+		if h := b.Heir; kind == "restore" && h != nil && h.Path != b.Path { // the smaller one has a name of its own
+			if hs, err := f.Stat(ctx, []string{h.Path}); err == nil && hs[0].Exists && hs[0].ID == h.ID {
+				shown := e.Lib().shown(b.Host, h.Path)
+				p.Blocks = append(p.Blocks, e.folderRules(b.Host, h.Path, shown)...)
+				p.Steps = append(p.Steps, Step{Kind: "bin", Host: b.Host, Path: h.Path, Want: h.ID, Nlink: hs[0].Nlink, Alloc: hs[0].Alloc, Shown: shown, Name: b.Title, Title: b.Key, Text: "Move the smaller " + shown + " to the recycle bin"})
 			}
 		}
 		p.Steps = append(p.Steps, s)
@@ -207,6 +227,13 @@ func (e *Engine) waits() map[string]bool {
 		for _, o := range x.Old {
 			out[o.Bin] = out[o.Bin] || x.open() && x.State != "ready"
 		}
+	}
+	ops := map[string]bool{}
+	for _, x := range e.Shrinks() {
+		ops[x.Op] = x.Op != "" && x.open() && x.State != "ready"
+	}
+	for _, b := range e.Bin() {
+		out[b.ID] = out[b.ID] || ops[b.Op]
 	}
 	return out
 }

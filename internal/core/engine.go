@@ -57,6 +57,10 @@ type Engine struct {
 	Tell    func(kind, title, text, personal string, private bool) // tests listen in here
 	setting sync.Mutex                                             // held while settings change
 	sought  sought
+
+	tasting   sync.Mutex // one try at a time
+	shrinking sync.Mutex // the record of something being made smaller is being changed
+	watched   time.Time  // when it was last asked whether somebody is watching
 }
 
 func NewEngine(db *store.DB) (*Engine, error) {
@@ -340,9 +344,17 @@ func (e *Engine) world() *World {
 			swapping[strings.Split(x.Row[2:], sep)[0]] = true
 		}
 	}
+	pressing := map[string]bool{}
+	for _, x := range e.Shrinks() {
+		for _, f := range x.Files {
+			if x.busy() {
+				pressing[f.Host+"|"+f.Path] = true
+			}
+		}
+	}
 	e.mu.RLock()
 	defer e.mu.RUnlock()
-	w := &World{Swapping: swapping, Now: e.Clock(), Set: e.set, Roots: e.roots, Inv: map[string][]fsx.Entry{}, InvAt: e.invAt, Streams: map[string][]model.Stream{}, StreamX: map[string]string{}, Marks: marks, Ends: ends, Locks: locks, Pins: pins, Paid: paid}
+	w := &World{Swapping: swapping, Pressing: pressing, Now: e.Clock(), Set: e.set, Roots: e.roots, Inv: map[string][]fsx.Entry{}, InvAt: e.invAt, Streams: map[string][]model.Stream{}, StreamX: map[string]string{}, Marks: marks, Ends: ends, Locks: locks, Pins: pins, Paid: paid}
 	for k, v := range e.inv {
 		w.Inv[k] = v
 	}
@@ -849,6 +861,8 @@ func (e *Engine) Run(ctx context.Context, user, id string) (*Op, error) {
 		return nil, errors.New("this cannot run: " + p.Blocks[0].Text)
 	case len(p.Steps) == 0:
 		return nil, errors.New("there is nothing to do")
+	case p.Kind == "press": // that is lined up, not run
+		return nil, errors.New("start this one under Slim down")
 	}
 	p.Used = true
 	if err := e.DB.Put("plan", id, &p); err != nil {
@@ -873,6 +887,12 @@ func (e *Engine) Run(ctx context.Context, user, id string) (*Op, error) {
 	if err := e.DB.Put("op", op.ID, op); err != nil {
 		return nil, err
 	}
+	if p.Kind == "shrink" {
+		if err := e.claim(p.Choice.Rows[0], op.ID); err != nil {
+			e.DB.Del("op", op.ID)
+			return nil, err
+		}
+	}
 	ok = true
 	out := *op
 	go func() {
@@ -890,6 +910,10 @@ func (e *Engine) again(ctx context.Context, p *Plan) (*Plan, error) {
 		return e.joinPlan(ctx, p.Choice.Rows)
 	case "replace", "place", "unreplace":
 		return e.swapPlan(ctx, p.Kind, p.Choice)
+	case "press":
+		return e.pressPlan(ctx, p.Choice)
+	case "shrink":
+		return e.shrinkPlan(ctx, p.Choice)
 	}
 	return e.fresh(ctx, p.Choice.Rows).Plan(p.Choice), nil
 }

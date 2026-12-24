@@ -9,6 +9,7 @@ import (
 // they never trip over each other, and the post on its own, so a slow mail server holds up nothing.
 func (e *Engine) Live(ctx context.Context) {
 	go beat(ctx, 5*time.Second, e.Post)
+	go beat(ctx, 3*time.Second, e.Shrink)
 	var last time.Time
 	beat(ctx, 10*time.Second, func(ctx context.Context) {
 		if e.Clock().Sub(last) >= time.Duration(max(1, e.Settings().SyncMins))*time.Minute {
@@ -20,6 +21,7 @@ func (e *Engine) Live(ctx context.Context) {
 			e.TellEarly(ctx)
 			e.DB.Prune("plan", e.Clock().Add(-24*time.Hour))
 			e.DB.Prune("offer", e.Clock().Add(-offerLife))
+			e.DB.Prune("taste", e.Clock().Add(-7*24*time.Hour))
 		}
 		e.Follow(ctx)
 		e.Automate(ctx)

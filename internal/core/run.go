@@ -54,7 +54,8 @@ type BinItem struct {
 	Expires time.Time `json:"expires"`
 	State   string    `json:"state"` // moving, here, lost
 	Hold    bool      `json:"hold,omitempty"`
-	Pin     bool      `json:"pin,omitempty"` // held only until it is clear a server left the original alone
+	Heir    *Heir     `json:"heir,omitempty"` // the smaller file that took its place
+	Pin     bool      `json:"pin,omitempty"`  // held only until it is clear a server left the original alone
 }
 
 func (e *Engine) locks() map[string]string {
@@ -349,6 +350,24 @@ func (e *Engine) do(ctx context.Context, op *Op, s *Step) error {
 			return err
 		}
 		return free()
+	case "trade":
+		now := e.Clock()
+		b := BinItem{ID: oid, Op: op.ID, Host: s.Host, Path: s.Path, Bin: s.Bin, Shown: s.Shown, Title: s.Name, Key: s.Title, Want: s.Want, Alloc: s.Alloc, At: now, Expires: now.Add(time.Duration(e.Settings().BinDays) * 24 * time.Hour), State: "moving", Heir: &Heir{s.Path, s.keepIdent()}}
+		if err := e.DB.Put("bin", oid, b); err != nil {
+			return err
+		}
+		if _, err := f.Trade(ctx, fsx.Pair{Keep: s.Bin, Other: s.Path, KeepI: s.keepIdent(), OthI: s.Want}); err != nil {
+			if !errors.As(err, new(fsx.Unsure)) && !errors.As(err, new(adapter.Unsure)) {
+				e.DB.Del("bin", oid)
+			}
+			return err
+		}
+		return nil
+	case "untrade":
+		_, err := f.Trade(ctx, fsx.Pair{Keep: s.Bin, Other: s.Path, KeepI: s.Want, OthI: s.keepIdent()})
+		return err
+	case "put":
+		return f.Restore(ctx, fsx.Move{Bin: s.Bin, Dest: s.Path, Want: s.Want})
 	case "restore":
 		return f.Restore(ctx, fsx.Move{Bin: s.Bin, Dest: s.Path, Want: s.Want})
 	case "purge":
@@ -545,7 +564,21 @@ func (e *Engine) check(ctx context.Context, op *Op, s *Step) (bool, error) {
 			return true, nil
 		}
 		return false, err
-	case "restore":
+	case "trade", "untrade": // both have to be where they belong
+		here, there := s.keepIdent(), s.Want
+		if s.Kind == "untrade" {
+			here, there = there, here
+		}
+		st, err := stat(s.Path)
+		if err != nil || !st.Exists || st.ID != here {
+			return false, err
+		}
+		st, err = stat(s.Bin)
+		if err == nil && (!st.Exists || st.ID != there) {
+			err = errors.New("the smaller file is in place, but the original is not in the recycle bin")
+		}
+		return err == nil, err
+	case "restore", "put":
 		st, err := stat(s.Path)
 		return st.Exists && st.ID == s.Want, err
 	case "purge":
@@ -568,6 +601,29 @@ func (e *Engine) after(op *Op, s *Step) string {
 	switch s.Kind {
 	case "restore", "purge":
 		e.DB.Del("bin", s.Target)
+	case "trade", "bin":
+		var b BinItem
+		if e.DB.Get("bin", op.ID+"-"+s.ID, &b) == nil {
+			b.State = "here"
+			if s.IDs["heir"] != "" {
+				b.Heir = &Heir{s.Dest, s.keepIdent()}
+			}
+			e.DB.Put("bin", b.ID, b)
+		}
+	case "untrade": // now the smaller one waits in the bin, like anything else that was removed
+		var b BinItem
+		if e.DB.Get("bin", s.Target, &b) == nil && b.Heir != nil {
+			e.DB.Del("bin", b.ID)
+			now := e.Clock()
+			b.ID, b.Op, b.Want, b.Alloc, b.Heir, b.At = op.ID+"-"+s.ID, op.ID, s.keepIdent(), 0, nil, now
+			b.Expires = now.Add(time.Duration(e.Settings().BinDays) * 24 * time.Hour)
+			if f := e.FS(s.Host); f != nil {
+				if ss, err := f.Stat(context.Background(), []string{b.Bin}); err == nil {
+					b.Alloc = ss[0].Alloc
+				}
+			}
+			e.DB.Put("bin", b.ID, b)
+		}
 	}
 	if s.Kind == "rejoin" {
 		var v savedJob

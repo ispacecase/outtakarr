@@ -24,7 +24,9 @@ type Press struct {
 	Path  string `json:"path"`
 	Want  Ident  `json:"want"`
 	Level string `json:"level"`
-	Spare int64  `json:"spare"` // free space nobody may use up for this
+	Spare int64  `json:"spare"`          // free space nobody may use up for this
+	Hold  bool   `json:"hold,omitempty"` // begin paused
+	Look  bool   `json:"look,omitempty"` // only ask, never begin
 }
 
 // Pressed is how that is going.
@@ -151,6 +153,9 @@ func (l *Local) Press(ctx context.Context, p Press) (Pressed, error) {
 		}
 		return o, nil
 	}
+	if p.Look {
+		return Pressed{}, nil
+	}
 	in, s, b, err := l.open(p)
 	if err != nil {
 		return Pressed{}, err
@@ -166,6 +171,7 @@ func (l *Local) Press(ctx context.Context, p Press) (Pressed, error) {
 	}
 	work, stop := context.WithCancel(context.Background())
 	x := &pressing{job: &press.Job{}, stop: stop, end: make(chan struct{}), out: Pressed{State: "working"}}
+	x.job.Pause(p.Hold)
 	if presses.m == nil {
 		presses.m = map[string]*pressing{}
 	}

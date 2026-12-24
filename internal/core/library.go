@@ -24,6 +24,7 @@ type Source struct {
 // World is every fact the engine has at one moment.
 type World struct {
 	Swapping map[string]bool // titles with a replacement under way
+	Pressing map[string]bool // files that something smaller is being made of
 	Now      time.Time
 	Set      Settings
 	Sources  []*Source

@@ -32,8 +32,9 @@ type How struct {
 type Choice struct {
 	Rows []string `json:"rows"`
 	How
-	Own map[string]How `json:"own,omitempty"` // rows that are not treated like the rest
-	Get string         `json:"get,omitempty"` // the one release that takes its place
+	Own   map[string]How `json:"own,omitempty"`   // rows that are not treated like the rest
+	Get   string         `json:"get,omitempty"`   // the one release that takes its place
+	Level string         `json:"level,omitempty"` // how small to make it
 }
 
 func (c Choice) how(row string) How {
@@ -181,6 +182,8 @@ type Plan struct {
 	Rule    string     `json:"rule,omitempty"`
 	Kind    string     `json:"kind,omitempty"` // cleanup, restore, empty, join, replace
 	Hidden  bool       `json:"hidden,omitempty"`
+	Later   []Block    `json:"later,omitempty"` // what has to pass first, all by itself
+	Press   []Pressing `json:"press,omitempty"` // the files something smaller is made of
 }
 
 func (p *Plan) Totals() (now, later, unsure, logical int64) {
@@ -209,6 +212,7 @@ type planner struct {
 	units map[*T]map[*UnitN]bool
 	ts    []*T
 	pick  map[*Path]bool
+	put   map[*Obj]*Small // something smaller takes the place of these, instead of nothing
 }
 
 type ask struct {
@@ -217,9 +221,11 @@ type ask struct {
 }
 
 // Plan works out exactly what a choice means, without changing anything.
-func (l *Library) Plan(c Choice) *Plan {
+func (l *Library) Plan(c Choice) *Plan { return l.plan(c, nil) }
+
+func (l *Library) plan(c Choice, put map[*Obj]*Small) *Plan {
 	p := &Plan{Choice: c, Kind: "cleanup", Steps: []Step{}, Blocks: []Block{}, Auto: []Block{}, Stays: []Survivor{}, Returns: []string{}, Warn: []string{}, Pools: []PoolSum{}, Titles: []string{}}
-	x := &planner{l: l, c: c, p: p, objs: map[*Obj]bool{}, hows: map[*Obj]How{}, from: map[*Obj]int{}, whose: map[*Obj][]int{}, jhow: map[*JobN]How{}, jobs: map[*JobN]string{}, asks: map[*T][]ask{}, expl: map[*JobN]bool{}, objx: map[*Obj]bool{}, whole: map[*T]bool{}, units: map[*T]map[*UnitN]bool{}, pick: map[*Path]bool{}}
+	x := &planner{l: l, c: c, p: p, objs: map[*Obj]bool{}, hows: map[*Obj]How{}, from: map[*Obj]int{}, whose: map[*Obj][]int{}, jhow: map[*JobN]How{}, jobs: map[*JobN]string{}, asks: map[*T][]ask{}, expl: map[*JobN]bool{}, objx: map[*Obj]bool{}, whole: map[*T]bool{}, units: map[*T]map[*UnitN]bool{}, pick: map[*Path]bool{}, put: put}
 	x.build()
 	x.seal()
 	return p
@@ -233,6 +239,15 @@ func (x *planner) block(code, row, title, text, fix string) {
 		}
 	}
 	x.p.Blocks = append(x.p.Blocks, b)
+}
+
+// wait is for what stands in the way now and will pass. A cleanup cannot wait, but making something smaller can.
+func (x *planner) wait(code, row, title, text, fix string) {
+	if x.put == nil {
+		x.block(code, row, title, text, fix)
+		return
+	}
+	x.p.Later = append(x.p.Later, Block{code, row, title, text, ""})
 }
 
 func (x *planner) build() {
@@ -269,6 +284,9 @@ func (x *planner) build() {
 		scopes = append(scopes, s)
 		if s.T != nil && l.W.Swapping[s.T.Key] {
 			x.block("busy", r, s.T.Name, "A smaller version of it is on its way.", "Wait for that, or put it back to how it was first.")
+		}
+		if n := l.pressing(s); n != "" && x.put == nil {
+			x.block("busy", r, n, "A smaller copy of it is being made, or waits for its turn.", "Call that off under Slim down first.")
 		}
 		if s.T != nil && s.Job == nil {
 			x.ts = addT(x.ts, s.T)
@@ -480,7 +498,13 @@ func (x *planner) guard(s *Scope, h How) {
 			}
 		}
 		fix := map[string]string{"keep": "Remove the keep first if you changed your mind.", "favorite": "Favorites can be turned off as a protection in Settings.", "playing": "Try again when it has finished.", "busy": "Try again when it has finished.", "rule": "Change the rule in Settings."}[q.Code]
-		x.block(q.Code, s.Row, name, name+" is protected: "+q.Text+".", fix)
+		switch text := name + " is protected: " + q.Text + "."; {
+		case x.put != nil && (q.Code == "watching" || q.Code == "request"): // it stays, only smaller
+		case q.Code == "playing" || q.Code == "busy":
+			x.wait(q.Code, s.Row, name, text, fix)
+		default:
+			x.block(q.Code, s.Row, name, text, fix)
+		}
 	}
 	if files {
 		for _, o := range s.Objs {
@@ -546,7 +570,9 @@ func (x *planner) fresh(conn, row, name string, streams bool) {
 
 func (x *planner) job(j *JobN) {
 	l := x.l
-	if ok, why := l.seedOK(j); ok != Yes {
+	if ok, why := l.seedOK(j); ok == No {
+		x.wait("seeding", "j:"+j.Key(), j.Name, "“"+j.Name+"” must keep seeding: "+why+".", "Change the rule in Settings, or let this one download off its rule.")
+	} else if ok != Yes {
 		x.block("seeding", "j:"+j.Key(), j.Name, "“"+j.Name+"” must keep seeding: "+why+".", "Change the rule in Settings, or let this one download off its rule.")
 	}
 	x.fresh(j.Conn, "", "", false)
@@ -660,7 +686,7 @@ func (x *planner) sidecars() {
 	l := x.l
 	for _, p := range x.picked() {
 		h, from := x.hows[p.Obj], x.from[p.Obj]
-		if len(p.Files) == 0 && len(p.Items) == 0 || !h.has("library") {
+		if len(p.Files) == 0 && len(p.Items) == 0 || !h.has("library") || x.put[p.Obj] != nil {
 			continue
 		}
 		stem := strings.TrimSuffix(path.Base(p.Path), path.Ext(p.Path))
@@ -671,7 +697,7 @@ func (x *planner) sidecars() {
 		}
 	}
 	for _, t := range x.ts {
-		if !x.whole[t] || !x.asks[t][0].has("library") {
+		if x.put != nil || !x.whole[t] || !x.asks[t][0].has("library") {
 			continue
 		}
 		from := 0
@@ -1123,6 +1149,9 @@ func (x *planner) steps(jobs []*JobN) {
 				} else if c.has("library") && len(r.Files) > 0 {
 					s := b
 					s.Kind, s.Text, s.Soft = "rescan", "Have "+src.Name+" look again, so it knows the files are gone", true
+					if x.put != nil {
+						s.Text = "Have " + src.Name + " look again, so it lists the smaller file"
+					}
 					rescan = append(rescan, s)
 				}
 			}
@@ -1209,6 +1238,12 @@ func (x *planner) steps(jobs []*JobN) {
 		}
 		seen[q.Host+d] = true
 		s.Want, s.Nlink, s.Alloc = q.E.ID, q.Obj.Nlink, q.Obj.Alloc
+		if sm := x.put[q.Obj]; sm != nil && l.role(q) != "download" {
+			for _, s := range sm.steps(s, l) {
+				add(s)
+			}
+			continue
+		}
 		if x.hows[q.Obj].Forever {
 			x.gone(q)
 			s.Kind, s.Text, s.NoUndo = "delete", "Delete "+s.Shown+" for good", true
