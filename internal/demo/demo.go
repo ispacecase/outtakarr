@@ -62,6 +62,7 @@ type World struct {
 	ItemsL   []model.Item
 	UsersL   []model.User
 	StreamsL []model.Stream
+	EventsL  []model.Event
 	Blocked  map[string]bool
 	Fail     map[string]error // "remove": err makes that action fail; tests use it
 	After    map[string]error // the action works, then the answer is lost
@@ -331,6 +332,7 @@ func (s svc) Fetch(context.Context, *model.Snapshot) (*model.Snapshot, error) {
 				o.Titles = append(o.Titles, t)
 			}
 		}
+		o.Events = s.w.EventsL
 	case "player":
 		o.Items, o.Users = append(o.Items, s.w.ItemsL...), s.w.UsersL
 		o.Sections = []model.Section{{ID: "1", Name: "Movies", Paths: []string{"/demo/library"}}}
@@ -590,6 +592,7 @@ func New(raw []byte) (*core.Engine, *World, error) {
 		}
 		for _, j := range it.Jobs {
 			conns[j.Client] = "downloads"
+			w.EventsL = append(w.EventsL, model.Event{Conn: it.Manager, ID: "e" + j.ID, TitleID: id, Type: "imported", DownloadID: strings.ToLower(j.ID), At: at})
 			sz := size[j.Path]
 			up := int64(j.Ratio * float64(sz))
 			w.JobsL = append(w.JobsL, model.Job{Conn: j.Client, ID: j.ID, Name: strings.ReplaceAll(it.Title, " ", ".") + ".1080p-" + j.ID, State: "seeding", Complete: true, Files: []model.JobFile{{Path: it.Paths[j.Path], Size: sz}}, FilesKnown: true, Dir: path.Dir(it.Paths[j.Path]), Size: sz, Ratio: model.P(j.Ratio), Uploaded: &up, Downloaded: &sz, DoneAt: &at, AddedAt: &at, SeedSecs: model.P(int64(it.AgeDays * 86400 * 0.8)), ActiveAt: model.P(d.Clock.Add(-time.Duration(it.AgeDays*6) * time.Hour)), Trackers: []string{"tracker.example"}})
@@ -604,7 +607,7 @@ func New(raw []byte) (*core.Engine, *World, error) {
 		return nil, nil, err
 	}
 	e.Demo = true
-	e.Clock = func() time.Time { w.mu.Lock(); defer w.mu.Unlock(); return w.Now }
+	e.Clock = func() time.Time { return w.Now }
 	e.Make = func(c adapter.Conn) (adapter.Adapter, error) {
 		s := svc{w, c.ID, conns[c.ID]}
 		switch s.part {

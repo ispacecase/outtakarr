@@ -1,0 +1,717 @@
+package demo
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ispacecase/reclaimarr/internal/adapter"
+	"github.com/ispacecase/reclaimarr/internal/core"
+	"github.com/ispacecase/reclaimarr/internal/fsx"
+	"github.com/ispacecase/reclaimarr/internal/model"
+)
+
+var bg = context.Background()
+
+type rig struct {
+	*testing.T
+	e *core.Engine
+	w *World
+}
+
+func newRig(t *testing.T) *rig {
+	e, w, err := New(Sample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &rig{t, e, w}
+}
+
+func (r *rig) row(name string) *core.Row {
+	r.Helper()
+	for _, x := range r.e.Lib().Rows("title") {
+		if x.Title == name {
+			return x
+		}
+	}
+	r.Fatal("no", name)
+	return nil
+}
+
+var full = core.Choice{Jobs: "remove", Copies: []string{"download", "library", "other"}, Manager: "unmonitor", Forever: true, Refresh: true}
+
+func with(c core.Choice, rows ...string) core.Choice { c.Rows = rows; return c }
+
+func (r *rig) plan(c core.Choice) *core.Plan {
+	r.Helper()
+	p, err := r.e.Preview(bg, "me", c)
+	if err != nil {
+		r.Fatal(err)
+	}
+	return p
+}
+
+func (r *rig) wait(o *core.Op, err error) *core.Op {
+	r.Helper()
+	if err != nil {
+		r.Fatal(err)
+	}
+	for i := 0; i < 400; i++ {
+		x, _ := r.e.Op(o.ID)
+		if x.State != "running" {
+			return x
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	r.Fatal("never finished")
+	return nil
+}
+
+func (r *rig) run(p *core.Plan) *core.Op { r.Helper(); return r.wait(r.e.Run(bg, "me", p.ID)) }
+
+func codes(bs []core.Block) string {
+	var out []string
+	for _, b := range bs {
+		out = append(out, b.Code)
+	}
+	return strings.Join(model.Uniq(out), ",")
+}
+
+func (r *rig) totals(p *core.Plan, now, later int64) {
+	r.Helper()
+	n, l, _, _ := p.Totals()
+	if n != now*GiB || l != later*GiB {
+		r.Fatalf("space: now %s later %s, want %d and %d GiB", core.Bytes(n), core.Bytes(l), now, later)
+	}
+}
+
+func (r *rig) clean(p *core.Plan) {
+	r.Helper()
+	if len(p.Blocks) > 0 {
+		r.Fatalf("blocked: %+v", p.Blocks)
+	}
+}
+
+func (r *rig) match(view string) (rows []string, names []string, bytes int64) {
+	for _, v := range r.e.Settings().Views {
+		if v.ID == view {
+			for _, x := range r.e.Lib().Rows("title") {
+				if v.Filter.Test(x) == core.Yes {
+					rows, names, bytes = append(rows, x.Key), append(names, x.Title), bytes+*x.Back
+				}
+			}
+		}
+	}
+	return
+}
+
+func TestA01_WatchedAndSeeded(t *testing.T) {
+	r := newRig(t)
+	_, names, _ := r.match("watched")
+	if strings.Join(model.Uniq(names), ",") != "Glass Harbor,Northbound" {
+		t.Fatal(names)
+	}
+}
+
+func TestA02_OnePathGivesNothing(t *testing.T) {
+	r := newRig(t)
+	k := r.row("Northbound").Key
+	p := r.plan(core.Choice{Rows: []string{k}, Jobs: "remove"})
+	r.clean(p)
+	r.totals(p, 0, 0)
+	paths := 0
+	for _, s := range p.Stays {
+		if s.What == "file" {
+			paths++
+		}
+	}
+	if paths != 2 {
+		t.Fatal("detach only must show both surviving paths", p.Stays)
+	}
+	for _, side := range []string{"download", "library"} {
+		p := r.plan(core.Choice{Rows: []string{k}, Jobs: "remove", Copies: []string{side}, Forever: true, Manager: "unmonitor"})
+		r.clean(p)
+		r.totals(p, 0, 0)
+		n := 0
+		for _, s := range p.Stays {
+			if s.What == "file" {
+				n++
+			}
+		}
+		if n != 1 {
+			t.Fatal("must show the one survivor", p.Stays)
+		}
+	}
+}
+
+func TestA03_FullPlanCountsOnce(t *testing.T) {
+	r := newRig(t)
+	k := r.row("Northbound").Key
+	p := r.plan(with(full, k))
+	r.clean(p)
+	r.totals(p, 8, 0)
+	if p.Pools[0].Logical != 8*GiB {
+		t.Fatal("never 16")
+	}
+	c := with(full, k)
+	c.Forever = false
+	r.totals(r.plan(c), 0, 8)
+	o := r.run(p)
+	if o.State != "done" || *o.Gained != 8*GiB {
+		t.Fatalf("%s %v", o.State, *o.Gained)
+	}
+	if strings.Join(kinds(o), " ") != "unmonitor remove delete delete tidy rescan refresh" {
+		t.Fatal("order:", kinds(o))
+	}
+}
+
+func kinds(o *core.Op) (out []string) {
+	for _, s := range o.Steps {
+		out = append(out, s.Kind)
+	}
+	return
+}
+
+func TestA04_SharedDownloadRefused(t *testing.T) {
+	r := newRig(t)
+	k := r.row("Low Tide").Key
+	p := r.plan(core.Choice{Rows: []string{k}, Jobs: "remove", Copies: []string{"download"}, Forever: true})
+	if !strings.Contains(codes(p.Blocks), "seeding") {
+		t.Fatal(p.Blocks)
+	}
+	p = r.plan(core.Choice{Rows: []string{"j:rtorrent-demo|LT1"}, Jobs: "remove", Copies: []string{"download"}, Forever: true})
+	if codes(p.Blocks) != "shared" {
+		t.Fatal("LT2 still needs the path", p.Blocks)
+	}
+	if _, err := r.e.Run(bg, "me", p.ID); err == nil {
+		t.Fatal("a blocked plan ran")
+	}
+}
+
+func TestA05_IndependentCopies(t *testing.T) {
+	r := newRig(t)
+	k := r.row("Glass Harbor").Key
+	r.totals(r.plan(with(full, k)), 12, 0)
+	p, err := r.e.PreviewJoin(bg, "me", "demo|/demo/downloads/GH.mkv", "demo|/demo/library/Glass Harbor/Glass Harbor.mkv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.clean(p)
+	o := r.run(p)
+	if o.State != "done" {
+		t.Fatal(o.State)
+	}
+	if x := r.row("Glass Harbor"); *x.Links != 2 || x.Size != 6*GiB {
+		t.Fatal("not one file now", *x.Links, x.Size)
+	}
+}
+
+func TestA06_TargetShortfall(t *testing.T) {
+	r := newRig(t)
+	rows, _, _ := r.match("watched")
+	r.totals(r.plan(with(full, rows...)), 20, 0)
+	s := r.e.Suggest(core.Goal{Pool: "demo/A", Bytes: 21 * GiB, Filter: viewFilter(r, "watched")})
+	if s.Got != 20*GiB || s.Short != GiB || len(s.Picks) != 2 {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func viewFilter(r *rig, id string) *core.Filter {
+	for _, v := range r.e.Settings().Views {
+		if v.ID == id {
+			return v.Filter
+		}
+	}
+	return nil
+}
+
+func TestA07_UnknownStaysUnknown(t *testing.T) {
+	r := newRig(t)
+	x := r.row("Signal Hill")
+	if x.All != nil {
+		t.Fatal("must be unknown, got", *x.All)
+	}
+	for _, f := range []core.Filter{{Field: "watchedAll", Op: "is", Value: true}, {Field: "watchedAll", Op: "is", Value: false}, {Field: "watchedAll", Op: "not", Value: true}} {
+		if f.Test(x) == core.Yes {
+			t.Fatal("unknown matched", f)
+		}
+	}
+	if (&core.Filter{Field: "watchedAll", Op: "unknown"}).Test(x) != core.Yes {
+		t.Fatal("cannot be found as unknown")
+	}
+}
+
+func TestA08_UnlocatedLink(t *testing.T) {
+	r := newRig(t)
+	k := r.row("Last Ferry").Key
+	s := r.e.Settings()
+	s.Seeding = []core.SeedRule{{None: true}}
+	r.e.SaveSettings(s)
+	p := r.plan(with(full, k))
+	r.clean(p)
+	r.totals(p, 0, 0)
+	if codes(p.Auto) != "unseen" {
+		t.Fatal("unattended removal must be blocked", p.Auto)
+	}
+}
+
+func TestA09_PlayingNow(t *testing.T) {
+	r := newRig(t)
+	p := r.plan(with(full, r.row("Dawn Patrol").Key))
+	if !strings.Contains(codes(p.Blocks), "playing") {
+		t.Fatal(p.Blocks)
+	}
+}
+
+func TestA10_DuplicateRows(t *testing.T) {
+	r := newRig(t)
+	k := r.row("Northbound").Key
+	var f string
+	for _, x := range r.e.Lib().Rows("file") {
+		if x.Title == "Northbound" {
+			f = x.Key
+		}
+	}
+	p := r.plan(with(full, k, k, f, "j:rtorrent-demo|NB1"))
+	r.clean(p)
+	r.totals(p, 8, 0)
+	// the same folder seen through a second mount is not a second link
+	w := *r.e.Lib().W
+	inv := append([]fsx.Entry{}, w.Inv["dl"]...)
+	for _, e := range w.Inv["dl"] {
+		if strings.HasSuffix(e.Path, "NB.mkv") {
+			e.Path = strings.Replace(e.Path, "/demo/downloads", "/demo/alias", 1)
+			inv = append(inv, e)
+		}
+	}
+	w.Inv = map[string][]fsx.Entry{"dl": inv} // the library link is hidden, the alias is added
+	l := core.Build(&w)
+	for _, x := range l.Rows("title") {
+		if x.Title == "Northbound" && x.Back != nil && *x.Back != 0 {
+			t.Fatal("an alias was counted as the missing link", x.Back)
+		}
+	}
+}
+
+// Anything that changes between preview and run stops it before the first change.
+func TestChangeBetweenPreviewAndRun(t *testing.T) {
+	cases := map[string]func(r *rig){
+		"path replaced": func(r *rig) {
+			r.w.Lock(func() {
+				delete(r.w.Disk.Files, "/demo/downloads/NB.mkv")
+				r.w.Disk.Add("/demo/downloads/NB.mkv", "new", 8*GiB)
+			})
+		},
+		"monitoring changed": func(r *rig) {
+			r.w.Lock(func() { r.w.TitlesL[0].Monitored = model.P(false) })
+		},
+		"playback started": func(r *rig) {
+			r.w.Lock(func() {
+				r.w.StreamsL = append(r.w.StreamsL, model.Stream{Conn: "plex-demo", ItemID: "NB", User: "Ada"})
+			})
+		},
+		"cross-seed added": func(r *rig) {
+			r.w.Lock(func() { j := r.w.JobsL[0]; j.ID, j.Name = "NBX", "cross"; r.w.JobsL = append(r.w.JobsL, j) })
+		},
+		"policy changed": func(r *rig) {
+			s := r.e.Settings()
+			s.Protect.RareSeeders = 3
+			r.e.SaveSettings(s)
+		},
+		"became a favorite": func(r *rig) { r.w.Lock(func() { r.w.ItemsL[0].Fav = []string{"u1"} }) },
+		"kept by the owner": func(r *rig) {
+			r.e.DB.Put("mark", "k1", core.Mark{ID: "k1", Kind: "keep", Row: r.row("Northbound").Key, By: "me"})
+		},
+		"media server went away": func(r *rig) { r.w.Lock(func() { r.w.Down["plex-demo"] = errors.New("down") }) },
+		"disk not mounted":       func(r *rig) { r.w.Lock(func() { r.w.Disk.Gone = true }) },
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			p := r.plan(with(full, r.row("Northbound").Key))
+			r.clean(p)
+			change(r)
+			_, err := r.e.Run(bg, "me", p.ID)
+			var c core.Changed
+			if !errors.As(err, &c) {
+				t.Fatal("ran anyway:", err)
+			}
+			if n := r.w.Did("remove") + r.w.Did("discard") + r.w.Did("monitor"); n != 0 {
+				t.Fatal("something was touched", r.w.Calls)
+			}
+		})
+	}
+}
+
+// Every step fails once, clearly; then every step works but its answer is lost.
+func TestEachStepFailing(t *testing.T) {
+	c := full
+	c.Manager, c.Block = "remove", true
+	for _, k := range []string{"monitor", "exclude", "remove", "discard", "forget"} {
+		t.Run(k+" fails", func(t *testing.T) {
+			r := newRig(t)
+			p := r.plan(with(c, r.row("Northbound").Key))
+			r.clean(p)
+			r.w.Lock(func() { r.w.Fail[k] = errors.New("refused") })
+			o := r.run(p)
+			if k == "monitor" && o.State != "failed" || k != "monitor" && o.State != "partial" {
+				t.Fatal(o.State)
+			}
+			if (k == "monitor" || k == "exclude") && r.w.Did("discard")+r.w.Did("remove") > 0 {
+				t.Fatal("deleted although it could not stop the title coming back")
+			}
+			if k == "remove" && r.w.Did("discard") > 0 {
+				t.Fatal("deleted under a download that is still there")
+			}
+			if n := r.w.Did(k); n != 1 {
+				t.Fatal("tried", n, "times")
+			}
+			r.w.Lock(func() { delete(r.w.Fail, k) })
+			p = r.plan(with(c, p.Choice.Rows...))
+			r.clean(p) // nothing stays locked after a clear failure
+		})
+		t.Run(k+" answer lost", func(t *testing.T) {
+			r := newRig(t)
+			p := r.plan(with(c, r.row("Northbound").Key))
+			r.w.Lock(func() { r.w.After[k] = adapter.Unsure{Err: errors.New("timeout")} })
+			o := r.run(p)
+			if o.State != "done" {
+				t.Fatal("checking should have shown it worked:", o.State, o.Steps)
+			}
+			want := 1
+			if k == "discard" {
+				want = 2
+			}
+			if n := r.w.Did(k); n != want {
+				t.Fatal("repeated an uncertain action", n)
+			}
+		})
+	}
+}
+
+// The answer is lost and checking is impossible: overlapping work is blocked, and there is a way out.
+func TestUnclearThenSettled(t *testing.T) {
+	r := newRig(t)
+	k := r.row("Northbound").Key
+	p := r.plan(with(full, k))
+	r.e.Hook = func(point string, s *core.Step) error {
+		if s.Kind == "remove" {
+			r.w.Lock(func() {
+				r.w.Fail["remove"] = adapter.Unsure{Err: errors.New("timeout")}
+				if point == "effect" {
+					r.w.Down["rtorrent-demo"] = errors.New("not answering")
+				}
+			})
+		}
+		return nil
+	}
+	o := r.run(p)
+	if o.State != "unsure" || r.w.Did("discard") != 0 {
+		t.Fatal(o.State)
+	}
+	r.w.Lock(func() { delete(r.w.Down, "rtorrent-demo"); delete(r.w.Fail, "remove") })
+	p = r.plan(with(full, k))
+	if !strings.Contains(codes(p.Blocks), "locked") {
+		t.Fatal("overlapping cleanup was allowed", p.Blocks)
+	}
+	r.clean(r.plan(with(full, r.row("Glass Harbor").Key))) // unrelated work is not held up
+	if x, err := r.e.Settle(bg, o.ID, "me", false); err != nil || x.State != "partial" {
+		t.Fatal(x, err)
+	}
+	r.clean(r.plan(with(full, k)))
+	if r.w.Did("remove") != 1 {
+		t.Fatal("repeated by itself")
+	}
+}
+
+// Stopped right after writing the intent, and again right after the outside change.
+func TestCrash(t *testing.T) {
+	for _, at := range []string{"intent", "effect"} {
+		for _, kind := range []string{"unmonitor", "remove", "delete"} {
+			t.Run(at+" "+kind, func(t *testing.T) {
+				r := newRig(t)
+				p := r.plan(with(full, r.row("Northbound").Key))
+				done := make(chan bool, 1)
+				hit := false
+				r.e.Hook = func(point string, s *core.Step) error {
+					if point == at && s.Kind == kind && !hit {
+						hit = true
+						done <- true
+						return errors.New("power cut")
+					}
+					return nil
+				}
+				o, err := r.e.Run(bg, "me", p.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				<-done
+				time.Sleep(50 * time.Millisecond)
+				before := len(r.w.Calls)
+				r.e.Hook = nil
+				if err := r.e.Start(bg); err != nil { // what a restart does
+					t.Fatal(err)
+				}
+				o, _ = r.e.Op(o.ID)
+				if o.State != "interrupted" {
+					t.Fatal(o.State)
+				}
+				for _, c := range r.w.Calls[before:] {
+					if !strings.HasPrefix(c, "refresh") && !strings.HasPrefix(c, "rescan") {
+						t.Fatal("restart changed something:", c)
+					}
+				}
+				for _, s := range o.Steps {
+					if s.Kind == kind {
+						want := map[string]string{"intent": "failed", "effect": "done"}[at]
+						if s.State != want {
+							t.Fatal(s.Kind, s.State, s.Note)
+						}
+						break
+					}
+				}
+				r.e.SyncAll(bg)
+				p = r.plan(with(full, r.row("Northbound").Key))
+				r.clean(p) // the rest can be planned again
+			})
+		}
+	}
+}
+
+func TestVanishedOutside(t *testing.T) {
+	r := newRig(t)
+	r.w.Lock(func() { // someone deletes the torrent and its data in the client itself
+		r.w.JobsL = r.w.JobsL[1:]
+		r.w.Disk.drop("/demo/downloads/NB.mkv")
+	})
+	r.e.SyncAll(bg)
+	if r.w.Did("discard")+r.w.Did("monitor") > 0 {
+		t.Fatal("acted without being asked")
+	}
+	var f *core.Finding
+	for _, x := range r.e.Trouble() {
+		if x.Kind == "vanished" {
+			f = &x
+		}
+	}
+	if f == nil || f.Title != "Northbound" {
+		t.Fatalf("not noticed: %+v", r.e.Trouble())
+	}
+	p := r.plan(*f.Finish)
+	r.clean(p)
+	r.totals(p, 0, 8) // the bin is the default, even here
+	if o := r.run(p); o.State != "done" || !r.w.Blocked["radarr-demoNorthbound"] {
+		t.Fatal(o.State)
+	}
+}
+
+func TestCameBackReason(t *testing.T) {
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	ev := func(h int, typ, why string) model.Event {
+		return model.Event{Type: typ, Reason: why, At: at.Add(time.Duration(h) * time.Hour)}
+	}
+	for want, es := range map[string][]model.Event{
+		"missing": {ev(1, "deleted", "MissingFromDisk"), ev(2, "grabbed", ""), ev(3, "imported", "")},
+		"upgrade": {ev(2, "grabbed", ""), ev(3, "deleted", "Upgrade"), ev(3, "imported", "")},
+		"unknown": {ev(2, "grabbed", "")},
+		"":        {ev(-5, "grabbed", "")},
+	} {
+		if got := core.WhyBack(at, es); got != want {
+			t.Fatalf("want %q got %q", want, got)
+		}
+	}
+}
+
+func TestSuddenlyEmpty(t *testing.T) {
+	r := newRig(t)
+	var keep []model.Job
+	r.w.Lock(func() { keep, r.w.JobsL = r.w.JobsL, nil })
+	r.e.SyncAll(bg)
+	if len(r.e.Lib().Jobs) != 7 {
+		t.Fatal("last good information was thrown away", len(r.e.Lib().Jobs))
+	}
+	for _, f := range r.e.Trouble() {
+		if f.Kind == "vanished" {
+			t.Fatal("an empty answer was taken as proof")
+		}
+	}
+	p := r.plan(with(full, r.row("Northbound").Key))
+	if !strings.Contains(codes(p.Blocks), "stale") {
+		t.Fatal(p.Blocks)
+	}
+	if err := r.e.Believe("rtorrent-demo"); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.e.Lib().Jobs) != 0 {
+		t.Fatal("the owner's word was not taken")
+	}
+	_ = keep
+}
+
+func TestRestoreCases(t *testing.T) {
+	r := newRig(t)
+	c := with(full, r.row("Northbound").Key)
+	c.Forever = false
+	if o := r.run(r.plan(c)); o.State != "done" {
+		t.Fatal(o.State)
+	}
+	var ids []string
+	for _, b := range r.e.Bin() {
+		ids = append(ids, b.ID)
+	}
+	r.w.Lock(func() { r.w.Disk.Add("/demo/downloads/NB.mkv", "someone else", GiB) })
+	p, _ := r.e.PreviewBin(bg, "me", "restore", core.Choice{Rows: ids})
+	if codes(p.Blocks) != "occupied" {
+		t.Fatal(p.Blocks)
+	}
+	// one of the two can still go back, and the other stays listed
+	for _, b := range r.e.Bin() {
+		if strings.Contains(b.Path, "library") {
+			p, _ = r.e.PreviewBin(bg, "me", "restore", core.Choice{Rows: []string{b.ID}})
+		}
+	}
+	r.clean(p)
+	r.run(p)
+	if len(r.e.Bin()) != 1 {
+		t.Fatal("partial restore lost track")
+	}
+	r.w.Lock(func() { // removed from the bin folder by hand
+		for f := range r.w.Disk.Files {
+			if strings.Contains(f, fsx.BinDir) {
+				delete(r.w.Disk.Files, f)
+			}
+		}
+	})
+	p, _ = r.e.PreviewBin(bg, "me", "restore", core.Choice{Rows: []string{r.e.Bin()[0].ID}})
+	if codes(p.Blocks) != "lost,occupied" && codes(p.Blocks) != "lost" {
+		t.Fatal("a permanent loss must stay visible", p.Blocks)
+	}
+}
+
+func TestBinExpires(t *testing.T) {
+	r := newRig(t)
+	c := with(full, r.row("Northbound").Key)
+	c.Forever = false
+	r.run(r.plan(c))
+	r.e.Expire(bg)
+	if len(r.e.Bin()) != 2 {
+		t.Fatal("too early")
+	}
+	r.w.Lock(func() { r.w.Now = r.w.Now.Add(15 * 24 * time.Hour) })
+	free := r.w.Disk.Free["A"]
+	r.e.Expire(bg)
+	for i := 0; i < 200 && len(r.e.Bin()) > 0; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if len(r.e.Bin()) != 0 || r.w.Disk.Free["A"]-free != 8*GiB {
+		t.Fatal("not emptied", len(r.e.Bin()))
+	}
+}
+
+func TestViewerCombinations(t *testing.T) {
+	r := newRig(t)
+	set := func(ps ...core.Person) *core.Row {
+		s := r.e.Settings()
+		s.People = ps
+		r.e.SaveSettings(s)
+		return r.row("Signal Hill") // u1 yes, u2 unknown
+	}
+	a, b := core.Person{ID: "a", Name: "Ada", Accounts: []string{"plex-demo|u1"}, Counts: true}, core.Person{ID: "b", Name: "Ben", Accounts: []string{"plex-demo|u2"}, Counts: true}
+	if x := set(a, b); x.All != nil || x.Any == nil || !*x.Any {
+		t.Fatal("yes and unknown: all unknown, any yes")
+	}
+	b.Counts = false
+	if x := set(a, b); x.All == nil || !*x.All {
+		t.Fatal("only Ada counts")
+	}
+	a.Counts = false
+	if x := set(a, b); x.All != nil || x.Any != nil {
+		t.Fatal("an empty group must be unknown, not everyone")
+	}
+}
+
+func TestSeedingEvidence(t *testing.T) {
+	r := newRig(t)
+	try := func(change func(j *model.Job), rules ...core.SeedRule) string {
+		r := newRig(t)
+		r.w.Lock(func() { change(&r.w.JobsL[0]) })
+		s := r.e.Settings()
+		s.Seeding = rules
+		r.e.SaveSettings(s)
+		r.e.SyncAll(bg)
+		return codes(r.plan(with(full, r.row("Northbound").Key)).Blocks)
+	}
+	two, hrs := 2.0, 10000.0
+	no := func(*model.Job) {}
+	if c := try(no, core.SeedRule{MinRatio: &two}); c != "" {
+		t.Fatal(c)
+	}
+	if c := try(no); c != "seeding" {
+		t.Fatal("no rule set must not count as allowed:", c)
+	}
+	if c := try(func(j *model.Job) { j.Ratio = nil }, core.SeedRule{MinRatio: &two}); c != "seeding" {
+		t.Fatal("an unknown ratio passed:", c)
+	}
+	if c := try(no, core.SeedRule{MinRatio: &two, MinHours: &hrs}); c != "" {
+		t.Fatal("either is enough:", c)
+	}
+	if c := try(no, core.SeedRule{MinRatio: &two, MinHours: &hrs, Both: true}); c != "seeding" {
+		t.Fatal("both are needed:", c)
+	}
+	if c := try(func(j *model.Job) { j.SeedSecs = nil }, core.SeedRule{MinHours: &two}); c != "seeding" {
+		t.Fatal("90 days since completion was taken as seeding time:", c)
+	}
+	if c := try(func(j *model.Job) { j.Trackers = []string{"a.example", "b.example"} }, core.SeedRule{MinRatio: &two}, core.SeedRule{Tracker: "b.example", MinHours: &hrs}); c != "seeding" {
+		t.Fatal("each tracker has its own say:", c)
+	}
+	_ = r
+}
+
+func TestSecretsStayOut(t *testing.T) {
+	r := newRig(t)
+	b, _ := json.Marshal(r.e.Lib().Rows("title"))
+	if strings.Contains(string(b), "/demo/") {
+		t.Fatal("full paths leak into the list")
+	}
+	p := r.plan(with(full, r.row("Northbound").Key))
+	for _, s := range p.Steps {
+		if strings.Contains(s.Text, "/demo/") {
+			t.Fatal("full path in", s.Text)
+		}
+	}
+	for in, bad := range map[string]string{
+		"http://u:pw@host:80/x?apikey=abc123def":                                    "abc123def",
+		"tracker http://t.example/0123456789abcdef0123456789abcdef/announce failed": "0123456789abcdef0123456789abcdef",
+		`{"token":"sekrit"}`:    "sekrit",
+		"password=hunter2 rest": "hunter2",
+	} {
+		if out := adapter.Redact(in); strings.Contains(out, bad) || strings.Contains(out, "pw@") {
+			t.Fatal("leaked:", out)
+		}
+	}
+}
+
+func TestFolderRulesWithoutDiskAccess(t *testing.T) {
+	r := newRig(t)
+	s := r.e.Settings()
+	s.Roots = append([]fsx.Root{}, s.Roots...)
+	s.Roots[1].Host, s.Roots[1].LookOnly = "elsewhere", true // a machine that is not connected
+	r.e.SaveSettings(s)
+	c, _ := r.e.Conn("radarr-demo")
+	c.Host = "elsewhere"
+	r.e.SaveConn(c)
+	r.e.SyncAll(bg)
+	for _, x := range r.e.Lib().Rows("file") {
+		if x.Title == "Northbound" && strings.Contains(x.Key, "elsewhere") {
+			p := r.plan(with(full, x.Key))
+			if !strings.Contains(codes(p.Blocks), "folder") {
+				t.Fatal("a look-only folder was not respected", p.Blocks)
+			}
+			return
+		}
+	}
+	t.Fatal("setup is wrong")
+}

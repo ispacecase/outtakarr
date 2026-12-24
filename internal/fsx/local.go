@@ -56,7 +56,7 @@ func (l *Local) change(p string) (Root, string, error) {
 		return r, rel, err
 	}
 	for _, any := range l.Roots() { // a look-only or protected folder nested anywhere above it wins
-		if any.LookOnly && under(p, clean(any.Path)) && len(any.Path) >= len(r.Path) {
+		if any.LookOnly && under(p, clean(any.Path)) {
 			return r, rel, ErrLookOnly
 		}
 		for _, s := range any.Protected {

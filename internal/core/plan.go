@@ -525,22 +525,16 @@ func (x *planner) path(p *Path) {
 			x.block("multi", "", name, name+" also holds "+brief(miss, 4)+", which you did not select.", "Select every episode in the file, or leave it.")
 		}
 	}
-	if p.E == nil { // no direct access to the disk
-		x.remote(p)
-		return
-	}
+	// The owner's folder rules come first, however the file would be removed.
 	r := rootFor(l.W, p.Host, p.Path)
-	switch {
-	case r == nil:
-		x.block("folder", "", name, shown+" is not in a folder Reclaimarr may touch.", "Add its folder in Settings.")
-	case !r.OK:
+	if r != nil && !r.OK {
 		x.block("folder", "", name, "The folder “"+r.Label+"” is not available. "+r.Problem, "")
 	}
-	for _, q := range l.W.Roots {
+	for _, q := range l.W.Set.Roots {
 		if q.Host != p.Host || !model.Under(p.Path, q.Path) {
 			continue
 		}
-		if q.LookOnly && r != nil && len(q.Path) >= len(r.Path) {
+		if q.LookOnly {
 			x.block("folder", "", name, "The folder “"+q.Label+"” is set to look only.", "Change that in Settings.")
 		}
 		for _, d := range q.Protected {
@@ -548,6 +542,13 @@ func (x *planner) path(p *Path) {
 				x.block("folder", "", name, shown+" is in a protected folder.", "Protected folders are never changed.")
 			}
 		}
+	}
+	if p.E == nil { // no direct access to the disk
+		x.remote(p)
+		return
+	}
+	if r == nil {
+		x.block("folder", "", name, shown+" is not in a folder Reclaimarr may touch.", "Add its folder in Settings.")
 	}
 }
 

@@ -33,7 +33,7 @@ type Engine struct {
 	snaps   map[string]*model.Snapshot
 	trouble map[string]string
 	hold    map[string]*model.Snapshot // a suspiciously small answer waiting for the owner's word
-	ours    map[string]bool            // sources we just changed, so fewer entries are expected
+	ours    map[string]int             // how many entries we ourselves just removed from a source
 	inv     map[string][]fsx.Entry
 	invAt   map[string]time.Time
 	roots   []fsx.RootInfo
@@ -47,10 +47,17 @@ type Engine struct {
 }
 
 func NewEngine(db *store.DB) (*Engine, error) {
-	e := &Engine{DB: db, Clock: func() time.Time { return time.Now().UTC() }, Make: adapter.New, ads: map[string]adapter.Adapter{}, hosts: map[string]fsx.FS{}, snaps: map[string]*model.Snapshot{}, trouble: map[string]string{}, hold: map[string]*model.Snapshot{}, ours: map[string]bool{}, inv: map[string][]fsx.Entry{}, invAt: map[string]time.Time{}, streams: map[string][]model.Stream{}, streamX: map[string]string{}, busy: map[string]bool{}, Tell: func(string, string, string, bool) {}}
+	e := &Engine{DB: db, Clock: func() time.Time { return time.Now().UTC() }, Make: adapter.New, ads: map[string]adapter.Adapter{}, hosts: map[string]fsx.FS{}, snaps: map[string]*model.Snapshot{}, trouble: map[string]string{}, hold: map[string]*model.Snapshot{}, ours: map[string]int{}, inv: map[string][]fsx.Entry{}, invAt: map[string]time.Time{}, streams: map[string][]model.Stream{}, streamX: map[string]string{}, busy: map[string]bool{}, Tell: func(string, string, string, bool) {}}
 	e.set = Defaults()
 	if err := db.Get("settings", "main", &e.set); err != nil && !errors.Is(err, store.ErrNone) {
 		return nil, err
+	}
+	for i := range e.set.Notify {
+		sec, err := db.Unseal(e.set.Notify[i].Secret["sealed"])
+		if err != nil {
+			log.Printf("notifications to %s: %v", e.set.Notify[i].Name, err)
+		}
+		e.set.Notify[i].Secret = sec
 	}
 	return e, nil
 }
@@ -133,7 +140,12 @@ func (e *Engine) rootsOf(host string) []fsx.Root {
 func (e *Engine) Settings() Settings { e.mu.RLock(); defer e.mu.RUnlock(); return e.set }
 
 func (e *Engine) SaveSettings(s Settings) error {
-	if err := e.DB.Put("settings", "main", s); err != nil {
+	d := s
+	d.Notify = append([]Destination{}, s.Notify...)
+	for i := range d.Notify {
+		d.Notify[i].Secret = map[string]string{"sealed": e.DB.Seal(d.Notify[i].Secret)}
+	}
+	if err := e.DB.Put("settings", "main", d); err != nil {
 		return err
 	}
 	e.mu.Lock()
@@ -205,14 +217,23 @@ func (e *Engine) look(ctx context.Context) {
 	}
 	e.mu.RUnlock()
 	var all []fsx.RootInfo
+	for _, r := range e.Settings().Roots { // folders on a machine that is not connected still exist and still have rules
+		if _, ok := hosts[r.Host]; !ok {
+			hosts[r.Host] = nil
+		}
+	}
 	for id, h := range hosts {
 		want := e.rootsOf(id)
 		if len(want) == 0 {
 			continue
 		}
-		c, cancel := context.WithTimeout(ctx, 20*time.Second)
-		is, err := h.Info(c)
-		cancel()
+		var is []fsx.RootInfo
+		err := errors.New("not connected")
+		if h != nil {
+			c, cancel := context.WithTimeout(ctx, 20*time.Second)
+			is, err = h.Info(c)
+			cancel()
+		}
 		got := map[string]fsx.RootInfo{}
 		for _, i := range is {
 			got[i.ID] = i
@@ -338,8 +359,8 @@ func (e *Engine) accept(c adapter.Conn, s *model.Snapshot, sure bool) error {
 	prev := e.snaps[c.ID]
 	ours := e.ours[c.ID]
 	e.mu.Unlock()
-	if prev != nil && !sure && !ours {
-		was, now := prev.Count(), s.Count()
+	if prev != nil && !sure {
+		was, now := prev.Count()-ours, s.Count() // only what we removed ourselves may be missing without question
 		if was > 0 && now == 0 || was >= 20 && now*2 < was {
 			e.mu.Lock()
 			e.hold[c.ID] = s
@@ -387,6 +408,7 @@ type Vanish struct {
 	At    time.Time `json:"at"`
 	Keys  []string  `json:"keys"`
 	Title string    `json:"title"`
+	Priv  bool      `json:"private,omitempty"`
 }
 
 func (e *Engine) vanished(c adapter.Conn, prev, now *model.Snapshot) {
@@ -413,7 +435,7 @@ func (e *Engine) vanished(c adapter.Conn, prev, now *model.Snapshot) {
 			if n := lib.jobs[j.Key()]; n != nil {
 				for _, t := range n.Ts {
 					if t.Key != "j:"+j.Key() {
-						v.Keys, v.Title = append(v.Keys, t.Key), t.Name
+						v.Keys, v.Title, v.Priv = append(v.Keys, t.Key), t.Name, v.Priv || t.Priv
 						if len(n.At) > 0 {
 							v.Name = n.Name
 						}
@@ -423,7 +445,7 @@ func (e *Engine) vanished(c adapter.Conn, prev, now *model.Snapshot) {
 		}
 		e.DB.Put("vanish", v.ID, v)
 		if v.Title != "" {
-			e.Tell("trouble", "A download disappeared", v.Title+" is no longer in "+c.Name+", but it is still in the library.", false)
+			e.Tell("trouble", "A download disappeared", v.Title+" is no longer in "+c.Name+", but it is still in the library.", v.Priv)
 		}
 	}
 }

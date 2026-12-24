@@ -1,0 +1,227 @@
+package core
+
+import (
+	"fmt"
+	"path"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/reclaimarr/internal/store"
+)
+
+// Finding is something that looks wrong. Nothing is ever done about it without being asked.
+type Finding struct {
+	ID     string    `json:"id"`
+	Kind   string    `json:"kind"` // vanished, orphan, copies, import, stuck, ghost
+	Title  string    `json:"title"`
+	Text   string    `json:"text"`
+	Detail []string  `json:"detail,omitempty"`
+	Size   int64     `json:"size,omitempty"`
+	At     time.Time `json:"at,omitzero"`
+	Rows   []string  `json:"rows,omitempty"`
+	Finish *Choice   `json:"finish,omitempty"` // offered next step, always previewed first
+	Keep   string    `json:"keep,omitempty"`   // for copies: the two exact files
+	Other  string    `json:"other,omitempty"`
+	Gone   bool      `json:"dismissed,omitempty"`
+}
+
+var video = map[string]bool{".mkv": true, ".mp4": true, ".avi": true, ".m4v": true, ".ts": true, ".m2ts": true, ".wmv": true, ".mov": true, ".mpg": true, ".mpeg": true, ".webm": true, ".iso": true, ".flac": true, ".mp3": true, ".m4a": true, ".ogg": true, ".opus": true, ".wav": true, ".m4b": true, ".epub": true, ".mobi": true, ".azw3": true, ".pdf": true, ".cbz": true, ".cbr": true}
+
+// WhyBack reads a manager's history after a moment and says why it fetched something again.
+func WhyBack(since time.Time, es []model.Event) string {
+	var ev []model.Event
+	for _, e := range es {
+		if e.At.After(since) {
+			ev = append(ev, e)
+		}
+	}
+	sort.Slice(ev, func(i, j int) bool { return ev[i].At.Before(ev[j].At) })
+	grabbed, missing, upgrade := false, false, false
+	for _, e := range ev {
+		switch e.Type {
+		case "grabbed":
+			grabbed = true
+		case "deleted":
+			switch strings.ToLower(e.Reason) {
+			case "upgrade":
+				upgrade = true
+			case "missingfromdisk", "missing", "manual":
+				missing = missing || !grabbed
+			}
+		}
+	}
+	switch {
+	case !grabbed:
+		return ""
+	case missing && !upgrade:
+		return "missing"
+	case upgrade && !missing:
+		return "upgrade"
+	}
+	return "unknown"
+}
+
+func (e *Engine) Trouble() []Finding {
+	l := e.Lib()
+	out := []Finding{}
+	vs, _ := store.All[Vanish](e.DB, "vanish")
+	for _, v := range vs {
+		var t *T
+		for _, k := range v.Keys {
+			if x := l.byKey[k]; x != nil {
+				t = x
+			}
+		}
+		if t == nil {
+			continue
+		}
+		lib, src := []string{}, map[string]bool{}
+		for _, o := range t.Objs {
+			for _, p := range o.Paths {
+				if r := l.role(p); (r == "library" || r == "both") && !p.Missing {
+					lib = append(lib, l.Show(p))
+				}
+			}
+		}
+		if len(t.Jobs) > 0 {
+			f := Finding{ID: "vanish:" + v.ID, Kind: "vanished", Title: t.Name, At: v.At, Text: "“" + v.Name + "” disappeared from " + l.W.name(v.Conn) + ", and there is a download for it again."}
+			for _, r := range t.Refs {
+				s := l.W.source(r.Conn)
+				var es []model.Event
+				for _, x := range s.Snap.Events {
+					if x.TitleID == r.ID {
+						es = append(es, x)
+					}
+				}
+				switch WhyBack(v.At, es) {
+				case "missing":
+					f.Detail = append(f.Detail, s.Name+" downloaded it again because the file was missing.")
+				case "upgrade":
+					f.Detail = append(f.Detail, s.Name+" replaced it with a better version. That is not the old one coming back.")
+				case "unknown":
+					f.Detail = append(f.Detail, s.Name+" downloaded something for it since. Its history does not say why.")
+				}
+			}
+			out = append(out, f)
+			continue
+		}
+		for _, r := range t.Refs {
+			if r.Monitored == nil || *r.Monitored {
+				src[l.W.name(r.Conn)] = true
+			}
+		}
+		if len(lib) == 0 && len(src) == 0 {
+			continue
+		}
+		f := Finding{ID: "vanish:" + v.ID, Kind: "vanished", Title: t.Name, At: v.At, Rows: []string{"t:" + t.Key}, Text: "“" + v.Name + "” was removed from " + l.W.name(v.Conn) + " outside Reclaimarr."}
+		if len(lib) > 0 {
+			f.Detail = append(f.Detail, "The library copy is still there, so its space has not come back: "+brief(lib, 3))
+		}
+		for _, n := range sortedKeys(src) {
+			f.Detail = append(f.Detail, n+" is still watching for it and may download it again.")
+		}
+		if s := l.Scope("t:" + t.Key); s != nil {
+			f.Size = l.row("title", s).Size
+		}
+		c := Choice{Rows: f.Rows, Jobs: "remove", Copies: []string{"library", "download"}, Manager: "remove", Block: true, Refresh: true}
+		if len(t.Refs) == 0 {
+			c.Manager = "leave"
+		}
+		f.Finish = &c
+		out = append(out, f)
+	}
+	// files nothing knows about, and separate files that look alike
+	bySize := map[string][]*Obj{}
+	orphans := map[string]*Finding{}
+	for _, k := range sortedKeys(l.Objs) {
+		o := l.Objs[k]
+		if !o.Known || len(o.Paths) == 0 {
+			continue
+		}
+		p := o.Paths[0]
+		if video[strings.ToLower(path.Ext(p.Path))] && o.Size > 0 {
+			bySize[fmt.Sprintf("%s|%d", o.Pool, o.Size)] = append(bySize[fmt.Sprintf("%s|%d", o.Pool, o.Size)], o)
+		}
+		known := false
+		for _, q := range o.Paths {
+			known = known || len(q.Jobs)+len(q.Files)+len(q.Items) > 0
+		}
+		if known || !video[strings.ToLower(path.Ext(p.Path))] || e.fresher(p) {
+			continue
+		}
+		id := "orphan:" + p.Key()
+		orphans[id] = &Finding{ID: id, Kind: "orphan", Title: base(p.Path), Size: o.Size, Rows: []string{"f:" + o.Key}, Text: "No download, manager or media server knows this file.", Detail: []string{l.Show(p)}, Finish: &Choice{Rows: []string{"f:" + o.Key}, Jobs: "keep", Copies: []string{"download", "library", "other"}, Manager: "leave"}}
+	}
+	for _, s := range l.W.Sources { // if someone is not answering, their files would look like orphans
+		if s.Trouble != "" && !s.Optional || s.Snap == nil {
+			orphans = nil
+		}
+	}
+	for _, k := range sortedKeys(orphans) {
+		out = append(out, *orphans[k])
+	}
+	for _, k := range sortedKeys(bySize) {
+		os := bySize[k]
+		for i := 1; i < len(os); i++ {
+			a, b := os[0], os[i]
+			if len(a.Ts) == 0 || len(b.Ts) == 0 || a.Ts[0] != b.Ts[0] {
+				if a.Size < 50<<20 {
+					continue
+				}
+			}
+			t := base(b.Paths[0].Path)
+			if len(b.Ts) > 0 {
+				t = b.Ts[0].Name
+			}
+			keep, other := a.Paths[0], b.Paths[0] // keep the one a download needs
+			if len(jobsOf([]*Obj{b})) > 0 && len(jobsOf([]*Obj{a})) == 0 {
+				keep, other = other, keep
+			}
+			out = append(out, Finding{ID: "copies:" + keep.Key() + ":" + other.Key(), Kind: "copies", Title: t, Size: b.Size, Keep: keep.Key(), Other: other.Key(), Text: "Two separate files of exactly the same size. If their contents match, they can share one copy.", Detail: []string{l.Show(keep), l.Show(other)}})
+		}
+	}
+	for _, s := range l.W.Sources {
+		if s.Snap == nil {
+			continue
+		}
+		for _, q := range s.Snap.Queue {
+			if q.State == "blocked" {
+				out = append(out, Finding{ID: "import:" + s.ID + "|" + q.ID, Kind: "import", Title: q.Name, Text: s.Name + " could not import this.", Detail: q.Messages})
+			}
+		}
+	}
+	for _, j := range l.Jobs {
+		idle := time.Duration(0)
+		if j.ActiveAt != nil {
+			idle = l.W.Now.Sub(*j.ActiveAt)
+		} else if j.AddedAt != nil {
+			idle = l.W.Now.Sub(*j.AddedAt)
+		}
+		days := int(idle.Hours() / 24)
+		if j.State == "error" || !j.Complete && !j.Usenet && days >= 7 {
+			f := Finding{ID: "stuck:" + j.Key(), Kind: "stuck", Title: j.Name, Size: j.Size, Rows: []string{"j:" + j.Key()}, Text: fmt.Sprintf("Unfinished in %s, with nothing happening for %d days.", j.Src.Name, days), Finish: &Choice{Rows: []string{"j:" + j.Key()}, Jobs: "remove", Copies: []string{"download"}, Manager: "leave"}}
+			if j.State == "error" {
+				f.Text = j.Src.Name + " reports an error with this download."
+				if j.Error != "" {
+					f.Detail = []string{j.Error}
+				}
+			}
+			out = append(out, f)
+		}
+	}
+	for _, i := range l.Stale {
+		out = append(out, Finding{ID: "ghost:" + i.Conn + "|" + i.ID, Kind: "ghost", Title: i.Name, Text: l.W.name(i.Conn) + " still lists this, but its file is gone. It usually notices by itself within a few minutes."})
+	}
+	for i := range out {
+		var x struct{ By string }
+		out[i].Gone = e.DB.Get("dismiss", out[i].ID, &x) == nil
+	}
+	return out
+}
+
+// fresher spares files that appeared moments ago; an import may still be on its way.
+func (e *Engine) fresher(p *Path) bool {
+	return p.E != nil && e.Clock().Sub(time.Unix(0, p.E.ID.Mtime)) < 10*time.Minute
+}

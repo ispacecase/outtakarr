@@ -88,10 +88,10 @@ func (e *Engine) hook(point string, s *Step) error {
 
 func (e *Engine) perform(ctx context.Context, op *Op) {
 	e.saveOp(op)
-	stop := false
+	stop, touched := false, false
 	for i := range op.Steps {
 		s := &op.Steps[i]
-		if stop && !(s.Soft && s.Kind != "tidy") {
+		if stop && !(s.Soft && s.Kind != "tidy" && touched) { // files that did go still need their apps told
 			s.State, s.Note = "skipped", "not tried, because an earlier step did not finish"
 			continue
 		}
@@ -111,6 +111,8 @@ func (e *Engine) perform(ctx context.Context, op *Op) {
 		e.settleStep(ctx, op, s, err)
 		if s.State != "done" && !s.Soft {
 			stop = true
+		} else if s.Path != "" {
+			touched = true
 		}
 		e.saveOp(op)
 	}
@@ -174,9 +176,6 @@ func (e *Engine) do(ctx context.Context, op *Op, s *Step) error {
 		if a == nil {
 			return errors.New("that connection no longer exists")
 		}
-		e.mu.Lock()
-		e.ours[s.Conn] = true
-		e.mu.Unlock()
 		switch x := a.(type) {
 		case adapter.Downloads:
 			switch s.Kind {
@@ -470,6 +469,11 @@ func (e *Engine) check(ctx context.Context, op *Op, s *Step) (bool, error) {
 }
 
 func (e *Engine) after(op *Op, s *Step) {
+	if s.Kind == "remove" || s.Kind == "forget" { // confirmed gone by our own hand
+		e.mu.Lock()
+		e.ours[s.Conn]++
+		e.mu.Unlock()
+	}
 	switch s.Kind {
 	case "restore", "purge":
 		e.DB.Del("bin", s.Target)

@@ -5,7 +5,7 @@ cd "$(dirname "$0")"; mkdir -p .cache/go .cache/build .cache/tmp
 gorun() { docker run --rm --network host -e LAB -u "$(id -u):$(id -g)" -e HOME=/tmp -e TMPDIR=/c/tmp -e GOPATH=/c/go -e GOCACHE=/c/build -e GOFLAGS=-buildvcs=false -e CGO_ENABLED=0 ${GOENV:-} -v "$PWD:$PWD" -v "$PWD/.cache:/c" -w "$PWD" golang:1.26 "$@"; }
 case "$1" in
   build) gorun go build -trimpath -ldflags "-s -w -X main.version=${VERSION:-dev}" -o reclaimarr ./cmd/reclaimarr ;;
-  test) shift; gorun go vet ./... && gorun go test "${@:-./...}" ;;
+  test) shift; gorun go vet ./... && gorun go test -timeout ${T:-120s} "${@:-./...}" ;;
   release) # static binaries for the machines seedboxes run on
     mkdir -p dist; rm -f dist/*
     for a in amd64 arm64 arm; do GOENV="-e GOARCH=$a -e GOOS=linux" gorun go build -trimpath -ldflags "-s -w -X main.version=$2" -o "dist/reclaimarr-linux-$a" ./cmd/reclaimarr; gzip -9 -k -f "dist/reclaimarr-linux-$a"; rm "dist/reclaimarr-linux-$a"; done

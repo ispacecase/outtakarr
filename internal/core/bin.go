@@ -182,6 +182,9 @@ func (e *Engine) PreviewBin(ctx context.Context, user, kind string, c Choice) (*
 	return e.freeze(user, p)
 }
 
+// idle waits until nothing is being changed.
+func (e *Engine) idle() { e.run.Lock(); e.run.Unlock() } //nolint
+
 // Expire removes what has waited in the bin for as long as the owner chose.
 func (e *Engine) Expire(ctx context.Context) {
 	if e.Settings().Automatic.Stop {
@@ -200,6 +203,7 @@ func (e *Engine) Expire(ctx context.Context) {
 		p, err := e.PreviewBin(ctx, "the recycle bin", "empty", Choice{Rows: []string{id}})
 		if err == nil && len(p.Blocks) == 0 {
 			_, err = e.Run(ctx, "the recycle bin", p.ID)
+			e.idle()
 		}
 		if err != nil {
 			log.Printf("recycle bin: %v", err)
