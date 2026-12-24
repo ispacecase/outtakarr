@@ -42,7 +42,7 @@ type plexMeta struct {
 	Index, ParentIndex                                                          *int
 	ViewOffset, Duration, AddedAt, LastViewedAt, ViewedAt, AccountID            int64
 	Summary                                                                     string
-	Genre                                                                       []struct{ Tag string }
+	Genre, Director, Role                                                       []struct{ Tag string }
 	LibrarySectionID                                                            any
 	Plain                                                                       string                `json:"guid"` // told apart from the next by its capital
 	Guid                                                                        []struct{ ID string } `json:"Guid"`
@@ -208,14 +208,14 @@ func (p *plex) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snapshot
 			return nil
 		}
 		at := "/library/sections/" + url.PathEscape(ss[i].ID) + "/all"
-		ids, about := map[string]map[string]string{}, map[string][]string{}
+		ids, about := map[string]map[string]string{}, map[string]plexMeta{}
 		if k == "show" {
 			shows, err := p.all(ctx, at, url.Values{"type": {"2"}, "includeGuids": {"1"}})
 			if err != nil {
 				return err
 			}
 			for _, m := range shows {
-				ids[m.RatingKey], about[m.RatingKey] = guids(m), m.motifs()
+				ids[m.RatingKey], about[m.RatingKey] = guids(m), m
 			}
 		}
 		ms, err := p.all(ctx, at, url.Values{"type": {t}, "includeGuids": {"1"}})
@@ -227,8 +227,12 @@ func (p *plex) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snapshot
 		for _, m := range ms {
 			it := p.item(m, seen)
 			it.Section, it.ShowIDs = ss[i].ID, ids[m.GrandparentRatingKey]
-			if it.Motifs = about[m.GrandparentRatingKey]; m.Type == "movie" {
-				it.Motifs = m.motifs()
+			of := m
+			if m.Type != "movie" {
+				of = about[m.GrandparentRatingKey]
+			}
+			if of.RatingKey != "" {
+				it.Motifs, it.Ties = of.motifs(), of.ties()
 			}
 			if k == "home" {
 				it.Kind = model.Other
@@ -246,6 +250,20 @@ func (m plexMeta) motifs() []string {
 		gs = append(gs, g.Tag)
 	}
 	return motif.Of(m.Title, m.Summary, gs...)
+}
+
+func (m plexMeta) ties() []string {
+	tags := func(x []struct{ Tag string }, n int) (out []string) {
+		for _, t := range x[:min(n, len(x))] {
+			out = append(out, t.Tag)
+		}
+		return out
+	}
+	out := model.Tie(model.Tie(model.Tie(nil, "genre", tags(m.Genre, 9)...), "by", tags(m.Director, 3)...), "with", tags(m.Role, 6)...)
+	if m.Type == "artist" {
+		out = model.Tie(out, "by", m.Title)
+	}
+	return out // collections are left out: people make those themselves, for all kinds of reasons
 }
 
 // play is one line of Plex's own history. It writes one when something was played to the end.

@@ -10,7 +10,6 @@ import (
 
 	"github.com/ispacecase/outtakarr/internal/model"
 	"github.com/ispacecase/outtakarr/internal/motif"
-	"github.com/ispacecase/outtakarr/internal/store"
 )
 
 // Pane is one lit window: an evening somebody spent with something, as one person may see it.
@@ -61,21 +60,23 @@ type String struct {
 }
 
 type Street struct {
-	Lit     bool       `json:"lit"` // this person has a light here
-	Dare    *Dare      `json:"dare,omitempty"`
-	Lost    *time.Time `json:"lost,omitempty"`
-	Today   string     `json:"today"`
-	Panes   []Pane     `json:"panes"`
-	Playing []Ahead    `json:"playing"`
-	Tonight []Ahead    `json:"tonight"`
-	Ahead   []Ahead    `json:"ahead"`
-	More    int        `json:"more"` // still to come, beyond those
-	Pace    float64    `json:"pace"` // evenings a month
-	Strings []String   `json:"strings"`
-	Cards   []Card     `json:"cards"`
-	Done    Room       `json:"done"`
-	To      []string   `json:"to"`   // who may see these evenings
-	From    []string   `json:"from"` // whose evenings are shown here
+	Lit     bool     `json:"lit"` // this person has a light here
+	Dare    *Dare    `json:"dare,omitempty"`
+	Given   bool     `json:"given,omitempty"` // they still have to choose a password of their own
+	Lost    bool     `json:"lost,omitempty"`  // they had a light before somebody else set their password
+	Today   string   `json:"today"`
+	Panes   []Pane   `json:"panes"`
+	Playing []Ahead  `json:"playing"`
+	Tonight []Ahead  `json:"tonight"`
+	Ahead   []Ahead  `json:"ahead"`
+	More    int      `json:"more"` // still to come, beyond those
+	Pace    float64  `json:"pace"` // evenings a month
+	Strings []String `json:"strings"`
+	Trails  []Trail  `json:"trails"`
+	Grew    *Grown   `json:"grew,omitempty"`
+	Done    Room     `json:"done"`
+	To      []string `json:"to"`   // who may see these evenings
+	From    []string `json:"from"` // whose evenings are shown here
 }
 
 // Room is what has had its evening: nobody still needs it, and it does not come back.
@@ -100,7 +101,7 @@ func (e *Engine) Street(login string, z *time.Location) *Street {
 	login = strings.ToLower(login)
 	y, now, light := e.Eyes(login), e.Clock(), e.LightOf(login)
 	l := e.Lib().See(y)
-	s := &Street{Lit: len(light.Accts) > 0, Lost: light.Lost, Dare: e.Dared(login), Today: evening(now, z), Panes: []Pane{}, Playing: []Ahead{}, Tonight: []Ahead{}, Ahead: []Ahead{}, Strings: []String{}, Cards: e.CardsOf(login), To: light.To, From: []string{}, Done: Room{Rows: []string{}}}
+	s := &Street{Lit: len(light.Accts) > 0, Given: light.Given, Lost: light.Lost != nil && len(light.Was) > 0, Dare: e.Dared(login), Today: evening(now, z), Panes: []Pane{}, Playing: []Ahead{}, Tonight: []Ahead{}, Ahead: []Ahead{}, Strings: []String{}, Trails: []Trail{}, To: light.To, From: []string{}, Done: Room{Rows: []string{}}}
 	for _, x := range e.Lights() {
 		if x.ID != login && len(x.Accts) > 0 && x.shows(login) {
 			s.From = append(s.From, x.ID)
@@ -122,6 +123,7 @@ func (e *Engine) Street(login string, z *time.Location) *Street {
 	if !s.Lit {
 		return s
 	}
+	s.Trails = e.Trails(login)
 	mine := map[string][]Pane{}
 	from := now.AddDate(0, 0, -90)
 	recent := map[string]bool{}
@@ -140,6 +142,7 @@ func (e *Engine) Street(login string, z *time.Location) *Street {
 	most := min(len(fresh), 260)
 	s.Ahead, s.More = fresh[:most], len(fresh)-most
 	s.Done = done(rows, l, y)
+	s.Grew = e.grew(login, s, now)
 	for conn, ss := range l.W.Streams {
 		for _, x := range ss {
 			if y.Own[conn+"|"+x.UserID] {
@@ -631,83 +634,7 @@ func (e *Engine) TakeDown(login, id string) error {
 	return e.DB.Put("down", x.ID, x)
 }
 
-// Card is a string somebody handed to somebody else. It holds copies of the evenings its sender chose to show, and
-// nothing about the one who gets it. Nothing answers for them, and the sender is not told when it is read.
-type Card struct {
-	ID    string    `json:"id"`
-	From  string    `json:"from"`
-	To    string    `json:"to"`
-	Name  string    `json:"name,omitempty"` // the sea
-	Line  string    `json:"line"`
-	Panes []Pane    `json:"panes"`
-	At    time.Time `json:"at"`
-	Said  []Said    `json:"said,omitempty"`
-	Away  []string  `json:"away,omitempty"` // who has put it away
-}
-
-type Said struct {
-	By   string    `json:"by"`
-	Line string    `json:"line"`
-	At   time.Time `json:"at"`
-}
-
-func (e *Engine) CardsOf(login string) []Card {
-	cs, _ := store.All[Card](e.DB, "card")
-	out := []Card{}
-	for _, c := range cs {
-		if (c.From == login || c.To == login) && !slices.Contains(c.Away, login) {
-			c.Away = nil
-			out = append(out, c)
-		}
-	}
-	slices.SortFunc(out, func(a, b Card) int { return b.At.Compare(a.At) })
-	return out
-}
-
-const lineMax = 400
-
-// Send hands over a card with some of the sender's own evenings. Somebody else's evening can never go along.
-func (e *Engine) Send(login, to, name, line string, ids []string, z *time.Location) (*Card, error) {
-	login, to = strings.ToLower(login), strings.ToLower(to)
-	line = strings.TrimSpace(line)
-	if line == "" || len(line) > lineMax || len(name) > 80 || to == login {
-		return nil, errors.New("write one line to go with it, and choose who it is for")
-	}
-	c := Card{ID: NewID(), From: login, To: to, Name: name, Line: line, At: e.Clock()}
-	for _, p := range e.Street(login, z).Panes {
-		if p.By == "" && slices.Contains(ids, p.ID) {
-			c.Panes = append(c.Panes, Pane{ID: p.ID, Day: p.Day, Work: p.Work, Name: p.Name, Year: p.Year, Kind: p.Kind, Color: p.Color, End: p.End, Line: p.Line})
-		}
-	}
-	if len(c.Panes) == 0 || len(c.Panes) > 5 {
-		return nil, errors.New("choose one to five of your own evenings to send")
-	}
-	e.Ver.Add(1)
-	return &c, e.DB.Put("card", c.ID, c)
-}
-
-// Card answers one, or puts it away.
-func (e *Engine) Card(login, id, line string, away bool) error {
-	login = strings.ToLower(login)
-	var c Card
-	if e.DB.Get("card", id, &c) != nil || c.From != login && c.To != login {
-		return errors.New("that card is not here")
-	}
-	defer e.Ver.Add(1)
-	if away {
-		if c.Away = model.Uniq(append(c.Away, login)); len(c.Away) > 1 {
-			return e.DB.Del("card", id)
-		}
-		return e.DB.Put("card", id, c)
-	}
-	if line = strings.TrimSpace(line); line == "" || len(line) > lineMax || len(c.Said) >= 50 {
-		return errors.New("write something first")
-	}
-	c.Said, c.Away = append(c.Said, Said{login, line, e.Clock()}), nil
-	return e.DB.Put("card", id, c)
-}
-
-// WorkArt is the saved cover of something remembered, for whoever may see an evening with it or was sent one.
+// WorkArt is the saved cover of something remembered, for whoever may see an evening with it or has it on a trail.
 func (e *Engine) WorkArt(login, work string) string {
 	y, ok := e.Eyes(login), false
 	m := e.recall()
@@ -724,10 +651,8 @@ func (e *Engine) WorkArt(login, work string) string {
 	if w == nil {
 		return ""
 	}
-	if !ok {
-		for _, c := range e.CardsOf(strings.ToLower(login)) {
-			ok = ok || slices.ContainsFunc(c.Panes, func(p Pane) bool { return p.Work == work })
-		}
+	for _, x := range e.Trails(login) {
+		ok = ok || slices.ContainsFunc(x.Steps, func(p Stone) bool { return p.Work == work })
 	}
 	if !ok || w.Art == "" {
 		return ""

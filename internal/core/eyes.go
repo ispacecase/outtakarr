@@ -17,8 +17,10 @@ import (
 type Light struct {
 	ID    string     `json:"id"` // sign-in name, in small letters
 	Accts []string   `json:"accts"`
-	To    []string   `json:"to"`             // sign-in names that may see these evenings; "*" is everyone here
-	Lost  *time.Time `json:"lost,omitempty"` // when somebody else set their password, which put the light out
+	To    []string   `json:"to"`              // sign-in names that may see these evenings; "*" is everyone here
+	Given bool       `json:"given,omitempty"` // somebody else chose their password, so nothing is shown under this name
+	Lost  *time.Time `json:"lost,omitempty"`  // since when it is out
+	Was   []string   `json:"was,omitempty"`   // what it was lit with until then
 }
 
 func (l *Light) shows(login string) bool {
@@ -38,19 +40,48 @@ func (e *Engine) SaveLight(l Light) error {
 	return e.DB.Put("light", l.ID, l)
 }
 
-// Dim puts a light out, because somebody other than its owner can now sign in under that name. What the evenings
-// hold stays, and comes back with the next light.
+// Dim puts a light out, because somebody other than its owner can now sign in under that name. The evenings stay
+// written down. Whoever let this person in has to do so again.
 func (e *Engine) Dim(login string) {
+	login = strings.ToLower(login)
 	m := e.recall()
-	delete(m.dares, strings.ToLower(login))
+	delete(m.dares, login)
 	m.Unlock()
-	if l := e.LightOf(login); len(l.Accts) > 0 {
-		l.Accts, l.To, l.Lost = nil, nil, model.P(time.Now().UTC())
-		e.DB.Put("light", l.ID, l)
-		if e.snaps != nil { // the command line only has the database
-			e.Rebuild()
+	l := e.LightOf(login)
+	l.Was = model.Uniq(append(l.Was, l.Accts...))
+	l.Accts, l.To, l.Given, l.Lost = nil, nil, true, model.P(time.Now().UTC())
+	e.DB.Put("light", l.ID, l)
+	for _, x := range e.Lights() {
+		if n := len(x.To); x.ID != login {
+			if x.To = slices.DeleteFunc(x.To, func(t string) bool { return t == login }); len(x.To) != n {
+				e.DB.Put("light", x.ID, x)
+			}
 		}
 	}
+	if e.snaps != nil { // the command line only has the database
+		e.Rebuild()
+	}
+}
+
+// Took notes that somebody chose a password of their own.
+func (e *Engine) Took(login string) {
+	if l := e.LightOf(login); l.Given {
+		l.Given = false
+		e.SaveLight(l)
+	}
+}
+
+// lit gives an account to somebody. Evenings and trails belong to the account, so they come with it.
+func (e *Engine) lit(l Light, acct string) {
+	l.Accts, l.Was, l.Lost = model.Uniq(append(l.Accts, acct)), nil, nil
+	e.SaveLight(l)
+}
+
+// Alight gives the only person here the only account there is.
+func (e *Engine) Alight(login, acct string) {
+	l := e.LightOf(login)
+	l.Given, l.Was = false, []string{acct}
+	e.lit(l, acct)
 }
 
 // Eyes is what one person may see of what people here watch.
@@ -72,6 +103,9 @@ func hush(acct, title string) string { return artID("hush\x00" + acct + "\x00" +
 func (e *Engine) Eyes(login string) Eyes {
 	login = strings.ToLower(login)
 	y := Eyes{Own: map[string]bool{}, See: map[string]string{}, Hush: e.hushed()}
+	if login != "" && e.LightOf(login).Given {
+		login = "" // whoever chose the password might be looking
+	}
 	for _, l := range e.Lights() {
 		for _, a := range l.Accts {
 			if l.ID == login {

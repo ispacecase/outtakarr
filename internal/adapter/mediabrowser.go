@@ -74,6 +74,7 @@ type mbItem struct {
 	ProductionYear                                             int
 	Overview                                                   string
 	Genres                                                     []string
+	People                                                     []struct{ Name, Type string }
 	SeriesName, SeriesId, SeasonId, SeasonName, Album, AlbumId string
 	AlbumArtist                                                string
 	ParentIndexNumber, IndexNumber                             *int
@@ -116,7 +117,7 @@ func (m *mb) items(ctx context.Context, user, types string, ids ...string) ([]mb
 		}
 		q := url.Values{"userId": {user}, "Recursive": {"true"}, "IncludeItemTypes": {types}, "EnableUserData": {"true"}, "Fields": {"Path,ProviderIds,MediaSources,DateCreated,UserDataLastPlayedDate,UserDataPlayCount,ProductionYear"}, "StartIndex": {strconv.Itoa(len(all))}, "Limit": {"500"}, "SortBy": {"DateCreated,SortName"}, "EnableTotalRecordCount": {"true"}, "IsMissing": {"false"}}
 		if types == described {
-			q.Set("Fields", "Overview,Genres")
+			q.Set("Fields", "Overview,Genres,People")
 		}
 		if len(ids) > 0 {
 			q.Set("Ids", strings.Join(ids, ","))
@@ -153,10 +154,27 @@ func (m *mb) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snapshot, 
 
 const described = "Movie,Series,Book,AudioBook"
 
+type told struct{ motifs, ties []string }
+
+func (x mbItem) ties() []string {
+	out, cast := model.Tie(nil, "genre", x.Genres...), 0
+	for _, p := range x.People {
+		switch p.Type {
+		case "Director", "Creator", "Author":
+			out = model.Tie(out, "by", p.Name)
+		case "Actor":
+			if cast++; cast <= 6 {
+				out = model.Tie(out, "with", p.Name)
+			}
+		}
+	}
+	return out
+}
+
 // about reads what films, shows and books are about. Not everybody may see every library, so it goes on asking until
 // somebody adds nothing new.
-func (m *mb) about(ctx context.Context, us []struct{ Id, Name string }, only []string) (map[string][]string, error) {
-	out := map[string][]string{}
+func (m *mb) about(ctx context.Context, us []struct{ Id, Name string }, only []string) (map[string]told, error) {
+	out := map[string]told{}
 	if only != nil {
 		return out, nil
 	}
@@ -167,8 +185,8 @@ func (m *mb) about(ctx context.Context, us []struct{ Id, Name string }, only []s
 			return nil, err
 		}
 		for _, x := range is {
-			if out[x.Id] == nil {
-				out[x.Id] = append([]string{}, motif.Of(x.Name, x.Overview, x.Genres...)...)
+			if _, ok := out[x.Id]; !ok {
+				out[x.Id] = told{motif.Of(x.Name, x.Overview, x.Genres...), x.ties()}
 			}
 		}
 		if had > 0 && len(out) == had {
@@ -244,8 +262,12 @@ func (m *mb) read(ctx context.Context, s *model.Snapshot, only []string) error {
 				case "Book", "AudioBook":
 					it.Kind = model.Book
 				}
-				if it.Motifs = about[x.SeriesId]; it.Kind != model.Show {
-					it.Motifs = about[x.Id]
+				of := about[x.Id]
+				if it.Kind == model.Show {
+					of = about[x.SeriesId]
+				}
+				if it.Motifs, it.Ties = of.motifs, of.ties; it.Kind == model.Music {
+					it.Ties = model.Tie(it.Ties, "by", x.AlbumArtist)
 				}
 				for _, ms := range x.MediaSources {
 					it.Paths = append(it.Paths, ms.Path)

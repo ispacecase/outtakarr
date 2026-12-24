@@ -182,10 +182,22 @@ func lines(e *core.Engine) {
 			delete(said, p.Name)
 		}
 	}
-	for _, p := range e.Street("ben", time.UTC).Panes {
-		if p.Name == "The Keeper of Tern Rock Lighthouse" && p.By == "" {
-			e.Send("ben", "you", "lighthouses", "Do you remember this one? It rained the whole week.", []string{p.ID}, time.UTC)
-			break
+	trails(e)
+}
+
+// trails are two things the people in the demo said about where it all came from.
+func trails(e *core.Engine) {
+	find := func(name string) core.Stone {
+		for _, s := range e.FindWork("you", name) {
+			if s.Name == name {
+				return s
+			}
 		}
+		return core.Stone{Name: name}
 	}
+	with := func(name, note string) core.Stone { s := find(name); s.Note = note; return s }
+	e.SaveTrail("you", core.Trail{Who: "Nora", Steps: []core.Stone{
+		{Name: "A cassette with a handwritten label", Look: "cassette", When: "Summer of 1994", Note: "I was eleven. I never found out what was on the other side."},
+		with("Boxcar Serenade", "Found it because of the song at the end of side A."), find("Slow Train North"), with("High Desert Radio", "By then there was no stopping me."), find("Goodnight, Locomotive")},
+		End: "I still take the train when I could fly."})
 }

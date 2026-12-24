@@ -869,6 +869,7 @@ func (s *Server) password(c *call) (any, error) {
 	if err := s.saveUser(u, x.New); err != nil {
 		return nil, err
 	}
+	s.E.Took(u.Name)
 	s.dropSessions(u.Name, "")
 	return ok, s.signIn(c.W, c.Request, u)
 }

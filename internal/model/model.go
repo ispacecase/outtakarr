@@ -106,6 +106,7 @@ type Title struct {
 	ProfileID int               `json:"profileId,omitempty"`
 	Private   bool              `json:"private,omitempty"` // sensitive catalogue
 	Motifs    []string          `json:"motifs,omitempty"`  // small things it is about, see package motif
+	Ties      []string          `json:"ties,omitempty"`    // see Tie
 }
 
 func (t *Title) Key() string { return t.Conn + "|" + t.ID }
@@ -114,6 +115,17 @@ type Watch struct {
 	Played  *bool      `json:"played,omitempty"`
 	Percent *float64   `json:"percent,omitempty"`
 	Last    *time.Time `json:"last,omitempty"`
+}
+
+// Tie writes down something two titles can share, as its service states it: who made it ("by"), who is in it ("with"),
+// the series it belongs to ("set") or its genre ("genre").
+func Tie(to []string, kind string, names ...string) []string {
+	for _, n := range names {
+		if n = strings.TrimSpace(n); n != "" && !strings.EqualFold(n, "Various Artists") {
+			to = append(to, kind+":"+n)
+		}
+	}
+	return to
 }
 
 // Item is one playable thing in a media server.
@@ -139,6 +151,7 @@ type Item struct {
 	Watch      map[string]Watch  `json:"watch,omitempty"` // by user id; a missing user is unknown
 	Fav        []string          `json:"fav,omitempty"`   // user ids
 	Motifs     []string          `json:"motifs,omitempty"`
+	Ties       []string          `json:"ties,omitempty"` // see Tie
 }
 
 type User struct {

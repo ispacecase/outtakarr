@@ -20,8 +20,7 @@ func (c *call) mine() (string, error) {
 func (s *Server) alone(c *call) {
 	if a := s.E.Alone(); a != "" && c.Who.Level == Admin && c.Who.Login != "" && !s.Open && len(s.users()) == 1 {
 		if l := s.E.LightOf(c.Who.Login); len(l.Accts) == 0 {
-			l.Accts, l.Lost = []string{a}, nil
-			s.E.SaveLight(l)
+			s.E.Alight(c.Who.Login, a)
 		}
 	}
 }
@@ -140,26 +139,83 @@ func (s *Server) streetRoutes() map[string]route {
 			}
 			return ok, s.E.TakeDown(me, x.ID)
 		}},
-		"POST street/card": {Viewer, func(c *call) (any, error) {
-			var x struct {
-				ID, To, Name, Line, Zone string
-				Panes                    []string
-				Away                     bool
-			}
+		"POST trail":       {Viewer, s.trail},
+		"POST trail/next":  {Viewer, s.trailNext},
+		"POST trail/photo": {Viewer, s.trailPhoto},
+		"GET trail/photo": {Viewer, func(c *call) (any, error) {
 			me, err := c.mine()
-			if err == nil {
-				err = c.into(&x)
-			}
 			if err != nil {
 				return nil, err
 			}
-			if x.ID != "" {
-				return ok, s.E.Card(me, x.ID, x.Line, x.Away)
+			b := s.E.Photo(me, c.URL.Query().Get("id"))
+			if b == nil {
+				return nil, fail{404, "there is no photo", nil}
 			}
-			if s.housemates(me)[strings.ToLower(x.To)] == "" {
-				return nil, bad("there is nobody here by that name")
+			c.W.Header().Set("Content-Type", "image/jpeg")
+			c.W.Header().Set("Cache-Control", "private, no-cache")
+			c.W.Write(b)
+			return nil, nil
+		}},
+		"GET trail/find": {Viewer, func(c *call) (any, error) { // anything here or remembered, to put on a trail by hand
+			me, err := c.mine()
+			if err != nil {
+				return nil, err
 			}
-			return s.E.Send(me, x.To, x.Name, x.Line, x.Panes, core.Zone(x.Zone))
+			return s.E.FindWork(me, c.URL.Query().Get("q")), nil
 		}},
 	}
+}
+
+func (s *Server) trail(c *call) (any, error) {
+	var x struct {
+		core.Trail
+		Out bool
+	}
+	me, err := c.mine()
+	if err == nil {
+		err = c.into(&x)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if x.Out {
+		return ok, s.E.DropTrail(me, x.ID)
+	}
+	return s.E.SaveTrail(me, x.Trail)
+}
+
+func (s *Server) trailNext(c *call) (any, error) {
+	var x struct {
+		ID   string
+		No   string // never this one, whatever the reason
+		Many int
+	}
+	me, err := c.mine()
+	if err == nil {
+		err = c.into(&x)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if x.No != "" {
+		if err := s.E.NotOnTrail(me, x.ID, x.No); err != nil {
+			return nil, err
+		}
+	}
+	return s.E.NextOnTrail(me, x.ID, min(max(x.Many, 1), 24))
+}
+
+func (s *Server) trailPhoto(c *call) (any, error) {
+	var x struct {
+		ID    string
+		Photo []byte
+	}
+	me, err := c.mine()
+	if err == nil {
+		err = c.into(&x)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return ok, s.E.SavePhoto(me, x.ID, x.Photo)
 }

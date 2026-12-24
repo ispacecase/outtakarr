@@ -29,6 +29,7 @@ type Work struct {
 	Key    string            `json:"key,omitempty"` // its title in the library, when last seen there
 	Art    string            `json:"art,omitempty"` // which saved cover is its
 	Motifs []string          `json:"motifs,omitempty"`
+	Ties   []string          `json:"ties,omitempty"`
 	Left   *time.Time        `json:"left,omitempty"` // when it was first noticed that no file was left
 }
 
@@ -99,9 +100,12 @@ func names(kind, name string, year int, ids map[string]string, key string) (out 
 	}
 	n := kind + "|" + strings.ToLower(name)
 	if year > 0 {
-		return append(out, fmt.Sprint(n, "|", year))
+		out = append(out, fmt.Sprint(n, "|", year))
 	}
-	return append(out, n)
+	if year == 0 || kind == model.Show || kind == model.Music { // histories tell of these without a year
+		out = append(out, n)
+	}
+	return out
 }
 
 // work finds what somebody played among everything remembered, or writes it down.
@@ -118,8 +122,8 @@ func (e *Engine) work(m *memory, w Work) *Work {
 		have = &w
 		m.works[w.ID] = have
 		e.DB.Put("work", w.ID, have)
-	} else if w.Key != "" && (have.Key != w.Key || have.Left != nil || !slices.Equal(have.Motifs, w.Motifs) || have.Name != w.Name) {
-		have.Key, have.Left, have.Motifs, have.Name = w.Key, nil, w.Motifs, w.Name
+	} else if w.Key != "" && (have.Key != w.Key || have.Left != nil || !slices.Equal(have.Motifs, w.Motifs) || !slices.Equal(have.Ties, w.Ties) || have.Name != w.Name) {
+		have.Key, have.Left, have.Motifs, have.Ties, have.Name = w.Key, nil, w.Motifs, w.Ties, w.Name
 		for s, id := range w.IDs {
 			if have.IDs == nil {
 				have.IDs = map[string]string{}
@@ -190,6 +194,19 @@ func (t *T) about() (out []string) {
 	return out
 }
 
+func (t *T) ties() (out []string) {
+	for _, r := range t.Refs {
+		out = append(out, r.Ties...)
+	}
+	for _, i := range t.Items {
+		out = append(out, i.Ties...)
+	}
+	if out = model.Uniq(out); len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 func (t *T) work() Work {
 	ids := map[string]string{}
 	for _, r := range t.Refs {
@@ -206,7 +223,7 @@ func (t *T) work() Work {
 			ids[s] = id
 		}
 	}
-	return Work{Kind: t.Kind, Name: t.Name, Year: t.Year, IDs: ids, Key: t.Key, Motifs: t.about()}
+	return Work{Kind: t.Kind, Name: t.Name, Year: t.Year, IDs: ids, Key: t.Key, Motifs: t.about(), Ties: t.ties()}
 }
 
 // part is what an evening with one item is about: an episode, an album, or the whole thing.
@@ -446,6 +463,9 @@ const daresAnHour = 6
 
 func (e *Engine) Dare(login, acct string) (*Dare, error) {
 	login = strings.ToLower(login)
+	if e.LightOf(login).Given {
+		return nil, fmt.Errorf("choose a password of your own first, in Settings; somebody else set the one you have")
+	}
 	l, now := e.Lib(), e.Clock()
 	us := e.Unlit()
 	at := slices.IndexFunc(us, func(u model.User) bool { return u.Key() == acct })
@@ -533,9 +553,9 @@ func (e *Engine) dared(s model.Stream, t *T) {
 			return // it is somebody's already
 		}
 	}
-	l := e.LightOf(who)
-	l.Accts, l.Lost = append(l.Accts, a), nil
-	e.SaveLight(l)
+	if l := e.LightOf(who); !l.Given {
+		e.lit(l, a)
+	}
 }
 
 // Night changes one evening of somebody's own.
