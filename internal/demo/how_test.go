@@ -96,6 +96,14 @@ func TestSharedThingsGetTheCarefulChoice(t *testing.T) {
 		if len(told) != 1 || len(told[0]) != 1 || !strings.Contains(a, strings.TrimPrefix(told[0][0], "900")) {
 			t.Fatal(told, a)
 		}
+		// taking a show off the list takes all of it, so one part cannot decide that for another
+		p = r.plan(one(with(full, a, b), b, func(h *core.How) { h.Manager = "remove" }))
+		r.clean(p)
+		for _, s := range p.Steps {
+			if s.Kind == "forget" || s.Kind == "exclude" {
+				t.Fatal(s.Text)
+			}
+		}
 		// one for good, one through the bin: each its own file
 		p = r.plan(one(with(full, a, b), b, func(h *core.How) { h.Forever = false }))
 		r.clean(p)
@@ -141,5 +149,35 @@ func TestNothingToDoForOne(t *testing.T) {
 	a, b := r.plan(with(full, north)), r.plan(one(with(full, north), glass, idle))
 	if fmt.Sprint(a.Steps) != fmt.Sprint(b.Steps) || a.Digest != b.Digest {
 		t.Fatal("something not picked had a say")
+	}
+}
+
+// Files on a disk we cannot reach are deleted by the program that owns them, and that is always for good. Every title
+// they belong to has to say so, or the page would not ask for the extra yes.
+func TestDeletedByTheProgramItself(t *testing.T) {
+	r := newRig(t)
+	s := r.e.Settings()
+	s.Roots = nil // no folders on the machine the programs run on
+	r.e.SaveSettings(s)
+	for _, id := range []string{"radarr-demo", "rtorrent-demo"} {
+		c, _ := r.e.Conn(id)
+		c.Host = "elsewhere"
+		r.e.SaveConn(c)
+	}
+	r.e.SyncAll(bg)
+	k := r.row("Glass Harbor").Key
+	p := r.plan(with(full, k))
+	data := false
+	for _, s := range p.Steps {
+		data = data || s.Data || s.Kind == "askfile"
+	}
+	if !data {
+		t.Fatal("setup is wrong", p.Steps, p.Blocks)
+	}
+	if !r.item(p, k).Forever {
+		t.Fatal("deleted for good, and the title does not say it")
+	}
+	if p := r.plan(bin(k)); !strings.Contains(codes(p.Blocks), "remote") {
+		t.Fatal("a recycle bin was promised where there is none", p.Blocks)
 	}
 }

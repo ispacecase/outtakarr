@@ -199,6 +199,7 @@ type planner struct {
 	objs  map[*Obj]bool
 	hows  map[*Obj]How     // what happens to each file
 	from  map[*Obj]int     // the first thing picked that it belongs to
+	whose map[*Obj][]int   // all of them
 	jhow  map[*JobN]How    // what the titles in a download agree on
 	jobs  map[*JobN]string // the downloads that stop or go
 	asks  map[*T][]ask     // what the managers are told, and about which parts
@@ -218,7 +219,7 @@ type ask struct {
 // Plan works out exactly what a choice means, without changing anything.
 func (l *Library) Plan(c Choice) *Plan {
 	p := &Plan{Choice: c, Kind: "cleanup", Steps: []Step{}, Blocks: []Block{}, Auto: []Block{}, Stays: []Survivor{}, Returns: []string{}, Warn: []string{}, Pools: []PoolSum{}, Titles: []string{}}
-	x := &planner{l: l, c: c, p: p, objs: map[*Obj]bool{}, hows: map[*Obj]How{}, from: map[*Obj]int{}, jhow: map[*JobN]How{}, jobs: map[*JobN]string{}, asks: map[*T][]ask{}, expl: map[*JobN]bool{}, objx: map[*Obj]bool{}, whole: map[*T]bool{}, units: map[*T]map[*UnitN]bool{}, pick: map[*Path]bool{}}
+	x := &planner{l: l, c: c, p: p, objs: map[*Obj]bool{}, hows: map[*Obj]How{}, from: map[*Obj]int{}, whose: map[*Obj][]int{}, jhow: map[*JobN]How{}, jobs: map[*JobN]string{}, asks: map[*T][]ask{}, expl: map[*JobN]bool{}, objx: map[*Obj]bool{}, whole: map[*T]bool{}, units: map[*T]map[*UnitN]bool{}, pick: map[*Path]bool{}}
 	x.build()
 	x.seal()
 	return p
@@ -344,6 +345,14 @@ func (x *planner) treat(o *Obj, h How, from int) {
 		x.from[o] = from
 	}
 	x.hows[o] = h
+	x.whose[o] = append(x.whose[o], from)
+}
+
+// gone marks everything picked that a file belongs to: it is deleted for good, whoever does the deleting.
+func (x *planner) gone(q *Path) {
+	for _, i := range x.whose[q.Obj] {
+		x.p.Items[i].Forever = true
+	}
 }
 
 // take adds a name that goes along with something picked.
@@ -417,6 +426,14 @@ func (x *planner) agree(scopes []*Scope) {
 				x.asks[t] = append(x.asks[t], ask{h, map[*UnitN]bool{}})
 			}
 			x.asks[t][i].units[u] = true
+		}
+		// Taking a title off the list takes all of it, so that needs every part's word. Otherwise each part that asked
+		// for it is only no longer watched for.
+		for i := range x.asks[t] {
+			if a := &x.asks[t][i]; len(x.asks[t]) > 1 && a.Manager == "remove" {
+				a.Manager = "unmonitor"
+				x.p.Warn = append(x.p.Warn, t.Name+" stays on its manager's list, because not everything you picked of it asks to be taken off.")
+			}
 		}
 	}
 }
@@ -1127,6 +1144,7 @@ func (x *planner) steps(jobs []*JobN) {
 			for _, q := range j.At {
 				if q.E == nil && !q.Missing && x.pick[q] {
 					s.Data = true
+					x.gone(q)
 				}
 			}
 			s.Host = j.Src.Host
@@ -1178,7 +1196,7 @@ func (x *planner) steps(jobs []*JobN) {
 		if q.E == nil {
 			if l.role(q) == "library" && len(q.Files) > 0 {
 				f := q.Files[0]
-				p.Items[x.from[q.Obj]].Forever = true
+				x.gone(q)
 				s.Kind, s.Conn, s.Target, s.NoUndo = "askfile", f.T.Conn, f.F.ID, true
 				s.Text, s.IDs = "Have "+l.W.name(f.T.Conn)+" delete "+s.Shown+" for good", map[string]string{"title": f.T.ID}
 				add(s)
@@ -1192,7 +1210,7 @@ func (x *planner) steps(jobs []*JobN) {
 		seen[q.Host+d] = true
 		s.Want, s.Nlink, s.Alloc = q.E.ID, q.Obj.Nlink, q.Obj.Alloc
 		if x.hows[q.Obj].Forever {
-			p.Items[x.from[q.Obj]].Forever = true
+			x.gone(q)
 			s.Kind, s.Text, s.NoUndo = "delete", "Delete "+s.Shown+" for good", true
 		} else {
 			s.Kind, s.Text = "bin", "Move "+s.Shown+" to the recycle bin"

@@ -274,7 +274,7 @@ func (e *Engine) settledChoice(ctx context.Context, r AutoRule, p *Proposal, nee
 			g.Skip = append(g.Skip, x.Key)
 		}
 	}
-	c = CleanAll
+	c = CleanAll()
 	for _, x := range l.Suggest(g, 0).Picks {
 		c.Rows = append(c.Rows, x.Rows...)
 	}

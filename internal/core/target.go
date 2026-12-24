@@ -77,7 +77,9 @@ func (l *Library) clusters() [][]*T {
 }
 
 // CleanAll is the choice suggestions are measured with.
-var CleanAll = Choice{How: How{Jobs: "remove", Copies: []string{"download", "library", "other"}, Manager: "unmonitor", Refresh: true}}
+func CleanAll() Choice {
+	return Choice{How: How{Jobs: "remove", Copies: []string{"download", "library", "other"}, Manager: "unmonitor", Refresh: true}}
+}
 
 // Suggest finds safe things to remove until the goal is met. Protections are never relaxed to reach it.
 func (e *Engine) Suggest(g Goal) *Suggestion { return e.Lib().Suggest(g, e.binWaiting(g.Pool)) }
@@ -139,7 +141,7 @@ func (l *Library) Suggest(g Goal, waiting int64) *Suggestion {
 			s.Skipped++
 			continue
 		}
-		ch := CleanAll
+		ch := CleanAll()
 		ch.Rows, ch.Forever = p.Rows, true
 		plan := l.Plan(ch)
 		for _, x := range plan.Pools {

@@ -84,7 +84,7 @@ func (e *Engine) Shelves() []Shelf {
 		}
 		var plan *Plan
 		if s.Ready {
-			ch := CleanAll
+			ch := CleanAll()
 			ch.Rows, ch.Forever = s.Rows, true
 			plan = l.Plan(ch)
 			if bs := append(append([]Block{}, plan.Blocks...), plan.Auto...); len(bs) > 0 {
@@ -94,7 +94,7 @@ func (e *Engine) Shelves() []Shelf {
 				}
 			}
 		} else if len(hold) == 0 {
-			ch := CleanAll
+			ch := CleanAll()
 			ch.Rows, ch.Forever = s.Rows, true
 			for _, b := range l.Plan(ch).Blocks {
 				hold = append(hold, Reason{b.Code, b.Text})
