@@ -21,10 +21,11 @@ Updated 24 December 2026. The cleanup app in what-it-does.md is built and releas
 What Cody wants now is in what-cody-wants-now.md. Done means on `main`.
 - **The town** is the front page and is drawn from what is there (`web/draw.js`, `town.js`, `within.js`); the game is played in it by clicking or typing (`internal/tale`). Looked at with the demo only. TV mode, letters and dragging in the flat have not been tried by hand.
 - **A model telling the story** (`internal/teller`, `told.go`): not yet tried with a real model.
-- **Books** (`internal/adapter/readers.go`, `shelves.go`): Audiobookshelf, Kavita and Komga against the real programs, a folder and a real Calibre library on disk. `lab/books.py up`, then `prove`: one library out of five, a book somebody is in the middle of stays, a real let-go and a real way back. **Calibre-Web's app.db is written from its source and has not met a real one.** Komga and Kavita only say what the owner of the key has read.
+- **Books** (`internal/adapter/readers.go`, `shelves.go`): Audiobookshelf, Kavita and Komga against the real programs, a folder and a real Calibre library on disk. `lab/books.py up`, then `prove`: one library out of five, a book somebody is in the middle of stays, a real let-go and a real way back. Calibre-Web's app.db was made by a real one. Komga and Kavita only say what the owner of the key has read.
 - **Things look like what they are** in every list: cases, box sets, jewel boxes, spines, staples. The bookshop is a bookcase.
 - **Making files smaller:** the engine is done, there are no screens.
-- **Not started:** Plex sign-in button, two copies in step, guided install, README story, new name.
+- **Sign in with Plex** (`internal/adapter/plextv.go`): the slip comes from the real plex.tv, the connection was made to the real test server; the list of servers in between was a stand-in, so nothing else on Cody's account was read. Nobody has pressed the button and signed in for real yet.
+- **Not started:** two copies in step, guided install, README story, new name.
 - Test library: `python3 lab/shelves.py` fills `.cache/shelves`. The claimed test Plex on port 19401 has to come off Cody's account at the end: `lab/claim.py --remove`.
 
 ## Next

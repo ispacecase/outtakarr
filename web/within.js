@@ -3,6 +3,7 @@ import { h, put, api, cover, clothOf, day, when, many, bytes, oops, say, pick, s
 import { openTitle } from './title.js';
 import { storyteller } from './teller.js';
 import { choose } from './choose.js';
+import { plexSign } from './connect.js';
 
 const zone = () => 'zone=' + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
 const noon = d => new Date(d + 'T12:00'), long = d => noon(d).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -148,7 +149,7 @@ function firstLight(s) {
   const dare = async k => { const d = await api('street/dare', { Account: k }).catch(oops); if (!d) return; put(out, h('div', { class: 'dare' }, cover(d.row, d.name, true, d), h('div', {}, h('p', {}, d.kind === 'book' ? 'Open ' : 'Put on ', h('b', { class: 'film' }, d.name), ` in ${d.in} for a moment. That is how the town knows it is you.`), h('p', { class: 'soft small' }, `Any time before ${time(d.until)}. You can stop it as soon as a window lights up here.`))));
     const t = setInterval(async () => { if (!out.isConnected) return clearInterval(t); const x = await api('street?' + zone()).catch(() => null); if (x?.street.lit) { clearInterval(t); s.again(); } }, 5000); };
   return [h('h2', {}, 'The windows are dark'), h('p', {}, 'Pick something and play it for a moment on your TV. That first light will start your street.'), h('p', { class: 'soft' }, 'Your evenings are yours to share, or to keep to yourself.'),
-    s.unlit.length ? h('p', { class: 'bar' }, s.unlit.map(u => h('button', { class: 'chip', type: 'button', onclick: () => dare(u.key) }, `I watch as ${u.name}`, u.in ? h('span', { class: 'soft' }, ' ' + u.in) : null))) : h('p', { class: 'soft' }, s.ctx.level >= 3 ? ['No program here knows who watches what yet. ', h('a', { href: '#/settings/programs' }, 'Connect Plex, Jellyfin or Emby')] : 'No program here knows who watches what yet.'), out];
+    s.unlit.length ? h('p', { class: 'bar' }, s.unlit.map(u => h('button', { class: 'chip', type: 'button', onclick: () => dare(u.key) }, `I watch as ${u.name}`, u.in ? h('span', { class: 'soft' }, ' ' + u.in) : null))) : h('p', { class: 'soft' }, s.ctx.level >= 3 ? ['No program here knows who watches what yet. ', h('a', { href: '#/settings/programs' }, 'Connect Plex, Jellyfin or Emby')] : 'No program here knows who watches what yet.'), s.plex ? h('p', {}, h('button', { class: 'btn', type: 'button', onclick: () => plexSign(out, 'plex/me', () => s.again()) }, 'Or sign in with Plex'), h('span', { class: 'soft small' }, ' That shows which account is yours, and nothing is kept from it.')) : null, out];
 }
 
 function flat(s) {

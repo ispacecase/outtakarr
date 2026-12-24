@@ -549,6 +549,9 @@ func (k *folder) zip(rel string) (*zip.Reader, func(), error) {
 func unzip(z *zip.Reader, name string, most int64) []byte {
 	for _, x := range z.File {
 		if x.Name == name {
+			if x.UncompressedSize64 > uint64(most) {
+				return nil
+			}
 			f, err := x.Open()
 			if err != nil {
 				return nil
@@ -725,8 +728,13 @@ func (k *folder) Art(ctx context.Context, id string) ([]byte, error) {
 			want = m.Content
 		}
 	}
+	tried := map[string]bool{} // a book can come from anywhere, and may name a thousand covers
 	for _, i := range o.Items {
+		if len(tried) >= 3 || tried[i.Href] {
+			continue
+		}
 		if strings.HasPrefix(i.Type, "image/") && (i.ID == want || strings.Contains(i.Props, "cover-image")) {
+			tried[i.Href] = true
 			if b := unzip(z, path.Join(dir, i.Href), 24<<20); b != nil {
 				return b, nil
 			}

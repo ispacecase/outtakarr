@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ispacecase/outtakarr/internal/adapter"
 	"github.com/ispacecase/outtakarr/internal/core"
 )
 
@@ -57,7 +58,7 @@ func (s *Server) streetRoutes() map[string]route {
 				n, _ := s.E.Conn(u.Conn)
 				free = append(free, acct{u.Key(), u.Name, n.Name})
 			}
-			return map[string]any{"unlit": free, "street": s.E.Street(me, core.Zone(c.URL.Query().Get("zone"))), "house": s.housemates(me), "now": s.E.Clock(), "ver": s.E.Ver.Load(), "one": s.E.Alone() != ""}, nil
+			return map[string]any{"unlit": free, "street": s.E.Street(me, core.Zone(c.URL.Query().Get("zone"))), "house": s.housemates(me), "now": s.E.Clock(), "ver": s.E.Ver.Load(), "one": s.E.Alone() != "", "plex": !s.Open && slices.ContainsFunc(s.E.Conns(), func(k adapter.Conn) bool { return k.Kind == "plex" })}, nil
 		}},
 		"GET street/art": {Viewer, func(c *call) (any, error) {
 			me, err := c.mine()

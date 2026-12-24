@@ -17,7 +17,7 @@ import (
 )
 
 func init() {
-	reg(Kind{ID: "plex", Name: "Plex", Family: "player", Fields: []string{"token"}, URL: "http://localhost:32400", Hint: "Its address and your Plex token. To find the token, open any title in Plex in a browser, choose Get Info, View XML, and copy what follows X-Plex-Token= in the address.", New: func(c Conn) Adapter {
+	reg(Kind{ID: "plex", Name: "Plex", Family: "player", Fields: []string{"token"}, URL: "http://localhost:32400", Hint: "Sign in on Plex's own page and choose your server. Outtakarr never sees your password.", New: func(c Conn) Adapter {
 		x := newClient(c)
 		x.auth = func(r *http.Request) {
 			r.Header.Set("Accept", "application/json")

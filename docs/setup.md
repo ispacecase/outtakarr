@@ -105,7 +105,7 @@ Use https there, since you sign in with a password.
 | Program | What it needs |
 |---|---|
 | Radarr, Sonarr, Lidarr, Readarr, Whisparr | Settings, General, API key |
-| Plex | Your token, from the address of “View XML” under a film's “Get info” |
+| Plex | Nothing: press *Sign in with Plex* and choose your server |
 | Jellyfin | Dashboard, API keys, + |
 | Emby | Settings, Advanced, API keys |
 | Audiobookshelf | Settings, API Keys, as an administrator |

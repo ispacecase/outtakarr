@@ -39,6 +39,7 @@ type Server struct {
 	owning  sync.Mutex // nobody's own things are written while accounts change hands
 	hashing chan struct{}
 	easel   chan struct{}
+	plexing slips
 }
 
 type call struct {
@@ -752,6 +753,7 @@ func (s *Server) routes() map[string]route {
 	maps.Copy(m, s.admin())
 	maps.Copy(m, s.setup())
 	maps.Copy(m, s.streetRoutes())
+	maps.Copy(m, s.plexRoutes())
 	maps.Copy(m, s.gameRoutes())
 	maps.Copy(m, s.tellerRoutes())
 	return m

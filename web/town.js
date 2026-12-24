@@ -11,7 +11,7 @@ let playing;
 
 export async function town(main, ctx, arg) {
   const [t, st, g] = await Promise.all([api('town?zone=' + zone()), api('street?zone=' + zone()), api('game')]);
-  const s = { ...t, street: st.street, unlit: st.unlit, one: st.one, ai: g.ai, ctx, go: cmd => line(cmd), again: () => ctx.again() };
+  const s = { ...t, street: st.street, unlit: st.unlit, plex: st.plex, one: st.one, ai: g.ai, ctx, go: cmd => line(cmd), again: () => ctx.again() };
   if (ctx.demo) { const n = new Date(s.now), r = new Date(); n.setHours(saved.get('hour') ?? r.getHours(), r.getMinutes()); s.now = n; } // the demo stands still, but it gets dark there when it does here
   const scene = h('div', { class: 'scene', tabindex: 0, 'aria-label': 'The town. Arrow keys walk along it, Enter goes in.' }), log = h('div', { class: 'log', role: 'log', 'aria-live': 'polite', tabindex: 0, 'aria-label': 'The story so far' }), card = h('section', { class: 'inside', 'aria-live': 'off' });
   const ask = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', maxlength: 400, 'aria-label': 'What do you do?', placeholder: 'What do you do?' });

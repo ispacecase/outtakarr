@@ -10,6 +10,22 @@ export function family(kinds, on) {
   return h('div', { class: 'kinds' }, Object.entries(groups).map(([f, t]) => { const ks = kinds.filter(k => (k.shelf || k.family) === f); return ks.length ? h('div', {}, h('h3', {}, t), h('div', { class: 'dirs' }, ks.map(k => h('button', { class: 'chip', type: 'button', onclick: () => on(k) }, k.name)))) : null; }));
 }
 
+// Signing in happens on Plex's own page, in its own tab. The tab is opened at once, because browsers only allow that on a click.
+export async function plexSign(out, ask, done) {
+  const tab = window.open('', '_blank'); if (tab) tab.opener = null;
+  put(out, h('p', { class: 'soft' }, 'Asking Plex…'));
+  let page; try { ({ page } = await api('plex/start', {})); } catch (e) { tab?.close(); put(out, h('p', { class: 'bad' }, e.message)); return; }
+  if (tab) tab.location = page;
+  put(out, h('p', {}, 'Sign in on the page from Plex, then come back here. ', h('a', { href: page, target: '_blank', rel: 'noopener noreferrer', class: 'link' }, tab ? 'Open that page again' : 'Open that page')), h('p', { class: 'soft small' }, 'Waiting for you to sign in…'));
+  const mark = out.firstChild;
+  for (let n = 0; n < 500 && mark.isConnected; n++) {
+    await new Promise(r => setTimeout(r, 2000)); if (!mark.isConnected) return;
+    let r; try { r = await api(ask, {}); } catch (e) { put(out, h('p', { class: 'bad' }, e.message)); return; }
+    if (!r.waiting) return done(r);
+  }
+  if (mark.isConnected) put(out, h('p', { class: 'soft' }, 'Nobody signed in. Press the button to start again.'));
+}
+
 export async function connect(c, kinds, saved) {
   const k = kinds.find(x => x.id === c.kind), hosts = await api('hosts');
   const s = sheet(c.id ? c.name : k.name, k.hint), out = h('div', { 'aria-live': 'polite' });
@@ -42,13 +58,18 @@ export async function connect(c, kinds, saved) {
     if (r.probe.choices && !mine.size) { out.querySelector('.sect')?.scrollIntoView({ block: 'nearest' }); return null; }
     return true;
   };
-  put(s.body, h('form', { class: 'form', onsubmit: async e => {
+  const plexOut = h('div', { 'aria-live': 'polite' }), plex = k.id === 'plex' ? h('div', { class: 'form plexin' }, h('div', {}, h('button', { class: 'btn main', type: 'button', onclick: () => plexSign(plexOut, 'plex/servers', r => {
+    const take = m => busy(null, async () => { try { const x = await api('plex/take', { Machine: m, ID: c.id || '' }); say(`${x.conn.name} is connected.`); s.close(); await saved(); } catch (e) { note.className = 'bad'; note.textContent = e.message; } }), note = h('p');
+    put(plexOut, r.servers.length ? [h('h3', {}, 'Which server?'), h('p', { class: 'soft small' }, 'Outtakarr has not spoken to any of these. It only ever connects to the one you choose.'), h('ul', { class: 'picks' }, r.servers.map(x => h('li', {}, h('div', {}, h('b', { class: 'big' }, x.name), h('div', { class: 'soft small' }, x.owned ? 'Yours' : 'Shared with you, so only your own evenings can be seen')), h('div', { class: 'acts' }, h('button', { class: 'btn', type: 'button', onclick: take(x.machine) }, c.id ? 'Use this one' : 'Connect')))))] : h('p', {}, 'That account has no Plex server. Sign in with the account the server belongs to.'), note);
+  }) }, 'Sign in with Plex')), plexOut) : null;
+  const form = h('form', { class: 'form', onsubmit: async e => {
     e.preventDefault(); const b = e.submitter; b.disabled = true;
     try { if (await check()) { await api('conn', now); say(`${now.name || k.name} is connected.`); s.close(); await saved(); } } catch (x) { oops(x); } b.disabled = false;
   } }, k.url ? text('Address', () => now.url || (k.id === 'tmdb' ? now.url = k.url : ''), v => now.url = v, { required: true, placeholder: k.url }) : null, k.id === 'tmdb' ? text('Country', () => now.options.country ||= (navigator.language.split('-')[1] || 'US'), v => now.options.country = v.toUpperCase(), { maxlength: 2, size: 4, style: 'width:5em' }) : null,
   k.fields.map(f => f === 'file' ? file() : f === 'folder' ? text('Folder', () => now.options.folder, v => now.options.folder = v, { required: true, placeholder: '/home/you/books' }) : f === 'web' ? text('Calibre-Web’s app.db, if you use it', () => now.options.web, v => now.options.web = v, { placeholder: '/home/you/calibre-web/app.db' }) : f === 'user' ? text(names.user, () => now.user, v => now.user = v) : text(names[f] || up(f), () => now.secret[f], v => now.secret[f] = v, { type: 'password' })),
   text('Call it', () => now.name, v => now.name = v, { placeholder: k.name }), more, out,
   h('div', { class: 'bar' }, h('button', { class: 'btn main' }, c.id ? 'Test and save' : 'Test and connect'), h('button', { class: 'btn', type: 'button', onclick: busy(null, check) }, 'Only test'),
-    c.id ? h('button', { class: 'link', type: 'button', style: { 'margin-left': 'auto' }, onclick: busy(null, async () => { await api('conn/drop', { ID: c.id }); say(`${c.name} is forgotten. Nothing in it was changed.`); s.close(); await saved(); }) }, 'Forget this connection') : null)));
-  s.body.querySelector('input')?.focus();
+    c.id ? h('button', { class: 'link', type: 'button', style: { 'margin-left': 'auto' }, onclick: busy(null, async () => { await api('conn/drop', { ID: c.id }); say(`${c.name} is forgotten. Nothing in it was changed.`); s.close(); await saved(); }) }, 'Forget this connection') : null));
+  put(s.body, plex, plex ? h('details', { class: 'sect', open: !!c.id }, h('summary', {}, 'Or type its address and token'), h('p', { class: 'soft small' }, 'The token is in Plex under Get Info, View XML: what follows X-Plex-Token= in the address of that page.'), form) : form);
+  s.body.querySelector(plex ? '.btn' : 'input')?.focus();
 }
