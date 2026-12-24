@@ -85,6 +85,7 @@ type who struct {
 	Login              string // whose evenings are theirs; empty for a tool with a token
 	Level              int
 	Session            string
+	hash               string // of the password that let them in
 }
 
 func (s *Server) users() []User { us, _ := store.All[User](s.E.DB, "user"); return us }
@@ -115,7 +116,23 @@ func (s *Server) saveUser(u User, password string) error {
 	if u.Hash == "" {
 		return errors.New("a password is needed")
 	}
+	s.owning.Lock()
+	defer s.owning.Unlock()
 	return s.E.DB.Put("user", strings.ToLower(u.Name), u)
+}
+
+// own writes down something of the person who is asking. It asks once more who that is, because an answer from an AI
+// can take a minute, and in that minute the name may have gone to somebody else. Nothing to write takes it away.
+func (s *Server) own(w *who, kind string, doc any) error {
+	s.owning.Lock()
+	defer s.owning.Unlock()
+	if u, had := s.user(w.Login); !s.Open && (!had || u.Hash != w.hash) {
+		return fail{403, "sign in again", nil}
+	}
+	if doc == nil {
+		return s.E.DB.Del(kind, w.Login)
+	}
+	return s.E.DB.Put(kind, w.Login, doc)
 }
 
 func (s *Server) who(r *http.Request) *who {
@@ -142,7 +159,7 @@ func (s *Server) who(r *http.Request) *who {
 	if !ok {
 		return nil
 	}
-	w := &who{Name: u.Name, Role: u.Role, Person: u.Person, Level: roles[u.Role], Session: x.ID}
+	w := &who{Name: u.Name, Role: u.Role, Person: u.Person, Level: roles[u.Role], Session: x.ID, hash: u.Hash}
 	if kind == "session" {
 		w.Login = strings.ToLower(u.Name)
 	}
@@ -254,5 +271,6 @@ func (s *Server) Reset(name, password string) error {
 		return err
 	}
 	s.dropSessions(u.Name, "")
+	s.E.Dim(u.Name) // and whatever was still being written just now
 	return nil
 }

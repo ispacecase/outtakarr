@@ -107,6 +107,7 @@ type Title struct {
 	Private   bool              `json:"private,omitempty"` // sensitive catalogue
 	Motifs    []string          `json:"motifs,omitempty"`  // small things it is about, see package motif
 	Ties      []string          `json:"ties,omitempty"`    // see Tie
+	Gist      string            `json:"gist,omitempty"`    // see Gist
 }
 
 func (t *Title) Key() string { return t.Conn + "|" + t.ID }
@@ -115,6 +116,40 @@ type Watch struct {
 	Played  *bool      `json:"played,omitempty"`
 	Percent *float64   `json:"percent,omitempty"`
 	Last    *time.Time `json:"last,omitempty"`
+}
+
+// Gist keeps the opening of what a service says a title is about: how it starts, and nothing from further on.
+func Gist(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	out := ""
+	for len(s) > 0 {
+		i := strings.IndexAny(s, ".!?")
+		for i >= 0 && i+1 < len(s) && s[i+1] != ' ' {
+			j := strings.IndexAny(s[i+1:], ".!?")
+			if j < 0 {
+				i = -1
+				break
+			}
+			i += 1 + j
+		}
+		if i < 0 {
+			i = len(s) - 1
+		}
+		if len(out)+i+2 > 220 {
+			break
+		}
+		out, s = strings.TrimSpace(out+" "+s[:i+1]), strings.TrimSpace(s[i+1:])
+		if len(out) > 60 {
+			return out
+		}
+	}
+	if out == "" && s != "" { // one very long sentence
+		cut := strings.LastIndex(s[:min(len(s), 200)], " ")
+		if cut > 40 {
+			return strings.TrimRight(strings.ToValidUTF8(s[:cut], ""), ",;: ") + "…"
+		}
+	}
+	return out
 }
 
 // Tie writes down something two titles can share, as its service states it: who made it ("by"), who is in it ("with"),
@@ -152,6 +187,7 @@ type Item struct {
 	Fav        []string          `json:"fav,omitempty"`   // user ids
 	Motifs     []string          `json:"motifs,omitempty"`
 	Ties       []string          `json:"ties,omitempty"` // see Tie
+	Gist       string            `json:"gist,omitempty"` // of the film, show or book, never of one episode
 }
 
 type User struct {

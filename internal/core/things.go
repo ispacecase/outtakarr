@@ -28,6 +28,8 @@ type Thing struct {
 	Nights  int        `json:"nights,omitempty"` // how many evenings they spent with it
 	Gone    *time.Time `json:"gone,omitempty"`   // since when no file is left
 	Copies  int        `json:"copies,omitempty"`
+	Gist    string     `json:"-"`
+	From    []string   `json:"-"` // the programs, their libraries and the folders it is in
 	Motifs  []string   `json:"-"`
 	Ties    []string   `json:"-"`
 	Heavy   bool       `json:"-"` // about something nobody should be teased with
@@ -77,7 +79,7 @@ func (e *Engine) Things(login string) []Thing {
 		if t.Priv || len(t.Objs) == 0 {
 			continue
 		}
-		x := Thing{Key: t.Key, Name: t.Name, Year: t.Year, Kind: t.Kind, Color: arts[artID(t.Key)], Motifs: t.about(), Ties: t.ties(), Heavy: t.heavy()}
+		x := Thing{Key: t.Key, Name: t.Name, Year: t.Year, Kind: t.Kind, Color: arts[artID(t.Key)], Motifs: t.about(), Ties: t.ties(), Heavy: t.heavy(), Gist: t.gist(), From: t.from()}
 		if r := rows["t:"+t.Key]; r != nil {
 			x.Size, x.Added, x.Copies = r.Size, r.Added, r.Copies
 		}
@@ -143,6 +145,39 @@ func (e *Engine) Things(login string) []Thing {
 		return strings.Compare(a.Key+"\x00"+a.Work, b.Key+"\x00"+b.Work)
 	})
 	return out
+}
+
+func (t *T) gist() string {
+	for _, r := range t.Refs {
+		if r.Gist != "" {
+			return r.Gist
+		}
+	}
+	for _, i := range t.Items {
+		if i.Gist != "" {
+			return i.Gist
+		}
+	}
+	return ""
+}
+
+func (t *T) from() (out []string) {
+	for _, r := range t.Refs {
+		out = append(out, r.Conn)
+	}
+	for _, i := range t.Items {
+		if out = append(out, i.Conn); i.Section != "" {
+			out = append(out, i.Conn+"|"+i.Section)
+		}
+	}
+	for _, o := range t.Objs {
+		for _, p := range o.Paths {
+			if p.E != nil {
+				out = append(out, "root|"+p.E.Root)
+			}
+		}
+	}
+	return model.Uniq(out)
 }
 
 func (t *T) heavy() bool {

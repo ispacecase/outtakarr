@@ -81,3 +81,5 @@ Newest at the bottom of each section. Says what was chosen, why, and what failed
 - **Evenings and trails belong to a media account, not to a sign-in.** The owner makes the sign-ins, so a sign-in proves nothing. Playing one title the app names does.
 
 **A game and an AI key belong to a person, not to a name.** When an admin or the command line sets a password, the key is deleted and the game is put away. The game comes back when they prove who they are by playing a title, not when "they" choose a new password, because whoever set the first one could do that. Taking somebody off deletes both.
+
+**Everything one person owns is listed in one place** (`internal/core/own.go`) and written through one door (`Server.own`), which asks again who it is before writing. When a name changes hands it is put away under the exact media account it belonged to, and only that account opens it again. Somebody with no media account (books only) cannot get a game back after an admin resets their password; IDEAS.md has that.

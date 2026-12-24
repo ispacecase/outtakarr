@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/ispacecase/outtakarr/internal/core"
 	"github.com/ispacecase/outtakarr/internal/model"
@@ -22,7 +23,7 @@ func (s *Server) world(ctx context.Context, me string, h *town.House, hands bool
 	t := h.Town()
 	w := &tale.World{Now: h.Now, Name: me, Things: h.Things, Town: t, Evenings: []tale.Evening{}}
 	for _, p := range s.E.Street(me, h.Zone).Panes {
-		if p.By == "" {
+		if p.By == "" && !h.Hides(p.Name) {
 			w.Evenings = append(w.Evenings, tale.Evening{Day: p.Day, Name: p.Name, Line: p.Line})
 		}
 	}
@@ -53,6 +54,7 @@ func (s *Server) world(ctx context.Context, me string, h *town.House, hands bool
 		}
 	}
 	w.Harbour = s.E.Harbour(me, hands)
+	w.Harbour.Leave(h.Hides)
 	w.Fits = func(n int) []town.Bill { return h.Fit(n, nil) }
 	w.Fortune = func(q string) *town.Fortune { return h.Fortune(q, nil) }
 	return w
@@ -97,14 +99,15 @@ func (s *Server) play(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.gaming.Lock()
-	defer s.gaming.Unlock()
-	g, w := s.game(me), s.world(c.Context(), me, town.Visit(s.E, me, core.Zone(x.Zone)), c.Who.Level >= Operator)
+	turn, _ := s.gaming.LoadOrStore(me, &sync.Mutex{})
+	turn.(*sync.Mutex).Lock()
+	defer turn.(*sync.Mutex).Unlock()
+	g, w := s.game(me), s.world(c.Context(), me, s.visit(c, x.Zone), c.Who.Level >= Operator)
 	l, ok := w.Do(g, x.Line)
 	if !ok {
 		l = s.tell(c, me, w, g, l, x.AI)
 	}
-	if err := s.E.DB.Put("game", me, g); err != nil {
+	if err := s.own(c.Who, "game", g); err != nil {
 		return nil, err
 	}
 	return map[string]any{"line": shown(l), "state": state(g)}, nil
@@ -126,6 +129,12 @@ func state(g *tale.Game) map[string]any {
 	return map[string]any{"at": g.F["at"], "score": g.Score(), "reels": g.Reels(), "moves": n, "lit": g.F["lit"] != "", "sign": g.F["sign"], "carry": g.F["carry"]}
 }
 
+func (s *Server) visit(c *call, zone string) *town.House {
+	h := town.Visit(s.E, c.Who.Login, core.Zone(zone))
+	h.Save = func(kind string, doc any) error { return s.own(c.Who, kind, doc) }
+	return h
+}
+
 func (s *Server) gameRoutes() map[string]route {
 	return map[string]route{
 		"GET town": {Viewer, func(c *call) (any, error) {
@@ -134,7 +143,7 @@ func (s *Server) gameRoutes() map[string]route {
 				return nil, err
 			}
 			s.alone(c)
-			return map[string]any{"town": town.Visit(s.E, me, core.Zone(c.URL.Query().Get("zone"))).Town(), "game": state(s.game(me)), "now": s.E.Clock(), "ver": s.E.Ver.Load(), "house": s.housemates(me)}, nil
+			return map[string]any{"town": s.visit(c, c.URL.Query().Get("zone")).Town(), "game": state(s.game(me)), "now": s.E.Clock(), "ver": s.E.Ver.Load(), "house": s.housemates(me)}, nil
 		}},
 		"GET game": {Viewer, func(c *call) (any, error) {
 			me, err := c.mine()
@@ -154,7 +163,7 @@ func (s *Server) gameRoutes() map[string]route {
 			if err != nil {
 				return nil, err
 			}
-			return ok, s.E.DB.Put("game", me, tale.New(me))
+			return ok, s.own(c.Who, "game", tale.New(me))
 		}},
 		"GET game/media": {Viewer, s.media},
 		"POST town/cat": {Viewer, s.townDo(func(h *town.House, b []byte) (any, error) {
@@ -196,6 +205,28 @@ func (s *Server) gameRoutes() map[string]route {
 			}
 			return ok, h.Send(x.Letter, s.housemates(h.Login))
 		})},
+		"GET town/shelf": {Viewer, s.townDo(func(h *town.House, b []byte) (any, error) {
+			type one struct {
+				Key  string `json:"key"`
+				Name string `json:"name"`
+				Year int    `json:"year,omitempty"`
+				Kind string `json:"kind"`
+			}
+			out := []one{}
+			for _, x := range h.All {
+				if k := x.Key; slices.Contains(h.Pick.Out, k) || slices.Contains(h.Pick.Out, x.Work) {
+					out = append(out, one{k, x.Name, x.Year, x.Kind})
+				}
+			}
+			return map[string]any{"places": h.Places(), "pick": h.Pick, "left": out, "n": len(h.Things), "all": len(h.All)}, nil
+		})},
+		"POST town/shelf": {Viewer, s.townDo(func(h *town.House, b []byte) (any, error) {
+			var p town.Pick
+			if err := json.Unmarshal(b, &p); err != nil {
+				return nil, bad("that was not understood")
+			}
+			return ok, h.Choose(p)
+		})},
 		"POST town/fit": {Viewer, s.townDo(func(h *town.House, b []byte) (any, error) {
 			var x struct {
 				Minutes   int
@@ -224,7 +255,7 @@ func (s *Server) gameRoutes() map[string]route {
 
 func (s *Server) townDo(f func(*town.House, []byte) (any, error)) func(*call) (any, error) {
 	return func(c *call) (any, error) {
-		me, err := c.mine()
+		_, err := c.mine()
 		if err != nil {
 			return nil, err
 		}
@@ -234,7 +265,7 @@ func (s *Server) townDo(f func(*town.House, []byte) (any, error)) func(*call) (a
 		} else if err := c.into(&b); err != nil {
 			return nil, err
 		}
-		x, err := f(town.Visit(s.E, me, core.Zone(c.URL.Query().Get("zone"))), b)
+		x, err := f(s.visit(c, c.URL.Query().Get("zone")), b)
 		if _, is := err.(fail); err != nil && !is {
 			err = fail{400, err.Error(), nil}
 		}

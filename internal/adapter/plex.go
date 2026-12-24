@@ -233,6 +233,7 @@ func (p *plex) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snapshot
 			}
 			if of.RatingKey != "" {
 				it.Motifs, it.Ties = of.motifs(), of.ties()
+				it.Gist = model.Gist(of.Summary)
 			}
 			if k == "home" {
 				it.Kind = model.Other

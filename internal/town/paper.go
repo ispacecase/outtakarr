@@ -104,7 +104,7 @@ func (h *House) Issue(id string) *Paper {
 		return nil
 	}
 	p.Old, p.Seen = true, Seen{}
-	return &p
+	return h.censor(&p)
 }
 
 func gap(a, b string) int {

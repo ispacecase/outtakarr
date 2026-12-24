@@ -162,6 +162,7 @@ func (a *arr) title(raw json.RawMessage) (model.Title, *arrFile, error) {
 	out := model.Title{Conn: a.c.ID, ID: string(t.ID), Kind: a.f.kind, Name: t.Title + t.ArtistName + t.AuthorName, Year: t.Year, Monitored: t.Monitored, Folder: t.Path, ProfileID: t.QualityProfileID, IDs: map[string]string{}, Private: a.f.private}
 	if !a.f.private {
 		out.Motifs = motif.Of(out.Name, t.Overview, t.Genres...)
+		out.Gist = model.Gist(t.Overview)
 		out.Ties = model.Tie(model.Tie(nil, "genre", t.Genres...), "set", t.Collection.Title)
 		if a.f.kind == model.Music || a.f.kind == model.Book {
 			out.Ties = model.Tie(out.Ties, "by", t.ArtistName, t.AuthorName)

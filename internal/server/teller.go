@@ -82,7 +82,7 @@ func (s *Server) tellerRoutes() map[string]route {
 			}
 			t := s.told(me)
 			if x.Forget {
-				return ok, s.E.DB.Del("teller", me)
+				return ok, s.own(c.Who, "teller", nil)
 			}
 			if x.Company != "" {
 				co := teller.Find(x.Company)
@@ -118,7 +118,7 @@ func (s *Server) tellerRoutes() map[string]route {
 				}
 				t.On = *x.On
 			}
-			if err := s.E.DB.Put("teller", me, t); err != nil {
+			if err := s.own(c.Who, "teller", t); err != nil {
 				return nil, err
 			}
 			return s.teller(me), nil

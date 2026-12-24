@@ -154,7 +154,10 @@ func (m *mb) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snapshot, 
 
 const described = "Movie,Series,Book,AudioBook"
 
-type told struct{ motifs, ties []string }
+type told struct {
+	motifs, ties []string
+	gist         string
+}
 
 func (x mbItem) ties() []string {
 	out, cast := model.Tie(nil, "genre", x.Genres...), 0
@@ -186,7 +189,7 @@ func (m *mb) about(ctx context.Context, us []struct{ Id, Name string }, only []s
 		}
 		for _, x := range is {
 			if _, ok := out[x.Id]; !ok {
-				out[x.Id] = told{motif.Of(x.Name, x.Overview, x.Genres...), x.ties()}
+				out[x.Id] = told{motif.Of(x.Name, x.Overview, x.Genres...), x.ties(), model.Gist(x.Overview)}
 			}
 		}
 		if had > 0 && len(out) == had {
@@ -266,6 +269,7 @@ func (m *mb) read(ctx context.Context, s *model.Snapshot, only []string) error {
 				if it.Kind == model.Show {
 					of = about[x.SeriesId]
 				}
+				it.Gist = of.gist
 				if it.Motifs, it.Ties = of.motifs, of.ties; it.Kind == model.Music {
 					it.Ties = model.Tie(it.Ties, "by", x.AlbumArtist)
 				}

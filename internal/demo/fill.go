@@ -71,7 +71,7 @@ func Fill(e *core.Engine, w *World, films []string) {
 			if show {
 				kind, conn = model.Show, "sonarr-demo"
 			}
-			t := model.Title{Conn: conn, ID: id, Kind: kind, Name: name, Year: year, IDs: map[string]string{"demo": id}, Monitored: model.P(r(5) > 0), Folder: root + "/library/" + name, Motifs: motif.Of(name, blurbs[name])}
+			t := model.Title{Conn: conn, ID: id, Kind: kind, Name: name, Year: year, IDs: map[string]string{"demo": id}, Monitored: model.P(r(5) > 0), Folder: root + "/library/" + name, Motifs: motif.Of(name, blurbs[name]), Gist: blurbs[name]}
 			job := model.Job{Conn: "rtorrent-demo", ID: fmt.Sprintf("D%d", n), Name: strings.NewReplacer(" ", ".", "'", "", ",", "").Replace(name) + fmt.Sprintf(".%d.%dp.BluRay.x265-DEMO", year, res), State: "seeding", Complete: true, FilesKnown: true, DoneAt: &at, AddedAt: &at, Trackers: []string{[]string{"tracker.example", "archive.example"}[r(2)]}, Dir: root + "/downloads"}
 			units := 1
 			seasons := 1

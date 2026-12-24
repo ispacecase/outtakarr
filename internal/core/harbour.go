@@ -24,6 +24,13 @@ type Leaving struct {
 	How  string     `json:"how,omitempty"` // restored, or fetched again
 }
 
+// Leave takes out what somebody would rather not have in their town.
+func (h *Harbour) Leave(hides func(name string) bool) {
+	gone := func(l Leaving) bool { return hides(l.Name) }
+	h.Left, h.Back = slices.DeleteFunc(h.Left, gone), slices.DeleteFunc(h.Back, gone)
+	h.Kept = slices.DeleteFunc(h.Kept, func(t Thing) bool { return hides(t.Name) })
+}
+
 const longKept = 3 * 365 * 24 * time.Hour
 
 func (e *Engine) Harbour(login string, hands bool) *Harbour {

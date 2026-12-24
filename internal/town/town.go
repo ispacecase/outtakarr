@@ -91,15 +91,16 @@ type House struct {
 	Now    time.Time
 	Things []core.Thing
 	Here   []core.Thing // what is on the drive
+	All    []core.Thing // before they chose what is in their town
+	Pick   Pick
+	not    map[string]bool                  // names they left out
+	Save   func(kind string, doc any) error // keeps something of this person's own
 }
 
 func Visit(e *core.Engine, login string, z *time.Location) *House {
-	h := &House{E: e, Login: strings.ToLower(login), Zone: z, Now: e.Clock().In(z), Things: e.Things(login)}
-	for _, t := range h.Things {
-		if t.Key != "" {
-			h.Here = append(h.Here, t)
-		}
-	}
+	h := &House{E: e, Login: strings.ToLower(login), Zone: z, Now: e.Clock().In(z), All: e.Things(login)}
+	h.Save = func(kind string, doc any) error { return e.DB.Put(kind, h.Login, doc) }
+	h.choose()
 	return h
 }
 
@@ -115,6 +116,30 @@ func Dice(words ...any) *rand.Rand {
 }
 
 func (h *House) Town() *Town {
+	if len(h.not) == 0 {
+		t := h.facts()
+		h.shared(t)
+		return t
+	}
+	// The cat, the festivals and the paper are the whole house's, so they are worked out from all of it.
+	all := *h
+	all.Things, all.Here, all.not = h.All, here(h.All), nil
+	ft, t := all.facts(), h.facts()
+	all.shared(ft)
+	t.Cat, t.Festival, t.Programmes, t.Paper = ft.Cat, ft.Festival, ft.Programmes, ft.Paper
+	h.prune(t)
+	return t
+}
+
+// shared is what the town keeps in its diary, the same for everybody.
+func (h *House) shared(t *Town) {
+	t.Cat = h.cat()
+	t.Festival, t.Programmes = h.festivals()
+	t.Paper = h.paper(t)
+}
+
+// facts only looks.
+func (h *House) facts() *Town {
 	t := &Town{Tide: h.tide(), Arrivals: []Train{}, Departures: []Train{}, Folk: []Folk{}, Programmes: []Festival{}}
 	count := map[string]int{}
 	letters := map[rune]int{}
@@ -150,8 +175,6 @@ func (h *House) Town() *Town {
 		}
 	}
 	h.station(t)
-	t.Cat = h.cat()
-	t.Festival, t.Programmes = h.festivals()
 	t.Museum = h.museum()
 	t.Post = h.post()
 	t.Flat = h.flat()
@@ -163,7 +186,6 @@ func (h *House) Town() *Town {
 			t.Songs++
 		}
 	}
-	t.Paper = h.paper(t)
 	return t
 }
 
@@ -317,7 +339,7 @@ func (h *House) Put(id string, x *Stuff) error {
 	f := h.flat()
 	if x == nil {
 		delete(f.Stuff, id)
-		return h.E.DB.Put("flat", h.Login, f)
+		return h.Save("flat", f)
 	}
 	if id == "" || len(id) > 40 || len(x.Name) > 300 || len(x.Text) > 4000 || len(x.Pic) > 120_000 {
 		return fmt.Errorf("that does not fit through the door")
@@ -331,7 +353,7 @@ func (h *House) Put(id string, x *Stuff) error {
 	x.X, x.Y = clamp(x.X, 0, 100), clamp(x.Y, 0, 100)
 	x.Turn, x.Big = clamp(x.Turn, -180, 180), clamp(x.Big, .4, 3)
 	f.Stuff[id] = *x
-	return h.E.DB.Put("flat", h.Login, f)
+	return h.Save("flat", f)
 }
 
 func (h *House) Decorate(over, color string, lamp *bool) error {
@@ -351,7 +373,7 @@ func (h *House) Decorate(over, color string, lamp *bool) error {
 	if lamp != nil {
 		f.Lamp = *lamp
 	}
-	return h.E.DB.Put("flat", h.Login, f)
+	return h.Save("flat", f)
 }
 
 func clamp(x, a, b float64) float64 {
@@ -419,6 +441,8 @@ func (h *House) post() []Letter {
 			}
 			l.Mine = true
 		}
+		l.From, _, _ = strings.Cut(l.From, "|")
+		l.To, _, _ = strings.Cut(l.To, "|")
 		out = append(out, l)
 	}
 	slices.SortFunc(out, func(a, b Letter) int { return b.At.Compare(a.At) })

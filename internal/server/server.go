@@ -35,7 +35,8 @@ type Server struct {
 	g       gate
 	first   sync.Mutex
 	syncing sync.Mutex
-	gaming  sync.Mutex
+	gaming  sync.Map   // one line at a time for each person
+	owning  sync.Mutex // nobody's own things are written while accounts change hands
 	hashing chan struct{}
 	easel   chan struct{}
 }

@@ -23,9 +23,15 @@ func TestAKeyDoesNotOutliveItsOwner(t *testing.T) {
 	}
 	role := map[string]any{"name": "Vic", "role": "viewer", "password": "another-made-up-one"}
 
+	r.s.E.Took("vic")
+	r.s.E.Alight("vic", "plex|vic")
 	give()
+	late := *r.s.who(r.req("viewer", "GET", "game", nil)) // is waiting for an answer from far away
 	if w := r.do("admin", "POST", "user", role); w.Code != 200 {
 		t.Fatal(w.Body)
+	}
+	if r.s.own(&late, "teller", storyteller{ID: "vic"}) == nil || r.s.own(&late, "game", tale.New("vic")) == nil {
+		t.Error("something of theirs was written after the name had gone to somebody else")
 	}
 	if there("teller") || there("game") {
 		t.Error("an admin who sets a password gets what was theirs")
@@ -41,8 +47,20 @@ func TestAKeyDoesNotOutliveItsOwner(t *testing.T) {
 	if there("game") || there("teller") {
 		t.Error("whoever set the password could sign in and set another, and get what was theirs")
 	}
-	r.s.E.Alight("vic", "plex:somebody") // they played the title they were asked to
-	if !there("game") || there("teller") || there("gamewas") {
+	proves := func(acct string) { r.s.E.Alight("vic", acct) } // plays the title they were asked to
+	proves("plex|whoever took the name")
+	if there("game") {
+		t.Error("an account of their own opened somebody else's things")
+	}
+	db.Put("game", "vic", tale.New("vic"))
+	r.do("admin", "POST", "user", role)
+	r.s.E.Took("vic")
+	proves("plex|whoever took the name")
+	if g := r.s.game("vic"); g.F["mine"] != "" {
+		t.Error("trying twice opened somebody else's things")
+	}
+	proves("plex|vic")
+	if !there("game") || r.s.game("vic").F["mine"] == "" || there("teller") {
 		t.Error("once it is them, the game comes back and the key does not")
 	}
 
@@ -58,7 +76,7 @@ func TestAKeyDoesNotOutliveItsOwner(t *testing.T) {
 	if w := r.do("admin", "POST", "user/drop", map[string]any{"Name": "Vic"}); w.Code != 200 {
 		t.Fatal(w.Body)
 	}
-	if there("teller") || there("game") || there("gamewas") {
+	if there("teller") || there("game") {
 		t.Error("something is left of somebody who is gone")
 	}
 	if w := r.do("admin", "POST", "user", role); w.Code != 200 {

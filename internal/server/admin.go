@@ -240,11 +240,15 @@ func (s *Server) admin() map[string]route {
 			if had && old.Role == "admin" && x.Role != "admin" && s.admins() < 2 {
 				return nil, bad("there must always be one admin")
 			}
-			if !had || x.Password != "" && !strings.EqualFold(old.Name, c.Who.Name) {
+			other := !had || x.Password != "" && !strings.EqualFold(old.Name, c.Who.Name)
+			if other {
 				s.E.Dim(strings.TrimSpace(x.Name)) // from here on somebody else knows this password
 			}
 			if err := s.saveUser(x.User, x.Password); err != nil {
 				return nil, err
+			}
+			if other {
+				s.E.Dim(strings.TrimSpace(x.Name)) // and whatever was still being written just now
 			}
 			if had && (x.Password != "" || old.Role != x.Role) {
 				keep := ""
@@ -265,9 +269,12 @@ func (s *Server) admin() map[string]route {
 				return nil, bad("there must always be one admin")
 			}
 			s.dropSessions(x.Name, "")
+			s.owning.Lock()
+			err := s.E.DB.Del("user", strings.ToLower(strings.TrimSpace(x.Name)))
+			s.owning.Unlock()
 			s.E.Dim(strings.TrimSpace(x.Name))
 			s.E.Forget(strings.TrimSpace(x.Name))
-			return ok, s.E.DB.Del("user", strings.ToLower(x.Name))
+			return ok, err
 		}},
 		"GET tokens": {Admin, func(c *call) (any, error) {
 			ts, err := store.All[Session](s.E.DB, "token")
