@@ -1,0 +1,112 @@
+// Package adapter talks to other programs. Each file translates one family of services into the shapes in
+// package model. Adding a service means adding one file and one line in the Kinds table; see docs/adding-a-service.md.
+package adapter
+
+import (
+	"context"
+	"errors"
+
+	"github.com/ispacecase/reclaimarr/internal/model"
+)
+
+// Conn is one configured connection. Secret holds passwords and keys and never leaves the server.
+type Conn struct {
+	ID       string            `json:"id"`
+	Kind     string            `json:"kind"`
+	Name     string            `json:"name"`
+	URL      string            `json:"url"`
+	Host     string            `json:"host"` // which machine its files are on
+	User     string            `json:"user,omitempty"`
+	Mappings []model.Mapping   `json:"mappings,omitempty"`
+	Options  map[string]string `json:"options,omitempty"`
+	Off      bool              `json:"off,omitempty"`
+	Secret   map[string]string `json:"secret,omitempty"`
+}
+
+type Probe struct {
+	Product string            `json:"product"`
+	Version string            `json:"version"`
+	Can     map[string]string `json:"can"` // what it supports: yes, no, or a short explanation
+	Notes   []string          `json:"notes,omitempty"`
+	Sample  []string          `json:"sample,omitempty"` // a few file paths, to check folder matching
+}
+
+type Adapter interface {
+	Probe(ctx context.Context) (Probe, error)
+	// Fetch returns a complete picture or an error, never a partial picture. prev may be nil.
+	Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snapshot, error)
+}
+
+// Downloads is a torrent or Usenet program.
+type Downloads interface {
+	Job(ctx context.Context, id string) (*model.Job, error) // nil, nil when the program confirms it has no such job
+	StopJob(ctx context.Context, id string) error
+	RemoveJob(ctx context.Context, id string, withData bool) error
+}
+
+// Rejoin is implemented by download programs that can hand over a job's own file and take it back.
+type Rejoin interface {
+	ExportJob(ctx context.Context, id string) ([]byte, error)
+	AddJob(ctx context.Context, meta []byte, j model.Job) error
+}
+
+type Manager interface {
+	Title(ctx context.Context, id string) (*model.Title, error)
+	SetMonitored(ctx context.Context, t model.Title, units []string, on bool) error // no units means the whole title
+	Exclude(ctx context.Context, t model.Title) error
+	Excluded(ctx context.Context, t model.Title) (bool, error)
+	RemoveTitle(ctx context.Context, id string) error // forgets the title, never its files
+	Rescan(ctx context.Context, id string) error
+	RemoveFile(ctx context.Context, fileID string) error // only used when files cannot be reached directly
+	Raw(ctx context.Context, id string) ([]byte, error)  // everything needed to add it back
+	PutBack(ctx context.Context, raw []byte) (string, error)
+	Replace(ctx context.Context, t model.Title, units []string, profile int) error
+}
+
+type Player interface {
+	Streams(ctx context.Context) ([]model.Stream, error)
+	Refresh(ctx context.Context, paths []string) error
+}
+
+var (
+	ErrAuth        = errors.New("sign-in was refused")
+	ErrUnsupported = errors.New("this program cannot do that")
+	ErrNotAPI      = errors.New("the address answered with a web page instead of data; check the address, or a login page is in front of it")
+)
+
+// Unsure means the request may or may not have taken effect.
+type Unsure struct{ Err error }
+
+func (u Unsure) Error() string { return "no clear answer: " + u.Err.Error() }
+func (u Unsure) Unwrap() error { return u.Err }
+
+type Kind struct {
+	ID     string             `json:"id"`
+	Name   string             `json:"name"`
+	Family string             `json:"family"` // downloads, manager, player, requests, extra
+	Fields []string           `json:"fields"` // which sign-in fields it needs: user, password, apiKey
+	Hint   string             `json:"hint"`   // where to find the address and key
+	URL    string             `json:"url"`    // example
+	New    func(Conn) Adapter `json:"-"`
+}
+
+var Kinds []Kind
+
+func reg(k Kind) { Kinds = append(Kinds, k) }
+
+func Find(id string) *Kind {
+	for i := range Kinds {
+		if Kinds[i].ID == id {
+			return &Kinds[i]
+		}
+	}
+	return nil
+}
+
+func New(c Conn) (Adapter, error) {
+	k := Find(c.Kind)
+	if k == nil {
+		return nil, errors.New("unknown kind of service: " + c.Kind)
+	}
+	return k.New(c), nil
+}

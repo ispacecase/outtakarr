@@ -1,0 +1,6 @@
+/lab/.data/
+/dist/
+/.cache/
+/reclaimarr
+*.test
+__pycache__/

@@ -1,0 +1,11 @@
+# Disposable lab. Real apps, made-up media, nothing published beyond 127.0.0.1.
+# lab/lab.py starts what a test needs and lab/lab.py down removes all of it.
+name: reclaimarr-lab
+x-ls: &ls
+  environment: {PUID: "1000", PGID: "1000", TZ: Etc/UTC, UMASK: "002"}
+services:
+  hub: {image: python:3.13-alpine, command: python -u /hub.py, volumes: ["./hub.py:/hub.py:ro", "./.data/hub:/lab:ro"], ports: ["127.0.0.1:19069:6969", "127.0.0.1:19025:1025"]}
+  seeder: {<<: *ls, image: lscr.io/linuxserver/transmission, volumes: ["./.data/seeder:/config", "./.data/media:/data"], ports: ["127.0.0.1:19090:9091"]}
+  qbittorrent: {environment: {PUID: "1000", PGID: "1000", TZ: Etc/UTC, UMASK: "002", WEBUI_PORT: "19080"}, image: lscr.io/linuxserver/qbittorrent, volumes: ["./.data/qbittorrent:/config", "./.data/media:/data"], ports: ["127.0.0.1:19080:19080"]}
+  radarr: {<<: *ls, image: lscr.io/linuxserver/radarr, volumes: ["./.data/radarr:/config", "./.data/media:/data"], ports: ["127.0.0.1:19078:7878"]}
+  jellyfin: {<<: *ls, image: lscr.io/linuxserver/jellyfin, volumes: ["./.data/jellyfin:/config", "./.data/media:/data"], ports: ["127.0.0.1:19096:8096"]}
