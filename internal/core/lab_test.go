@@ -504,3 +504,53 @@ func (x *labT) names() string {
 	})
 	return strings.Join(out, "\n")
 }
+
+// TestLabFavorites marks a film as a favorite in the media server itself, and expects it to be protected until it no longer is one.
+func TestLabFavorites(t *testing.T) {
+	for _, n := range []string{"jellyfin", "emby"} {
+		t.Run(n, func(t *testing.T) {
+			x := newLabT(t, n)
+			c, _ := x.e.Conn(n)
+			x.sync()
+			key := x.e.Lib().W.source(n).Snap
+			it, user := key.Items[slices.IndexFunc(key.Items, func(i model.Item) bool { return i.Name == "Charade" })], key.Users[0]
+			kept := func() bool {
+				x.sync()
+				l := x.e.Lib()
+				for _, r := range l.Rows("title") {
+					for _, y := range r.Reasons {
+						if y.Code == "favorite" && r.Title == it.Name {
+							return true
+						}
+					}
+				}
+				return false
+			}
+			set := func(method string) {
+				q, _ := http.NewRequest(method, c.URL+"/Users/"+user.ID+"/FavoriteItems/"+it.ID, nil)
+				q.Header.Set("X-Emby-Token", c.Secret["apiKey"])
+				q.Header.Set("Authorization", `MediaBrowser Token="`+c.Secret["apiKey"]+`"`)
+				a, err := http.DefaultClient.Do(q)
+				if err != nil || a.StatusCode > 299 {
+					t.Fatal(a, err)
+				}
+				a.Body.Close()
+			}
+			was := len(it.Fav) > 0
+			set("POST")
+			yes := kept()
+			set("DELETE")
+			no := kept()
+			if was {
+				set("POST")
+			}
+			t.Logf("%s, a favorite of %s: protected %v; no longer one: protected %v", it.Name, user.Name, yes, no)
+			if !yes || no {
+				for _, r := range x.e.Lib().Rows("title") {
+					t.Log(r.Title, r.Reasons)
+				}
+				t.Fail()
+			}
+		})
+	}
+}

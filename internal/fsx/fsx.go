@@ -37,7 +37,7 @@ type Entry struct {
 	PIno   uint64 `json:"pino"`
 	Shared bool   `json:"shared,omitempty"` // some of its blocks are shared with another file
 	Link   bool   `json:"link,omitempty"`   // a symbolic link; never followed
-	Fixed  bool   `json:"fixed,omitempty"`  // the system does not let this user move it
+	Stuck  string `json:"stuck,omitempty"`  // why it cannot be moved right now, if so
 }
 
 type RootInfo struct {
@@ -103,6 +103,7 @@ type FS interface {
 
 var (
 	ErrChanged   = errors.New("the file changed since it was checked")
+	ErrNotOurs   = errors.New("its folder belongs to another user, and the system lets nobody else change it")
 	ErrGone      = errors.New("the file is no longer there")
 	ErrOutside   = errors.New("that path is outside the allowed folders")
 	ErrProtected = errors.New("that folder is protected")

@@ -2,6 +2,7 @@ package demo
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -225,5 +226,44 @@ func TestSwapWithWhatIsAlreadyHere(t *testing.T) {
 	}
 	if s := r.follow(); s.State != "ready" {
 		t.Fatalf("%+v", s)
+	}
+}
+
+// A manager that imported this very download before leaves it out of its queue when it is fetched again.
+func TestSwapTheManagerDoesNotList(t *testing.T) {
+	for _, theirs := range []bool{false, true} {
+		r := newRig(t)
+		r.w.Now = r.e.Clock()
+		r.e.Clock = func() time.Time { return r.w.Now }
+		row := swappable(r)
+		o, _ := r.e.Smaller(bg, row.Key)
+		pick := o.Releases[1]
+		p, err := r.e.PreviewSwap(bg, "me", "replace", core.Choice{Rows: []string{row.Key}, Get: pick.ID})
+		if err != nil || len(p.Blocks) > 0 {
+			t.Fatal(err, p)
+		}
+		if x := r.wait(r.e.Run(bg, "me", p.ID)); x.State != "done" {
+			t.Fatalf("%+v", x)
+		}
+		r.w.Lock(func() {
+			r.w.Coming = nil
+			like := r.w.JobsL[slices.IndexFunc(r.w.JobsL, func(j model.Job) bool { return j.Complete && !j.Busy })]
+			like.ID, like.Name, like.Size = "dl"+pick.ID, pick.Title, pick.Size
+			r.w.JobsL = append(r.w.JobsL, like)
+			r.w.Offers[like.ID] = pick
+			for i := range r.w.TitlesL { // the manager went ahead and swapped the file itself
+				if f := r.w.TitlesL[i].Files; theirs && len(f) > 0 && r.w.TitlesL[i].Name == row.Title {
+					r.w.TitlesL[i].Files = slices.Clone(f)
+					r.w.TitlesL[i].Files[0].ID = "other"
+				}
+			}
+		})
+		want := "ready"
+		if theirs {
+			want = "stuck"
+		}
+		if s := r.follow(); s.State != want {
+			t.Fatalf("want %s: %+v", want, s)
+		}
 	}
 }

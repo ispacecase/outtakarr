@@ -28,3 +28,44 @@ Newest at the bottom of each section. Says what was chosen, why, and what failed
 - **Brass is only for the bookend and where you are.** Film titles are set in italics, as in print. The room is dim plum so posters bring the color.
 - **Found by using it:** the recycle bin added up every name of a file, and promised 504 GiB where 291 would come back. It now counts each file once.
 - **Security review of the web server:** answers to viewers no longer leak hidden columns through search, sort or grouping; login tries are counted before the password is checked; settings are handed out as copies.
+
+## Programs and facts (24 December)
+
+- **Settings are never asked twice.** A program's settings file says its address and key, so setup reads it. A folder a container calls by another name is found by comparing the files in it, not by asking the owner to type a mapping. The question that nobody could answer went away.
+- **Media servers are read before the extras.** Tautulli, Jellystat, bridges and imports may add facts to a title, and can never invent one.
+- **One document for bridges and imports.** A CSV, a JSON file and somebody's own bridge all become the same document, so there is one thing to explain and test. A misspelled field is refused.
+- **Streaming availability is only a hint.** It adds to the score, and never protects or allows anything.
+- **A put-back download is watched** for a moment and stopped if it did not find its files, so a restore can never turn into a new download.
+
+## Smaller versions
+- **Reclaimarr picks one release and has the manager fetch exactly that.** Changing the quality profile was tried first and dropped: it starts a hunt for every episode, and the manager may choose something else.
+- The old file is kept as a second name, at no cost, until the new one is imported, opens in the media server, runs as long, and the owner agrees. A lost language is said out loud.
+- If the smaller version is already in a download program, it is used and nothing is fetched.
+- "Heavy" is measured against the owner's own shelf, not a table of good sizes.
+
+## Automation
+- Forecasts use the middle of many slopes, so one big cleanup does not bend them.
+- Anything in doubt stops a run: a source that is late, a drive that changed too much, a notice that did not arrive when one was required.
+
+## Settings
+- **A page left open cannot undo newer settings.** Every change has a number, and the emergency stop has its own door.
+- **What a page sends is laid over what there was, and the result is read fresh.** Reading it straight into the old settings left pieces of old lists behind: a sharing rule changed from none to a ratio stayed none. The test that found it is TestNothingOfAnOldListStaysBehind.
+- A setup shared by somebody else can only add care. Its automatic rules arrive switched off.
+
+## Machines
+- **The preview asks the system whether a file may be moved.** Before, that came out after the torrent was already gone from its program.
+- A machine is recognized by its own number, so a helper that comes back with another disk is not believed. The helper has its own list of folders and never takes Reclaimarr's word for it.
+
+## Installing
+- **One file for one user.** systemd's user service if it is there and allowed, cron if not, and an honest sentence if neither. The download is checked before it runs.
+- The README is for people who use it. The brief it used to be is docs/the-brief.md.
+- **Guides are run, not read.** TestTheGuidesAreTrue does what docs/api.md and docs/adding-a-service.md say. The web server examples in docs/setup.md were run behind real nginx, Caddy and Apache.
+
+## The screens
+- Notices stand one deep above the shelf, the worst first, so the shelf is what you see.
+- When nothing may go, the shelf says why instead of showing buttons that do nothing.
+- Enter on the bookend opens the review. It was 150 presses of Tab away.
+
+**A file that cannot be asked about is never touched.** An attack on the real program (swap a file's folder for a link after the preview) showed that a failed check kept the old facts, so the plan still counted as unchanged. The disk layer refused the deletion, so nothing was lost, but the recheck should have. A file that cannot be checked now carries the reason and blocks. `lab/attack.py` repeats all 30 attacks.
+
+**A swap asks the download program too, not only the manager's queue.** Sonarr does not list a download it once imported, so taking a swap back and trying it again waited until it gave up.

@@ -336,7 +336,9 @@ func scan(ctx context.Context, fd int, root, path string, stuck bool, out *[]Ent
 			}
 		case unix.S_IFREG, unix.S_IFLNK:
 			e := entry(root, path+"/"+n, &s, &ps)
-			e.Fixed = here || sticky(&s, &ps)
+			if here || sticky(&s, &ps) {
+				e.Stuck = ErrNotOurs.Error()
+			}
 			*out = append(*out, e)
 		}
 	}
@@ -372,7 +374,9 @@ func (l *Local) Stat(ctx context.Context, paths []string) ([]Stat, error) {
 				return err
 			}
 			out[i].Entry = entry(r.ID, p, &s, &ps)
-			out[i].Fixed = fixedRoot(fd) || fixed(d) || sticky(&s, &ps)
+			if fixedRoot(fd) || fixed(d) || sticky(&s, &ps) {
+				out[i].Stuck = ErrNotOurs.Error()
+			}
 			out[i].Exists = true
 			if s.Mode&unix.S_IFMT == unix.S_IFREG {
 				if f, err := unix.Openat(d, filepath.Base(rel), unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0); err == nil {

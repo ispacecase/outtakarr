@@ -583,8 +583,12 @@ func (x *planner) path(p *Path) {
 			}
 		}
 	}
-	if p.E != nil && p.E.Fixed {
-		x.block("folder", "", name, "The system does not let Reclaimarr move "+shown+".", "Its folder belongs to another user. Run Reclaimarr as the user that owns the media, or give that folder's group the right to write.")
+	if p.E != nil && p.E.Stuck != "" {
+		fix := "Nothing is started that could not be finished. Solve that and look again."
+		if p.E.Stuck == fsx.ErrNotOurs.Error() {
+			fix = "Run Reclaimarr as the user that owns the media, or give that folder's group the right to write."
+		}
+		x.block("folder", "", name, "Reclaimarr cannot move "+shown+": "+strings.TrimSuffix(p.E.Stuck, ".")+".", fix)
 	}
 	if p.E == nil { // no direct access to the disk
 		x.remote(p)

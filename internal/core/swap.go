@@ -601,6 +601,12 @@ func (e *Engine) arriving(ctx context.Context, s *Swap) {
 			break
 		}
 	}
+	unlisted := false
+	if state == "" && !s.Here { // a manager that once imported this very download does not list it a second time
+		if j := e.landed(ctx, s); j != nil {
+			unlisted, s.Here, s.Download = true, true, j.ID
+		}
+	}
 	switch {
 	case s.Here:
 	case state == "" && (s.Download != "" || e.Clock().Sub(s.At) > 10*time.Minute):
@@ -617,8 +623,15 @@ func (e *Engine) arriving(ctx context.Context, s *Swap) {
 	if err != nil || t == nil {
 		return
 	}
+	if unlisted && slices.ContainsFunc(s.Old, func(o OldFile) bool {
+		return !slices.ContainsFunc(t.Files, func(f model.MFile) bool { return f.ID == o.ID })
+	}) {
+		s.State, s.Note = "stuck", e.name(s.Conn)+" no longer has the old file, though Reclaimarr did not replace it. The safety copy is in the recycle bin."
+		return
+	}
 	fs, err := x.Arrived(ctx, *t, s.Download)
 	if err != nil {
+		s.Note = "It has arrived. " + e.name(s.Conn) + " could not read it yet: " + err.Error()
 		return
 	}
 	var units []string
@@ -680,6 +693,20 @@ func (e *Engine) arriving(ctx context.Context, s *Swap) {
 		return
 	}
 	e.idle()
+}
+
+// landed asks the download programs themselves whether it has arrived.
+func (e *Engine) landed(ctx context.Context, s *Swap) *JobN {
+	src := e.Lib().W.source(s.Conn)
+	if src == nil {
+		return nil
+	}
+	for _, c := range e.Lib().W.Sources {
+		if c.Holds && c.Host == src.Host && e.Sync(ctx, c.ID) != nil {
+			return nil
+		}
+	}
+	return e.rebuild().already(s.Release, src.Host)
 }
 
 // judge compares the new file with the old one. Length and languages come from the file itself, as the manager

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -332,13 +333,13 @@ func TestForeignFolderIsKnownBeforehand(t *testing.T) {
 		t.Skip("root may write anywhere")
 	}
 	look := func(what string, wa, wb bool) {
-		if fa, fb := x.stat(a).Fixed, x.stat(b).Fixed; fa != wa || fb != wb {
+		if fa, fb := x.stat(a).Stuck != "", x.stat(b).Stuck != ""; fa != wa || fb != wb {
 			t.Errorf("%s: stat says %v %v", what, fa, fb)
 		}
 		es, _ := x.l.Scan(bg, "r")
 		for _, e := range es {
-			if e.Path == a && e.Fixed != wa || e.Path == b && e.Fixed != wb {
-				t.Errorf("%s: scan says %v for %s", what, e.Fixed, e.Path)
+			if e.Path == a && (e.Stuck != "") != wa || e.Path == b && (e.Stuck != "") != wb {
+				t.Errorf("%s: scan says %q for %s", what, e.Stuck, e.Path)
 			}
 		}
 	}
@@ -353,4 +354,41 @@ func TestForeignFolderIsKnownBeforehand(t *testing.T) {
 		t.Error("the folder itself does not say so")
 	}
 	os.Chmod(top, 0o755)
+}
+
+// Two folders on two different disks: nothing is ever moved or joined across, and each disk has a bin of its own.
+func TestTwoDisks(t *testing.T) {
+	x := newLab(t)
+	d, err := os.MkdirTemp("/dev/shm", "reclaimarr-test-")
+	if err != nil {
+		t.Skip("no second disk here")
+	}
+	defer os.RemoveAll(d)
+	x.rs = append(x.rs, Root{ID: "s", Path: d})
+	is, _ := x.l.Info(bg)
+	x.rs[1].Ident = is[1].Now
+	a, b := x.write("media/dl/a", "same data"), d+"/a"
+	os.WriteFile(b, []byte("same data"), 0o644)
+	sa, sb := x.stat(a), x.stat(b)
+	if sa.ID.Dev == sb.ID.Dev {
+		t.Skip("both folders are on one disk here")
+	}
+	if is[0].Pool == is[1].Pool {
+		t.Fatal("two disks counted as one", is)
+	}
+	if _, err := x.l.Join(bg, Pair{Op: "j", Keep: a, Other: b, KeepI: sa.ID, OthI: sb.ID}); err == nil {
+		t.Fatal("joined across disks")
+	}
+	x.body(a, "same data")
+	x.body(b, "same data")
+	o, err := x.l.Discard(bg, Discard{Op: "d", Path: b, Want: sb.ID, Nlink: sb.Nlink})
+	if err != nil || !strings.HasPrefix(o.BinPath, d+"/"+BinDir) {
+		t.Fatal("not in its own disk's bin", o, err)
+	}
+	x.body(o.BinPath, "same data")
+	x.body(a, "same data")
+	if err := x.l.Restore(bg, Move{Bin: o.BinPath, Dest: b, Want: sb.ID}); err != nil {
+		t.Fatal(err)
+	}
+	x.body(b, "same data")
 }

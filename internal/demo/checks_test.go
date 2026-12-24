@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -325,8 +326,10 @@ func TestChangeBetweenPreviewAndRun(t *testing.T) {
 		"kept by the owner": func(r *rig) {
 			r.e.DB.Put("mark", "k1", core.Mark{ID: "k1", Kind: "keep", Row: r.row("Northbound").Key, By: "me"})
 		},
-		"media server went away": func(r *rig) { r.w.Lock(func() { r.w.Down["plex-demo"] = errors.New("down") }) },
-		"disk not mounted":       func(r *rig) { r.w.Lock(func() { r.w.Disk.Gone = true }) },
+		"media server went away":               func(r *rig) { r.w.Lock(func() { r.w.Down["plex-demo"] = errors.New("down") }) },
+		"files cannot be asked about any more": func(r *rig) { r.e.SetFS("demo", mute{r.w.Disk, true}) },
+		"one file cannot be checked":           func(r *rig) { r.e.SetFS("demo", mute{r.w.Disk, false}) },
+		"disk not mounted":                     func(r *rig) { r.w.Lock(func() { r.w.Disk.Gone = true }) },
 	}
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -804,5 +807,80 @@ func TestHoldRefused(t *testing.T) {
 	r.e.SyncAll(bg)
 	if p := r.plan(c); !strings.Contains(codes(p.Blocks), "unproven") {
 		t.Fatal("a known delete command was accepted", p.Blocks)
+	}
+}
+
+// mute is a machine that still says which folders it has, and nothing about the files in them.
+type mute struct {
+	*Disk
+	all bool
+}
+
+func (m mute) Stat(ctx context.Context, ps []string) ([]fsx.Stat, error) {
+	if m.all {
+		return nil, errors.New("that machine is not answering")
+	}
+	ss, err := m.Disk.Stat(ctx, ps)
+	ss[0] = fsx.Stat{Entry: fsx.Entry{Path: ps[0]}, Err: "a folder on the way there is a link"}
+	return ss, err
+}
+
+func TestRareTorrentIsKept(t *testing.T) {
+	r := newRig(t)
+	job := func(f func(*model.Job)) { r.w.Lock(func() { f(&r.w.JobsL[0]) }) } // Northbound
+	rare := func() bool {
+		r.e.SyncAll(bg)
+		p := r.plan(with(full, r.row("Northbound").Key))
+		return slices.ContainsFunc(p.Blocks, func(b core.Block) bool { return strings.Contains(b.Text, "share this torrent") })
+	}
+	s := r.e.Settings()
+	s.Protect.RareSeeders = 3
+	r.e.SaveSettings(s)
+	job(func(j *model.Job) { j.Seeders = model.P(3) })
+	if !rare() {
+		t.Fatal("three others left, and not protected")
+	}
+	job(func(j *model.Job) { j.Seeders = model.P(4) })
+	if rare() {
+		t.Fatal("four others left, and still protected")
+	}
+}
+
+func TestLooseEndsAreFound(t *testing.T) {
+	r := newRig(t)
+	r.w.Now = r.e.Clock()
+	r.e.Clock = func() time.Time { return r.w.Now }
+	r.w.Lock(func() {
+		r.w.Disk.Add("/demo/downloads/nobody.mkv", "nobody", 3*GiB)
+		j := r.w.JobsL[0]
+		j.ID, j.Name, j.Complete, j.State, j.Files, j.ActiveAt = "idle", "Half a film", false, "downloading", nil, model.P(r.w.Now.Add(-8*24*time.Hour))
+		r.w.JobsL = append(r.w.JobsL, j)
+		j.ID, j.Name, j.ActiveAt = "slow", "Still coming", model.P(r.w.Now.Add(-2*24*time.Hour))
+		r.w.JobsL = append(r.w.JobsL, j)
+	})
+	r.e.SyncAll(bg)
+	find := func(kind, title string) *core.Finding {
+		for _, f := range r.e.Trouble() {
+			if f.Kind == kind && strings.Contains(f.Title, title) {
+				return &f
+			}
+		}
+		return nil
+	}
+	if find("stuck", "Half a film") == nil || find("stuck", "Still coming") != nil {
+		t.Fatal("abandoned downloads are told apart wrongly")
+	}
+	f := find("orphan", "nobody")
+	if f == nil {
+		t.Fatalf("a file nothing knows was not found: %+v", r.e.Trouble())
+	}
+	p := r.plan(*f.Finish)
+	r.clean(p)
+	if o := r.run(p); o.State != "done" || r.w.Disk.Files["/demo/downloads/nobody.mkv"] != nil {
+		t.Fatalf("%+v", o)
+	}
+	r.e.SyncAll(bg)
+	if find("orphan", "nobody") != nil {
+		t.Fatal("still listed")
 	}
 }

@@ -81,7 +81,12 @@ func backup(args []string) error {
 	if len(rest) > 0 {
 		to = rest[0]
 	}
-	if err := h.backup(to); err != nil {
+	err = h.backup(to)
+	if home, no := os.UserHomeDir(); errors.Is(err, os.ErrPermission) && len(rest) == 0 && no == nil { // started somewhere that is not ours to write
+		to = filepath.Join(home, to)
+		err = h.backup(to)
+	}
+	if err != nil {
 		return err
 	}
 	fmt.Printf("Saved to %s\nIt can open the passwords you gave Reclaimarr, so keep it somewhere private.\nIt holds settings and history, not films or shows.\n", to)

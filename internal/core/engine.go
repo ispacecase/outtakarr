@@ -749,8 +749,11 @@ func (e *Engine) fresh(ctx context.Context, rows []string) *Library {
 		}
 		ps = model.Uniq(ps)
 		ss, err := f.Stat(ctx, ps)
-		if err != nil {
-			continue
+		if err != nil { // a machine that stopped answering says nothing about its files, so none of them may be moved
+			ss = nil
+			for _, p := range ps {
+				ss = append(ss, fsx.Stat{Entry: fsx.Entry{Path: p}, Err: err.Error()})
+			}
 		}
 		e.restat(h, ss)
 	}
@@ -764,7 +767,7 @@ func (e *Engine) restat(host string, ss []fsx.Stat) {
 	w := &World{Roots: e.roots}
 	by := map[string]map[string]*fsx.Stat{}
 	for i := range ss {
-		if r := rootFor(w, host, ss[i].Path); r != nil && ss[i].Err == "" {
+		if r := rootFor(w, host, ss[i].Path); r != nil {
 			if by[r.ID] == nil {
 				by[r.ID] = map[string]*fsx.Stat{}
 			}
@@ -779,7 +782,10 @@ func (e *Engine) restat(host string, ss []fsx.Stat) {
 				out = append(out, x)
 				continue
 			}
-			if s.Exists {
+			if s.Err != "" {
+				x.Stuck = s.Err
+				out = append(out, x)
+			} else if s.Exists {
 				out = append(out, s.Entry)
 			}
 			delete(m, x.Path)
