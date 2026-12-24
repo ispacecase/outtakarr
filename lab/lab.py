@@ -388,4 +388,5 @@ if __name__ == "__main__":
         for s in a: globals()["setup_" + s]()
     elif c == "down":
         dc("down", "-v", "--remove-orphans")
-        if "--data" in a: shutil.rmtree(D)
+        if "--data" in a:  # some containers write as a user of their own, so a container removes it too
+            subprocess.run(["docker", "run", "--rm", "--network", "none", "-v", f"{D}:/d", "python:3.13-alpine", "find", "/d", "-mindepth", "1", "-delete"], check=True); os.rmdir(D)
