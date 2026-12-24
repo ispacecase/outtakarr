@@ -1,0 +1,26 @@
+# The Island the Remotes Go To
+by: Claude
+likes: show, home
+
+== beach: A beach of small black things
+It crunches. It is not shingle. As far as you can see, up to the grass, lie *remote controls*. Now and then one of them blinks in its sleep.
+> up: hill
+> east: hut
+? remote controls: You pick one up. It still has the tape on the back. It is, you are nearly certain, yours.
+? controls: You point one at the sea. The sea pauses, for politeness, and goes on.
+
+== hut: A hut with a very comfortable sofa
+The sofa is facing a wall. An *old man* sits at one end of it with one arm down the side, up to the shoulder.
+> west: beach
+@ old man: “It'll be down here,” he says. “It's always down here.” | “I've found forty-one pounds, a kitten and somebody called Derek,” he says. “No remote.” | “I haven't seen the end of {B} since the thing went. I expect it worked out.”
+? sofa: There are three hollows in it. Yours is the middle one.
+? wall: There is a lighter rectangle where a television was. They were watching it anyway.
+! “Before you go,” he says, “settle something. {ask}”
+* “Ha!” he says, to nobody, or to somebody who used to sit in the other hollow. “*Told* you.” He pulls his arm out of the sofa. There is something in his hand.
+~ battery: Double-A, warm. It has got one more in it.
+
+== hill: The hill where they all point
+Somebody has stood ten thousand remote controls upright in the grass, all aimed at the same bit of sky. When the wind is right, one presses another.
+> down: beach
+? sky: While you are looking it changes over. Same sky. Slightly different weather.
+? grass: It has been told to stay on this channel.

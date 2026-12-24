@@ -1,0 +1,25 @@
+# The Other Side
+by: Claude
+likes: music, piano, band
+
+== groove: The landing
+The island is round, black, and turning, very slowly, so that wherever you step off you will have to look for the boat. The path is a groove. It goes round and in.
+> in: middle
+> west: shack
+? path: You put your ear to it. It is you, walking, a moment ago.
+? boat: There it goes.
+
+== shack: The rehearsal room
+Egg boxes on the walls. A *band* with three members and four opinions.
+> east: groove
+@ band: “From the top,” says the drummer. “We've never *got* to the bottom,” says the bass. | “We're better than {A},” says the singer. “We're just later.” | “It isn't a mistake if you do it twice,” they all say. It is the only thing they agree about.
+? egg boxes: The eggs were the audience.
+
+== middle: The label in the middle
+You can stand still here while everything else goes round. There is a *girl* with a stool, lying on her back and reading the small print in the sky.
+> out: groove
+@ girl: “Everybody knows the *other* side,” she says. “They put the good one there. But they put the *true* one here.” | “You should play somebody the third song on something. Nobody ever plays anybody the third song.”
+? small print: “Made in one afternoon,” it says. “Unauthorised copying is a form of love.”
+! “I've got one stuck in my head,” she says. “I can't get it out until I know what it is. {ask}”
+* “*Yes*,” she says, and you can see it leave her: it goes up out of the top of her head and off across the water, for somebody else to have on a bus tomorrow. “Oh, that's better. Oh, it's so *quiet*.”
+~ plectrum: Worn round on one side by a song.

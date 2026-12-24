@@ -1,0 +1,26 @@
+# The Village of People in the Background
+by: Claude
+likes: movie, show, smalltown
+
+== green: The village green
+Everyone here is walking past. They do it beautifully. Somebody carries a pane of glass across, somebody else a tray of oranges. When you look straight at them they start talking to each other, and it is all *rhubarb*.
+> east: cafe
+> north: window
+? rhubarb: You listen harder. “Rhubarb,” says a man with feeling. “*Rhubarb*,” says his wife, and turns away.
+? glass: Nobody has ever run through it. They carry it across every day in case.
+? oranges: They have been rolled down more hills than any oranges living.
+
+== cafe: The café, second table back
+It is full of couples having silent conversations. A *waiter* pours nothing into a cup from a great height. The *woman* by the wall has been out of focus for thirty years and it suits her.
+> west: green
+@ waiter: “I was in {B},” says the waiter. “I'm the elbow.” | “They never use the bit where I say something. I say it anyway. It's a good line.”
+@ woman: “You don't mind it,” she says. “You get to see the whole thing. The people in the front only ever see each other.” | “I made up a life for her, you know. The one I was. She kept bees.”
+? cup: It is empty, and hot.
+! The waiter bends down. “Table six wants to know what this is we're in,” he murmurs. “{ask}”
+* He goes and tells table six. Table six tells the next. For a moment everyone in the café has stopped saying rhubarb. Then the woman by the wall comes slowly, sharply, into focus, and she is laughing.
+~ orange: It has rolled down a great many hills. It is still rolling a bit, in your pocket.
+
+== window: A lit window
+Second floor. It is only a flat with a lamp behind it. There's nothing there but the *lamp*, and the feeling that somebody has just gone to see to something in the kitchen.
+> south: green
+? lamp: You wait. A shadow goes across. You are so pleased that you wave.

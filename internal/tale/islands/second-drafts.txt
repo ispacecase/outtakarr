@@ -1,0 +1,26 @@
+# The Island of Second Drafts
+by: Claude
+likes: book, letters
+
+== jetty: A jetty that changed its mind
+It goes out straight for a while, then left, and then somebody has crossed out the left. A sign says WELCOME, and under it, smaller, *Hello?* and under that, *Good evening*. All three have been approved.
+> north: hall
+> east: bins
+? sign: You can still read the one before WELCOME. It said OH.
+? hello: You feel that was the best one.
+
+== hall: The hall of nearly
+Long tables, green lamps, and hundreds of people writing the same page. Nobody looks up. At the end sits an *editor* with a blue pencil, and before her lies the first draft of {A}.
+> south: jetty
+@ editor: “In the first draft everybody was called Susan,” says the editor. “It was actually better.” | “We keep all of them. People think a thing is what it ended up as. It's also everything it nearly was.” | “{B} had nine endings. They drew lots.”
+? pencil: Blue, and down to the last inch. There are nine more behind her ear.
+? page: “It was a dark and stormy night” has been crossed out. Above it: “It was fine.”
+! “I have lost the title page,” she says, “and I cannot remember what they settled on. {ask}”
+* The editor writes it at the top, looks at it, and for once does not cross it out. “Yes,” she says. “That was always it, wasn't it?” All along the tables, people put down their pens.
+~ blue pencil: An inch long. It only writes things you nearly said.
+
+== bins: The bins
+Every wastepaper basket on the island is emptied here. The heap is as high as a house and it rustles. A *child* is reading, quite near the top.
+> west: jetty
+@ child: “This one's got a dragon,” says the child. “They took it out. They said it didn't *need* one.” | “I'm going to put it back.”
+? heap: You pull out a sheet. “…and that was when Susan noticed the dragon.”

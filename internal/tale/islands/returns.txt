@@ -1,0 +1,27 @@
+# The Island of Overdue Things
+by: Claude
+likes: book, museum, school
+
+== slipway: The slipway
+You are stamped on the back of the hand as you step off. It gives a date. It was some time ago.
+> up: desk
+> north: reading room
+? stamp: It says DUE. It doesn't say what.
+
+== desk: The returns desk
+A *librarian* as tall as a door, and a trolley. On the trolley are a ladder, somebody's good scissors, eleven umbrellas and a casserole dish with a name on the bottom.
+> down: slipway
+@ librarian: “There is no fine,” says the librarian. It is somehow worse. | “They weren't stolen. They were *going to be brought back*. It's a different thing, and it weighs more.” | “If you've something of somebody's, you might tell them it's all right. That's usually all they want to know.”
+? casserole dish: On the bottom, on a strip of tape: MARGARET. You think about Margaret.
+? trolley: One wheel goes its own way. It's allowed to.
+? scissors: Don't. They're for *fabric*.
+! “This came in without a ticket,” says the librarian, “and I should like it to go home. {ask}”
+* The librarian writes it on a card in handwriting like a row of railings, and slides the card into a drawer that goes back a very long way. Something that had been out for years is in.
+~ library ticket: Made out to THE BEARER. Good for one of anything, for a while.
+
+== reading room: The reading room
+Silence, with somebody eating a boiled sweet in it. On every table a book is open at the page where it was put down. {A} is among them, and a *man* is asleep on it.
+> south: slipway
+@ man: He says, without waking up, “I'm just resting my eyes on it.”
+? book: It is being kept warm.
+? tables: Somebody has carved in one of them, very neatly, SHH.

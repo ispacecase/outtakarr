@@ -238,7 +238,7 @@ type lore struct {
 	Stone
 	ties []string
 	at   time.Time
-	pub  bool
+	id   string
 }
 
 func (e *Engine) lore(login string) map[string]lore {
@@ -260,6 +260,9 @@ func (e *Engine) lore(login string) map[string]lore {
 			continue // somebody else's evening, and nothing on the drive: not for these eyes
 		}
 		x := lore{Stone: Stone{Work: w.ID, Name: w.Name, Year: w.Year, Kind: w.Kind, Color: arts[w.Art]}, ties: w.ties(), at: first[w.ID]}
+		if x.id = w.ID; first[w.ID].IsZero() {
+			x.Work = "t:" + w.Key // or it would say that somebody else played it
+		}
 		if have[w.Key] {
 			x.Row = "t:" + w.Key
 			if a := added["t:"+w.Key]; a != nil && (x.at.IsZero() || a.Before(x.at)) {
@@ -269,7 +272,7 @@ func (e *Engine) lore(login string) map[string]lore {
 		if d := first[w.ID]; !d.IsZero() {
 			x.Day = evening(d, time.Local)
 		}
-		out[w.ID] = x
+		out[x.Work] = x
 	}
 	for _, t := range l.Ts {
 		if have[t.Key] || t.Priv || len(t.Objs) == 0 {
@@ -338,18 +341,21 @@ func (e *Engine) next(t *Trail, all map[string]lore) []Perhaps {
 	on := map[string]bool{}
 	var from []lore
 	for _, s := range t.Steps {
-		if x, ok := all[s.Work]; ok {
-			on[s.Work] = true
-			from = append(from, x)
+		for _, x := range all {
+			if s.Work != "" && (x.id == s.Work || x.Work == s.Work) {
+				on[x.Work] = true
+				from = append(from, x)
+			}
 		}
 	}
+	slices.SortFunc(from, func(a, b lore) int { return strings.Compare(a.Work, b.Work) })
 	for _, w := range t.No {
 		on[w] = true
 	}
 	var out []Perhaps
 	for _, id := range sortedKeys(all) {
 		x := all[id]
-		if on[id] {
+		if on[id] || on[x.id] && x.id != "" {
 			continue
 		}
 		p := Perhaps{Stone: x.Stone}

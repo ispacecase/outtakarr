@@ -1,0 +1,344 @@
+package server
+
+import (
+	"encoding/json"
+	"fmt"
+	"maps"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/ispacecase/outtakarr/internal/core"
+	"github.com/ispacecase/outtakarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/reel"
+	"github.com/ispacecase/outtakarr/internal/tale"
+	"github.com/ispacecase/outtakarr/internal/town"
+)
+
+// world hands the game what it may know, and nothing it could change anything with.
+func (s *Server) world(me string, h *town.House, hands bool) *tale.World {
+	t := h.Town()
+	w := &tale.World{Now: h.Now, Name: me, Things: h.Things, Town: t, Evenings: []tale.Evening{}}
+	for _, p := range s.E.Street(me, h.Zone).Panes {
+		if p.By == "" {
+			w.Evenings = append(w.Evenings, tale.Evening{Day: p.Day, Name: p.Name, Line: p.Line})
+		}
+	}
+	w.Can = func(key, what string) bool {
+		if key == "" || what == "clip" && reel.Tool() == "" && !s.Open {
+			return false
+		}
+		for _, r := range s.E.Reals(me, key, what) {
+			if r.Path != "" || s.Open {
+				return true
+			}
+		}
+		return false
+	}
+	w.Page = func(key, seed string) string {
+		l, err := s.leaf(me, key, seed)
+		if err != nil || len(l.Text) == 0 {
+			return ""
+		}
+		return strings.Join(l.Text, "\n")
+	}
+	if s.game(me).F["signed"] != "" {
+		mates := s.housemates(me)
+		for _, k := range slices.Sorted(maps.Keys(mates)) {
+			if o := tale.Signed(mates[k], s.game(k), h.Now); o != nil {
+				w.Others = append(w.Others, *o)
+			}
+		}
+	}
+	w.Harbour = s.E.Harbour(me, hands)
+	w.Fits = func(n int) []town.Bill { return h.Fit(n, nil) }
+	w.Fortune = func(q string) *town.Fortune { return h.Fortune(q, nil) }
+	return w
+}
+
+func (s *Server) leaf(me, key, seed string) (*reel.Leaf, error) {
+	rs := s.E.Reals(me, key, "page")
+	if len(rs) == 0 {
+		return nil, fail{404, "there is no page to show", nil}
+	}
+	r := rs[reel.Dice(seed, key).IntN(len(rs))]
+	upto := .12 // nobody said how far they got, so nothing from further on
+	if r.Runtime > 0 {
+		upto = max(upto, r.Upto/r.Runtime)
+	}
+	for _, x := range s.E.Things(me) {
+		if x.Key == key && x.Done {
+			upto = 1
+		}
+	}
+	if r.Path == "" {
+		return demoLeaf(key, seed)
+	}
+	return reel.Page(r.Path, seed, upto)
+}
+
+func (s *Server) game(me string) *tale.Game {
+	g := tale.New(me)
+	s.E.DB.Get("game", me, g)
+	return g
+}
+
+func (s *Server) play(c *call) (any, error) {
+	var x struct {
+		Line, Zone string
+		AI         bool
+	}
+	me, err := c.mine()
+	if err == nil {
+		err = c.into(&x)
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.gaming.Lock()
+	defer s.gaming.Unlock()
+	g, w := s.game(me), s.world(me, town.Visit(s.E, me, core.Zone(x.Zone)), c.Who.Level >= Operator)
+	l, ok := w.Do(g, x.Line)
+	if !ok {
+		l = s.tell(c, me, w, g, l, x.AI)
+	}
+	if err := s.E.DB.Put("game", me, g); err != nil {
+		return nil, err
+	}
+	return map[string]any{"line": shown(l), "state": state(g)}, nil
+}
+
+// shown leaves out what would give a riddle away.
+func shown(l tale.Line) tale.Line {
+	if l.Cue != nil {
+		q := *l.Cue
+		q.Key, q.Seed = "", ""
+		q.Reel = make([]string, len(l.Cue.Reel))
+		l.Cue = &q
+	}
+	return l
+}
+
+func state(g *tale.Game) map[string]any {
+	n, _ := strconv.Atoi(g.F["moves"])
+	return map[string]any{"at": g.F["at"], "score": g.Score(), "reels": g.Reels(), "moves": n, "lit": g.F["lit"] != "", "sign": g.F["sign"], "carry": g.F["carry"]}
+}
+
+func (s *Server) gameRoutes() map[string]route {
+	return map[string]route{
+		"GET town": {Viewer, func(c *call) (any, error) {
+			me, err := c.mine()
+			if err != nil {
+				return nil, err
+			}
+			s.alone(c)
+			return map[string]any{"town": town.Visit(s.E, me, core.Zone(c.URL.Query().Get("zone"))).Town(), "game": state(s.game(me)), "now": s.E.Clock(), "ver": s.E.Ver.Load(), "house": s.housemates(me)}, nil
+		}},
+		"GET game": {Viewer, func(c *call) (any, error) {
+			me, err := c.mine()
+			if err != nil {
+				return nil, err
+			}
+			g := s.game(me)
+			log := []tale.Line{}
+			for _, l := range g.Log {
+				log = append(log, shown(l))
+			}
+			return map[string]any{"log": log, "state": state(g), "ai": s.teller(me)}, nil
+		}},
+		"POST game": {Viewer, s.play},
+		"POST game/over": {Viewer, func(c *call) (any, error) {
+			me, err := c.mine()
+			if err != nil {
+				return nil, err
+			}
+			return ok, s.E.DB.Put("game", me, tale.New(me))
+		}},
+		"GET game/media": {Viewer, s.media},
+		"POST town/cat": {Viewer, s.townDo(func(h *town.House, b []byte) (any, error) {
+			var x struct{ Place string }
+			json.Unmarshal(b, &x)
+			return ok, h.PutCat(x.Place)
+		})},
+		"POST town/flat": {Viewer, s.townDo(func(h *town.House, b []byte) (any, error) {
+			var x struct {
+				ID          string
+				Put         *town.Stuff
+				Out         bool
+				Over, Paint string
+				Lamp        *bool
+			}
+			if err := json.Unmarshal(b, &x); err != nil {
+				return nil, bad("that was not understood")
+			}
+			if x.Over != "" || x.Paint != "" || x.Lamp != nil {
+				return ok, h.Decorate(x.Over, x.Paint, x.Lamp)
+			}
+			if x.Out {
+				x.Put = nil
+			} else if x.Put == nil {
+				return nil, bad("there is nothing to put down")
+			}
+			return ok, h.Put(x.ID, x.Put)
+		})},
+		"POST town/letter": {Viewer, s.townDo(func(h *town.House, b []byte) (any, error) {
+			var x struct {
+				town.Letter
+				Away bool
+			}
+			if err := json.Unmarshal(b, &x); err != nil {
+				return nil, bad("that was not understood")
+			}
+			if x.Away {
+				return ok, h.Aside(x.ID)
+			}
+			return ok, h.Send(x.Letter, s.housemates(h.Login))
+		})},
+		"POST town/fit": {Viewer, s.townDo(func(h *town.House, b []byte) (any, error) {
+			var x struct {
+				Minutes   int
+				Row, Work string
+			}
+			json.Unmarshal(b, &x)
+			return h.Fit(min(max(x.Minutes, 1), 1200), h.Find(x.Row, x.Work)), nil
+		})},
+		"POST town/ask": {Viewer, s.townDo(func(h *town.House, b []byte) (any, error) {
+			var x struct{ Q, Row, Work string }
+			json.Unmarshal(b, &x)
+			f := h.Fortune(x.Q, h.Find(x.Row, x.Work))
+			if f == nil {
+				return nil, bad("he has nothing to go on yet")
+			}
+			return f, nil
+		})},
+		"GET town/paper": {Viewer, s.townDo(func(h *town.House, b []byte) (any, error) {
+			if p := h.Issue(string(b)); p != nil {
+				return p, nil
+			}
+			return nil, fail{404, "that issue is not kept", nil}
+		})},
+	}
+}
+
+func (s *Server) townDo(f func(*town.House, []byte) (any, error)) func(*call) (any, error) {
+	return func(c *call) (any, error) {
+		me, err := c.mine()
+		if err != nil {
+			return nil, err
+		}
+		var b json.RawMessage
+		if c.Method == http.MethodGet {
+			b = []byte(c.URL.Query().Get("id"))
+		} else if err := c.into(&b); err != nil {
+			return nil, err
+		}
+		x, err := f(town.Visit(s.E, me, core.Zone(c.URL.Query().Get("zone"))), b)
+		if _, is := err.(fail); err != nil && !is {
+			err = fail{400, err.Error(), nil}
+		}
+		return x, err
+	}
+}
+
+// media sends what belongs to one line of the game, or to one title, off the drive. Reading is all it can do.
+func (s *Server) media(c *call) (any, error) {
+	me, err := c.mine()
+	if err != nil {
+		return nil, err
+	}
+	q := c.URL.Query()
+	kind, key, seed := q.Get("kind"), strings.TrimPrefix(q.Get("row"), "t:"), q.Get("seed")
+	if id := q.Get("line"); id != "" {
+		var cue *tale.Cue
+		for _, l := range s.game(me).Log {
+			if l.ID == id {
+				cue = l.Cue
+			}
+		}
+		if cue == nil {
+			return nil, fail{404, "there is nothing to play here", nil}
+		}
+		key, seed = cue.Key, cue.Seed
+		if cue.Kind != "film" {
+			kind = cue.Kind
+		} else if n, err := strconv.Atoi(q.Get("n")); err == nil && n >= 0 && n < len(cue.Reel) {
+			kind, key = "clip", cue.Reel[n]
+		} else {
+			kind = "song"
+		}
+	}
+	var t *core.Thing
+	for _, x := range s.E.Things(me) {
+		if x.Key == key && key != "" {
+			t = &x
+		}
+	}
+	if t == nil {
+		return nil, fail{404, "that is not here", nil}
+	}
+	if kind == "page" {
+		l, err := s.leaf(me, key, seed)
+		if err != nil {
+			return nil, fail{404, err.Error(), nil}
+		}
+		return l, nil
+	}
+	rs := s.E.Reals(me, key, kind)
+	if len(rs) == 0 {
+		return nil, fail{404, "there is no file to play", nil}
+	}
+	r := rs[reel.Dice(seed, key).IntN(len(rs))]
+	c.W.Header().Set("Cache-Control", "private, no-store")
+	switch kind {
+	case "song":
+		if r.Path == "" {
+			return nil, demoSong(c, t.Name)
+		}
+		if err := reel.Song(c.W, c.Request, r.Path); err != nil {
+			return nil, fail{404, err.Error(), nil}
+		}
+		return nil, nil
+	case "clip":
+		if r.Path == "" {
+			return nil, fail{404, "the demo has covers but no films", nil}
+		}
+		at, long := scene(rs, &r, t, seed)
+		b, err := reel.Clip(c.Context(), r.Path, at, long)
+		if err != nil {
+			return nil, fail{404, err.Error(), nil}
+		}
+		c.W.Header().Set("Content-Type", "video/mp4")
+		c.W.Header().Set("Content-Length", fmt.Sprint(len(b)))
+		c.W.Write(b)
+		return nil, nil
+	}
+	return nil, bad("nobody knows how to play that")
+}
+
+// scene picks a moment this person has already seen. When nobody knows how far they got, it stays in the first minutes.
+func scene(rs []core.Real, r *core.Real, t *core.Thing, seed string) (at, long float64) {
+	d := reel.Dice(seed, t.Name, "scene")
+	if t.Kind == model.Show { // an episode they have seen, if there is one
+		var had []core.Real
+		for _, x := range rs {
+			if x.Upto > 0 && x.Upto >= x.Runtime*.9 {
+				had = append(had, x)
+			}
+		}
+		if len(had) > 0 {
+			*r = had[d.IntN(len(had))]
+		}
+	}
+	end := r.Upto
+	if t.Done && t.Kind == model.Movie {
+		end = max(end, r.Runtime*.72) // and still not the ending, for whoever is sitting next to them
+	} else if end >= r.Runtime {
+		end = r.Runtime * .72
+	}
+	long = 14
+	if end < 60 {
+		end = min(180, max(r.Runtime*.04, 30))
+	}
+	return min(20, end/4) + d.Float64()*max(0, end-long-min(20, end/4)), long
+}

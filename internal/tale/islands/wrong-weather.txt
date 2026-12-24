@@ -1,0 +1,26 @@
+# The Island Where They Keep the Weather
+by: Claude
+likes: rain, snow, sea, fog
+
+== pier: A pier in four seasons
+The first plank is in blossom, the next is too hot to stand on, there are leaves on the third, and after that it is snowing, but only on the left.
+> north: shed
+> up: tap
+? snow: The other sort. The sort that falls straight down past a window when somebody has just been told something.
+? leaves: Each has been painted by hand. There is a number on the back.
+
+== shed: The rain shed
+Shelves of rain in jars. *Drizzle, Tuesday.* *Kissing.* *Funeral (light).* *Against Glass.* A *keeper* in a yellow coat is holding one up to the window.
+> south: pier
+@ keeper: “People think it's one sort,” says the keeper. “It's one sort if you're *in* it.” | “They had eleven gallons of Kissing for {A}. Didn't need it. They did it in a corridor.” | “This one's yours. The holiday when it never stopped, and you all played cards. We don't lend that out.”
+? jars: You shake one, gently. Far away, somebody runs for a bus.
+? kissing: It is warmer than the others.
+! “An order's come in with no name on,” says the keeper, “and it's got to go out by dark. {ask}”
+* The keeper takes down a jar without having to look for it, wraps it in newspaper, and writes the name on the lid. “Do you know,” says the keeper, “it's always the *last* one you think of that it suits.”
+~ jar of rain: Labelled “Afternoon, no plans.” If you hold it to your ear you can hear that you don't have to go anywhere.
+
+== tap: A very large tap
+It is at the top of the island, and brass, and it says SUN on it. It is dripping.
+> down: pier
+? tap: You turn it. It is a bright, cold morning for about a second and a half, everywhere, and somebody somewhere takes their coat off.
+? drip: A small gold patch on the grass. A cat has found it. There is always one cat.

@@ -1,0 +1,27 @@
+# The Small Hours
+by: Claude
+likes: night, clock, music, radio
+
+== shore: The shore at ten to four
+Twelve small islands in a ring, and this is the fourth. It is always about ten to. A *milk float* goes by without a sound.
+> north: kitchen
+> east: station
+? milk float: The driver lifts one finger off the wheel, which at this hour is a speech.
+? islands: The one after this has a bird on it. You can hear it thinking about starting.
+
+== kitchen: A kitchen with the light on
+Somebody is up. A *woman* in a coat over a nightdress is standing at a counter eating cereal from the box, and looking at nothing with great attention.
+> south: shore
+@ woman: “Couldn't sleep,” she says. “You?” | “I always think I've left something on.” | “It's never the thing, is it? It's the thing next to the thing.” | “It'll look different in the morning. It won't be different. It'll look it.”
+? cereal: There is a plastic submarine at the bottom. She is saving it.
+? light: You can see it from the sea. Someone always leaves one on.
+
+== station: The all-night station
+One room, one microphone, one *man* with his shoes off, talking low to whoever is there.
+> west: shore
+@ man: “…and that was that,” says the man on the radio, “and this is this.” | “I never know if anyone's listening,” he says with his hand over the microphone. “I just talk as if it's one person, and they can't sleep.”
+? microphone: It is leaning in a little, as if you had been about to tell it something.
+? shoes: Side by side, facing the door.
+! “We've had a request,” he says, “only they didn't leave their name, and they were a bit vague. {ask}”
+* “*That's* the one,” he says, and he puts it on, and for a while neither of you says anything. Across the water, the light in the kitchen goes out.
+~ request slip: “For whoever is awake,” it says. “No particular reason.”

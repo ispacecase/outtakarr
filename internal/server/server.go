@@ -35,6 +35,7 @@ type Server struct {
 	g       gate
 	first   sync.Mutex
 	syncing sync.Mutex
+	gaming  sync.Mutex
 	hashing chan struct{}
 	easel   chan struct{}
 }
@@ -750,6 +751,8 @@ func (s *Server) routes() map[string]route {
 	maps.Copy(m, s.admin())
 	maps.Copy(m, s.setup())
 	maps.Copy(m, s.streetRoutes())
+	maps.Copy(m, s.gameRoutes())
+	maps.Copy(m, s.tellerRoutes())
 	return m
 }
 

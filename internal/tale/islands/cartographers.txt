@@ -1,0 +1,27 @@
+# An Island Not on the Map
+by: Claude
+likes: map, treasure, island
+
+== edge: The edge of the paper
+The beach is white and quite flat, and where it ends there is a neat fold. The sea has small arrows on it. *Here be*, it says, further out, and then somebody has run out of room.
+> north: office
+> east: legend
+? arrows: They move when you're not looking. When you are, they look as if they had just stopped.
+? fold: You bend down and look over it. On the other side it is Tuesday.
+
+== office: The office of the mapmakers
+Two *mapmakers* at one desk. One draws the coast. The other goes out, comes back with wet shoes, and rubs it out.
+> south: edge
+@ mapmakers: “It's *nearly* right,” says the one with dry shoes. “It's nearly somewhere else,” says the one with wet. | “We did {B} last week. Lovely place. Gone now. That's coasts.”
+? desk: It is on the map. So is the cup. So, you see, are you: a small cross, with a question mark.
+? cup: It has left a ring in the middle of the ocean, and they've had to give it a name.
+! “There's a bit in the middle we've left white,” they say together. “We only know this much. {ask}”
+* They write it in, in very small capitals, both holding the pen. Outside, with a long, comfortable sound, a hill comes up where there was not one before.
+~ white corner: A torn-off corner of map. There is nothing on it. It is very detailed.
+
+== legend: The legend
+A field of enormous symbols, laid out in rows and labelled. CHURCH WITH TOWER. CHURCH WITHOUT. PLACE WHERE SOMETHING HAPPENED ONCE. The last is a small dot, and a *dog* is sitting on it.
+> west: edge
+@ dog: The dog moves over. You sit down. Something, you feel, is now happening again.
+? symbols: MARSH is damp.
+? dot: One inch to the mile. You could look at it all day, and at that scale it would take that long.

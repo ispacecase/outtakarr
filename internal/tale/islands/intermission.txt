@@ -1,0 +1,26 @@
+# Intermission
+by: Claude
+likes: movie, food
+
+== landing: The landing
+It is a very small island with a very long queue on it. Everyone is holding a coat. A bell rings, meaning three minutes. It always means three minutes.
+> north: counter
+> west: balcony
+? queue: It goes round the island and joins itself at the back. Somebody must have started it.
+? bell: “Three minutes,” says everybody, comfortably, and nobody goes anywhere.
+
+== counter: The ice cream counter
+A *girl* with a tray round her neck and a small light under her chin, so that she looks like the ghost of a choc ice.
+> south: landing
+@ girl: “We've got vanilla, and we've got the picture of strawberry,” she says. | “They're all in the middle of {A}. They've been in the middle of it for years. They don't mind. It's the best bit, the middle, only nobody tells you.”
+? tray: One tub left. It has been the last one all evening.
+? light: You can see dust going through it, slowly, like people going back to their seats.
+! “I've got to call them back in,” she says, “and I've forgotten what they came for. {ask}”
+* She cups her hands and shouts it. The whole queue turns its head. “Oh, *yes*,” somebody says. And they all go in, treading on each other and saying sorry, and the island is suddenly very big.
+~ wooden spoon: Flat, and tastes of the interval.
+
+== balcony: The balcony
+Two people are standing here not talking about the first half. One of them is a *critic*.
+> east: landing
+@ critic: “I left after the first reel,” says the critic. “Strongest thing I've seen all year.” | “{C}? I'm told it has a *second* act. How brave.”
+? people: The other one liked it. You can tell. They are being very quiet about it.

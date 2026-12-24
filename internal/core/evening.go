@@ -100,12 +100,32 @@ func names(kind, name string, year int, ids map[string]string, key string) (out 
 	}
 	n := kind + "|" + strings.ToLower(name)
 	if year > 0 {
-		out = append(out, fmt.Sprint(n, "|", year))
+		return append(out, fmt.Sprint(n, "|", year))
 	}
-	if year == 0 || kind == model.Show || kind == model.Music { // histories tell of these without a year
-		out = append(out, n)
+	return append(out, n)
+}
+
+// loose finds the one show or artist of this name, when one side does not say from which year. Histories often do not.
+// Two of the same name, or two that disagree on anything, are left apart.
+func (m *memory) loose(w Work) (one *Work) {
+	if w.Kind != model.Show && w.Kind != model.Music {
+		return nil
 	}
-	return out
+	for _, x := range m.works {
+		if x.Kind != w.Kind || !strings.EqualFold(x.Name, w.Name) {
+			continue
+		}
+		if one != nil || x.Year != 0 && w.Year != 0 || x.Key != "" && w.Key != "" && x.Key != w.Key {
+			return nil
+		}
+		for s, id := range w.IDs {
+			if x.IDs[s] != "" && x.IDs[s] != id {
+				return nil
+			}
+		}
+		one = x
+	}
+	return one
 }
 
 // work finds what somebody played among everything remembered, or writes it down.
@@ -116,6 +136,9 @@ func (e *Engine) work(m *memory, w Work) *Work {
 			have = m.works[id]
 			break
 		}
+	}
+	if have == nil {
+		have = m.loose(w)
 	}
 	if have == nil {
 		w.ID = artID(w.Kind + "|" + strings.ToLower(w.Name) + "|" + fmt.Sprint(w.Year, w.IDs))

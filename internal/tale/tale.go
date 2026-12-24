@@ -63,6 +63,9 @@ type World struct {
 	Page     func(key, seed string) string // a page of a book
 	Fits     func(minutes int) []town.Bill
 	Fortune  func(q string) *town.Fortune
+	Harbour  *core.Harbour
+	Others   []Other // who else lives here and has signed the guest book, when this player has too
+	Isles    []*Isle // that somebody has added to this copy
 }
 
 type Run struct {
@@ -158,6 +161,9 @@ func (w *World) Do(g *Game, in string) (Line, bool) {
 			}
 		} else {
 			r.parse(low, in)
+			if len(r.out) == 0 {
+				r.shrug(low)
+			}
 			if !r.mute {
 				r.set("last", in)
 				g.Prev = before

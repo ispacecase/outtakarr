@@ -82,7 +82,8 @@ var places = map[string]place{
 		"television": "", "porter": "The night porter is eating a sandwich in small, private bites.", "bell": "You are not supposed to ring it twice.", "register": "",
 	}},
 	"corridor":   {"The corridor", map[string]string{"down": "lobby"}, map[string]string{"doors": "", "carpet": "It goes further than the building does."}},
-	"promenade":  {"The promenade", map[string]string{"north": "square", "east": "pier", "west": "laundrette", "south": "beach", "down": "beach", "in": "shelter", "up": "steps"}, map[string]string{"sea": "", "wall": "", "mark": "", "tide": "", "bench": "It faces slightly the wrong way, and because of that you can see the whole town.", "lighthouse": ""}},
+	"promenade":  {"The promenade", map[string]string{"north": "square", "east": "pier", "west": "laundrette", "south": "beach", "down": "beach", "southeast": "boathouse", "in": "shelter", "up": "steps"}, map[string]string{"sea": "", "wall": "", "mark": "", "tide": "", "bench": "It faces slightly the wrong way, and because of that you can see the whole town.", "lighthouse": ""}},
+	"boathouse":  {"The boathouse", map[string]string{"northwest": "promenade", "out": "promenade"}, map[string]string{}},
 	"shelter":    {"A shelter", map[string]string{"out": "promenade"}, map[string]string{"rain": "It is not raining. The shelter does not mind. It is patient.", "bench": "Dry. It has heard some things.", "woman": "She has a flask, and a coat for a much worse evening than this.", "errands": ""}},
 	"laundrette": {"The municipal laundrette", map[string]string{"east": "promenade", "out": "promenade"}, map[string]string{"sign": "DO NOT MIX COLOURS. It has been enamelled. Somebody felt strongly.", "machines": "Two, side by side, both warm. Through the round windows something is going around that might be a detective."}},
 	"pier":       {"The pier", map[string]string{"west": "promenade", "east": "end"}, map[string]string{"planks": "", "letters": "", "sea": ""}},
@@ -95,7 +96,11 @@ var places = map[string]place{
 }
 
 // low says whether the tide is out. In the game it turns by itself, so nobody's drive decides whether they may play.
-func (r *Run) low() bool { return (r.num("moves")/9+r.num("tide"))%2 == 1 }
+func (r *Run) low() bool {
+	var out, since int // which way it last stood, and when that was
+	fmt.Sscanf(r.g.F["tide"], "%d %d", &out, &since)
+	return (out+max(0, r.num("moves")-since)/12)%2 == 1
+}
 
 func (r *Run) exits() (out []string) {
 	if strings.HasPrefix(r.at(), "room:") {
@@ -119,10 +124,18 @@ func (r *Run) ways() map[string]string {
 	for d, to := range places[r.at()].exits {
 		out[d] = to
 	}
+	if v := r.here(); v != nil {
+		for d, to := range v.isle.Rooms[v.room].Ways {
+			out[d] = fmt.Sprintf("isle:%d:%s", v.n, to)
+		}
+	}
 	for k, v := range r.g.F {
 		if d, ok := strings.CutPrefix(k, "way:"+r.at()+":"); ok && v != "" {
 			out[d] = v
 		}
+	}
+	if len(out) == 0 && strings.HasPrefix(r.at(), "isle:") {
+		out["out"] = "boathouse"
 	}
 	if len(out) == 0 {
 		out["out"] = "square"
@@ -141,6 +154,12 @@ func (r *Run) name() string {
 	if strings.HasPrefix(at, "new:") {
 		return r.g.F["name:"+at]
 	}
+	if v := r.here(); v != nil {
+		return v.isle.Rooms[v.room].Name
+	}
+	if strings.HasPrefix(at, "isle:") {
+		return "Open sea"
+	}
 	return places[at].name
 }
 
@@ -148,14 +167,33 @@ func (r *Run) look(full bool) {
 	at := r.at()
 	first := !r.is("seen:" + at)
 	r.set("seen:"+at, "1")
+	if v := r.here(); v != nil && v.room == v.isle.Land && first {
+		r.say("## " + v.isle.Name)
+	}
 	r.say("# " + r.name())
 	switch {
 	case strings.HasPrefix(at, "room:"):
 		r.room(strings.TrimPrefix(at, "room:"), first || full)
 	case strings.HasPrefix(at, "new:"):
 		r.say(r.g.F["look:"+at])
+	case strings.HasPrefix(at, "isle:"):
+		if v := r.here(); v != nil {
+			r.island(v)
+		} else {
+			r.say("The island has gone back to being sea, and you are in the boat. *Sail* home.")
+		}
 	default:
 		r.describe(at, first || full)
+	}
+	r.lamps()
+	var odd []string
+	for _, k := range keys(r.g.F) {
+		if n, ok := strings.CutPrefix(k, "see:"+at+":"); ok {
+			odd = append(odd, "*"+n+"*")
+		}
+	}
+	if len(odd) > 0 {
+		r.say("Something from another night is still here: %s.", and(odd))
 	}
 	var here []string
 	for _, k := range keys(r.g.F) {
@@ -180,6 +218,11 @@ func (r *Run) look(full bool) {
 			w := "*" + d + "*"
 			if r.is("seen:"+to) && to != at {
 				n := places[to].name
+				if v := r.here(); v != nil {
+					if m := v.isle.Rooms[strings.SplitN(to, ":", 3)[len(strings.SplitN(to, ":", 3))-1]]; m != nil {
+						n = m.Name
+					}
+				}
 				if strings.HasPrefix(to, "new:") {
 					n = r.g.F["name:"+to]
 				}
@@ -292,18 +335,20 @@ func (r *Run) describe(at string, full bool) {
 			r.say("Dark windows, and a *wall*.")
 		}
 	case "lobby":
-		r.say("Palms, brass, and a *night porter* behind a desk with a *bell* on it. The stairs go up to the rooms. There is one for everything on your shelves, which makes it a very big hotel.")
+		r.say("Palms, brass, and a *night porter* behind a desk with a *bell* on it. The stairs go up to the rooms. There is one for everything on your shelves, which makes it a very big hotel. A *guest book* lies open.")
 		r.television(full)
 		r.errand(false)
 	case "corridor":
 		r.corridor(full)
 	case "promenade":
-		r.say("Railings, a *bench*, a *shelter*, the *sea*. The *pier* goes out to the east. To the west there is light in the laundrette. Out past everything stands the *lighthouse*%s", map[bool]string{true: ", turning.", false: ", dark."}[r.is("lit")])
+		r.say("Railings, a *bench*, a *shelter*, the *sea*. The *pier* goes out to the east. To the west there is light in the laundrette, and southeast, down a slip, in the *boathouse*. Out past everything stands the *lighthouse*%s", map[bool]string{true: ", turning.", false: ", dark."}[r.is("lit")])
 		if r.low() {
 			r.say("The tide is out, and you can walk down onto the sand and a good deal further than usual.")
 		} else {
 			r.say("The tide is in. The shopfronts are all in the water upside down and look better there.")
 		}
+	case "boathouse":
+		r.boathouse()
 	case "shelter":
 		r.say("Glass on three sides. A *woman* with a flask has the good end of the bench. On the wall is a list of *errands*.")
 	case "laundrette":
@@ -372,6 +417,8 @@ func (r *Run) marquee(full bool) {
 		return (x.Kind == model.Movie || x.Kind == model.Show) && len(x.Name) >= 8 && len(x.Name) <= 30
 	})
 	if len(xs) == 0 {
+		r.say("The *marquee* outside is blank. “Nobody's brought me a picture,” says Mrs Halloran. “I put the letters up anyway, some nights. Just to see them lit.” She looks in the box where they are kept, and finds something that is not a letter. “This isn't mine.”")
+		r.reel("marquee")
 		return
 	}
 	r.say("“The wind had the *marquee* again,” says Mrs Halloran. “It says %s. Tonight's picture. Don't tell me.” She thinks. “No, do tell me.”", holes(xs[0].Name, r.g.ID))
@@ -413,7 +460,8 @@ func (r *Run) record(full bool) {
 	}
 	xs = r.some("record2", 3, func(x core.Thing) bool { return x.Year > 0 })
 	if len(xs) < 3 {
-		r.say("“Nothing in yet,” says Gus. “Come back when there's something on the shelves.”")
+		r.say("“Nothing in yet,” says Gus. “I've been playing the run-out groove. It's not bad.” He lifts the needle to show you, and there is something under the mat that is not a record. “You have it,” he says. “It's no good to me, it's got pictures on.”")
+		r.reel("record")
 		return
 	}
 	r.say("“No records on your shelves, so I'm sorting what there is,” says Gus. He holds up %s. “Oldest at the front. Which one goes in *first*?”", titles(xs))
@@ -447,7 +495,8 @@ func (r *Run) pageHere(full bool) {
 	} else {
 		xs = r.some("page2", 4, func(x core.Thing) bool { return x.Year > 0 && x.Kind != model.Music })
 		if len(xs) < 2 {
-			r.say("The shelves are empty, and the bookseller is reading the only book.")
+			r.say("The shelves are nearly empty, and the bookseller is reading the only book. Without looking up, the bookseller hands you the bookmark, which is round, and flat, and made of tin.")
+			r.reel("page")
 			return
 		}
 		r.say("A *page* is lying on the floor. Somebody has torn it out of a catalogue: %s. On the nearest shelf stand %s.", r.clue(xs[0]), titles(mixed(xs, r.g.ID, "spines")))
@@ -523,6 +572,8 @@ func (r *Run) television(full bool) {
 		xs = r.some("hotel2", 4, func(x core.Thing) bool { return x.Kind == model.Movie || x.Kind == model.Show })
 	}
 	if len(xs) < 2 {
+		r.say("In the corner a *television* is showing the lobby. “It's quiet,” says the porter. “Not many in.” On the television a door opens at the back, and nobody comes out, and puts something down on the desk. You look round. It is on the desk.")
+		r.reel("hotel")
 		return
 	}
 	if how != "" {
@@ -540,6 +591,8 @@ func (r *Run) train(full bool) {
 	}
 	xs := r.some("train", 4, func(x core.Thing) bool { return x.Kind == model.Movie && x.Minutes > 20 })
 	if len(xs) < 2 {
+		r.say("The *stationmaster* is looking down the line with a hand up against the lamp. “Nothing due,” they say, “and I've never known it be late.” They seem to like you for coming anyway. “Somebody left this on the seat, in case it's yours.”")
+		r.reel("train")
 		return
 	}
 	twice := 0

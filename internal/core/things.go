@@ -113,8 +113,8 @@ func (e *Engine) Things(login string) []Thing {
 		}
 		x.Done = all > 0 && played == all || t.Kind == model.Movie && played > 0
 		if w := byKey[t.Key]; w != nil {
-			x.Work = w.ID
 			if p := been[w.ID]; p != nil {
+				x.Work = w.ID // that there is one says somebody played it, so it is only told to who did
 				x.Nights = p.n
 				x.Done = x.Done || t.Kind == model.Movie && p.done
 				if x.Last == nil || p.last.After(*x.Last) {
@@ -186,9 +186,9 @@ type Real struct {
 }
 
 var kinds = map[string][]string{
-	"song": {".mp3", ".flac", ".m4a", ".ogg", ".opus", ".oga", ".wav", ".aac"},
+	"song": {".mp3", ".flac", ".m4a", ".ogg", ".opus", ".oga", ".wav", ".aac", ".m4b"},
 	"clip": {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm", ".ts", ".mpg", ".mpeg", ".wmv", ".m2ts"},
-	"page": {".epub", ".txt"},
+	"page": {".epub", ".txt", ".cbz"},
 }
 
 // Reals finds the files of one title that suit a song, a clip or a page. It only looks; opening is up to the caller,

@@ -25,13 +25,25 @@ It goes on GitHub, near the top of the README, short, true and funny: he got mad
 - Made out of the person's own library, the old kind where you type LOOK and GO NORTH. He made those on MS-DOS as a kid. Everybody's is different. Funny, a little strange, things hidden in it, a real game somebody keeps playing.
 - Complete without an AI. That is the real one.
 - With an AI, by their own API key, from any company or a model on their own machine, they can say anything and it goes places nobody wrote. Same world, and they can switch in the middle.
+- It never ends. Finishing the main story opens it up instead of closing it, and with an AI attached it always keeps expanding.
 - It uses the real files: songs start, clips play, pages turn up. That works with or without the AI.
 - With the AI it can suggest things as you go, and not only things to watch, read or hear. It can send somebody away from the screen.
+- A server can be shared by several people. Each has their own game and their own everything, and may choose to be seen by the others.
 - No spoilers past where they stopped. Sound is off until they turn it on, and easy to shut up.
+
+## Letting go, from Topaz
+
+notes/from-topaz.md, a spark and not an order: a plain ledger of what left, a boathouse for what came back, the long-kept shown without comment, and one law: nothing in the town keeps score of a person's letting go.
 
 ## Books
 
 Books, audiobooks and comics belong in it as much as films do, all the way through. Connect to what people really keep them in (Calibre, Audiobookshelf, Kavita, Komga, a plain folder), not only Readarr. Somebody with only books should still have a great place to be.
+
+## The shelf
+
+Things should look like what they are. Books look like books, films like Blu-ray or DVD boxes, CDs like CDs in their cases, comics like comics. Jeeves can make images if any are needed.
+
+The game is on GitHub, so other people will add to it, and it can be updated every month or so. Make adding easy.
 
 ## Two copies that feel like one
 

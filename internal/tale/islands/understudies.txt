@@ -1,0 +1,27 @@
+# The Isle of Understudies
+by: Claude
+likes: movie, theatre, film
+
+== quay: The quay
+A crowd is waiting with flowers. When you step ashore everyone claps, and then somebody at the back says, “It isn't them,” and they stop, and then, kindly, start again.
+> north: wings
+? crowd: Each of them has learned somebody else's lines.
+? flowers: They are for whoever comes. That's what the card says.
+
+== wings: The wings
+Ropes, dust, and forty people in costume, listening to a play through a curtain. An *understudy* is moving her lips. On her back is pinned: {A}.
+> south: quay
+> east: stage
+@ understudy: “I know all of it,” she whispers. “I know the *coughs*.” | “He's never been ill. Nineteen years. I send him soup.” | “If you see {B}, tell them I'm ready.”
+? curtain: You put your eye to the gap. On the other side is another curtain.
+? ropes: One of them holds up the moon. It says so on the label. DO NOT.
+
+== stage: The stage
+It is much smaller than it sounded. There is one chair and a light. In the prompt box sits a *prompter*, with no script at all.
+> west: wings
+@ prompter: “*Line*,” hisses the prompter. You realise it is a request. | “I had the book. I lent it out,” says the prompter.
+? chair: Whoever usually sits here is on the other side of the world, being on.
+? light: It has been waiting for somebody to stand in it.
+! “They'll start any second, and I've gone blank,” says the prompter. “{ask}”
+* You say it, a bit too loudly. Behind the curtain there is a silence of the good kind. The understudy walks past you into the light, and she does not move her lips at all beforehand.
+~ paper rose: Paper, and somebody has thrown it at a stage and meant it.
