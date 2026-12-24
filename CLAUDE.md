@@ -2,6 +2,8 @@
 
 Read README.md first. The full scope is in notes/what-it-does.md. You own the design and engineering decisions.
 
+**Read notes/what-cody-wants-now.md at the start of every session and again after compacting.** It is newer than the brief and wins where they disagree. notes/world.md is what the app has become, and notes/from-jeeves.md is where some of it came from. When Cody says something new that should last, put it in there.
+
 The working notes are in notes/: the brief, what-it-does, safety, STATUS, DECISIONS, IDEAS, proof, checks and services. README.md, CONTRIBUTING.md and docs/ are for people who found the project, so nothing in them points to the notes or makes sense only to someone who was there.
 
 ## Freedom
