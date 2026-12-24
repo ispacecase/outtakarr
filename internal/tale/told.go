@@ -64,7 +64,9 @@ func (w *World) Brief(g *Game, in string) string {
 	for k, v := range g.F {
 		probe.F[k] = v
 	}
-	q := &Run{World: w, g: probe}
+	alone := *w // who else is about, and what they wrote, is theirs
+	alone.Others = nil
+	q := &Run{World: &alone, g: probe}
 	q.look(true)
 	p("What the game says here:\n%s", strings.Join(q.out, "\n"))
 	var free []string
@@ -82,7 +84,7 @@ func (w *World) Brief(g *Game, in string) string {
 	p("They have %d of seven reels.", g.Reels())
 	var last []string
 	for _, l := range g.Log[max(0, len(g.Log)-7):] {
-		if l.Own {
+		if l.Own { // words of theirs, or of somebody they live with
 			continue
 		}
 		if l.In != "" {

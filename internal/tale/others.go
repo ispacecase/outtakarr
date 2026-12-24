@@ -55,6 +55,7 @@ func (r *Run) lamps() {
 	}
 	for _, o := range r.Others {
 		if o.Place == r.at() {
+			r.own = true
 			r.say("%s is here. That is, there is a small warm lamp here that is theirs. It seems glad.", o.Name)
 		}
 	}
@@ -66,6 +67,7 @@ func (r *Run) lamps() {
 	case "passage":
 		for _, o := range r.Others {
 			if o.Sign != "" {
+				r.own = true
 				r.say("In %s's town the shop is called %s. You can see it if you half close your eyes.", o.Name, q(o.Sign))
 			}
 		}
@@ -95,6 +97,7 @@ func (r *Run) bottle(raw string) {
 		if r.at() == "beach" && r.is("signed") {
 			if o, id, text := r.washed(); o != nil {
 				r.set("found:"+id, "1")
+				r.own = true // somebody in the house wrote it, to somebody in the house
 				r.say("You work the cork out. It is from %s. “%s”", o.Name, text)
 				return
 			}

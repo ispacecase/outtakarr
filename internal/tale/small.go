@@ -105,6 +105,7 @@ func (r *Run) examine(obj string) {
 				if l.Shut {
 					r.say("• One is sealed until %s. You hold it up to the light. Of course you do. Nothing.", long(l.Open))
 				} else if !l.Mine {
+					r.own = true
 					r.say("• %s", l.Text)
 				}
 			}

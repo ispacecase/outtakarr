@@ -374,9 +374,34 @@ func TestOthers(t *testing.T) {
 	if s := strings.Join(l.Out, " "); !strings.Contains(s, "Nora is here") || !strings.Contains(s, "*bottle*") {
 		t.Error(s)
 	}
+	secret := func(who *Game, what string) {
+		t.Helper()
+		if strings.Contains(w.Brief(who, "x"), what) {
+			t.Errorf("a model is told %q, which somebody here wrote: %s", what, w.Brief(who, "x"))
+		}
+	}
+	if l := w.Tell(ben, "peek", &Told{Try: "open the bottle"}); !strings.Contains(strings.Join(l.Out, " "), "The moon is up. Go and look!") {
+		t.Error(l.Out)
+	}
+	secret(ben, "Go and look")
+	secret(ben, "Nora")
+	delete(ben.F, "found:"+keys(o.Bottles)[0])
 	if l, _ = w.Do(ben, "open the bottle"); !strings.Contains(l.Out[0], "The moon is up. Go and look!") {
 		t.Error(l.Out)
 	}
+	secret(ben, "Go and look")
+	w.Town.Post = []town.Letter{{ID: "a", Text: "I sold the piano."}}
+	ben.F["at"] = "post"
+	if l := w.Tell(ben, "peek", &Told{Try: "read letter"}); !strings.Contains(strings.Join(l.Out, " "), "piano") {
+		t.Error(l.Out)
+	}
+	w.Do(ben, "read letter")
+	secret(ben, "sold the")
+	w.Others[0].Sign = "Pianos and Co"
+	ben.F["at"] = "passage"
+	w.Do(ben, "look")
+	secret(ben, "Pianos and Co")
+	ben.F["at"] = "beach"
 	nora.F["at"] = "room:movie1"
 	if o = Signed("Nora", nora, w.Now); o.Place != "" {
 		t.Error("the room was given away")
