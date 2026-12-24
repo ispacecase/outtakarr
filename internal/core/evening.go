@@ -264,6 +264,8 @@ func part(i *model.Item) (unit, name string) {
 
 // Remember writes down every evening the programs can still tell about.
 func (e *Engine) Remember() {
+	e.taking.Lock()
+	defer e.taking.Unlock()
 	l := e.Lib()
 	m := e.recall()
 	defer m.Unlock()
@@ -389,6 +391,8 @@ func (e *Engine) Listen(ctx context.Context) {
 	if !e.Demo {
 		e.liveStreams(ctx)
 	}
+	e.taking.Lock() // nobody becomes somebody else while this is written down
+	defer e.taking.Unlock()
 	l, now := e.Lib(), e.Clock()
 	e.mu.RLock()
 	var ss []model.Stream

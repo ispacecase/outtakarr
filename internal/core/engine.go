@@ -36,24 +36,25 @@ type Engine struct {
 	Covers  string      // where posters are kept; empty means they are not
 	Hanging atomic.Bool // posters are being fetched right now
 
-	mu      sync.RWMutex
-	set     Settings
-	conns   []adapter.Conn
-	ads     map[string]adapter.Adapter
-	hosts   map[string]fsx.FS
-	snaps   map[string]*model.Snapshot
-	trouble map[string]string
-	hold    map[string]*model.Snapshot // a suspiciously small answer waiting for the owner's word
-	ours    map[string]int             // how many entries we ourselves just removed from a source
-	inv     map[string][]fsx.Entry
-	invAt   map[string]time.Time
-	roots   []fsx.RootInfo
-	streams map[string][]model.Stream
-	streamX map[string]string
-	lib     *Library
-	busy    map[string]bool
-	unsure  map[string]bool // connections of which it is not certain that the people in them are who they were; also in the database
-	taking  sync.Mutex      // one answer is taken in at a time, and never while its connection is being changed
+	mu       sync.RWMutex
+	set      Settings
+	conns    []adapter.Conn
+	ads      map[string]adapter.Adapter
+	hosts    map[string]fsx.FS
+	snaps    map[string]*model.Snapshot
+	trouble  map[string]string
+	hold     map[string]*model.Snapshot // a suspiciously small answer waiting for the owner's word
+	ours     map[string]int             // how many entries we ourselves just removed from a source
+	inv      map[string][]fsx.Entry
+	invAt    map[string]time.Time
+	roots    []fsx.RootInfo
+	streams  map[string][]model.Stream
+	streamX  map[string]string
+	lib      *Library
+	busy     map[string]bool
+	unsure   map[string]bool // connections of which it is not certain that the people in them are who they were; also in the database
+	building sync.Mutex
+	taking   sync.Mutex // one answer is taken in at a time, and never while its connection is being changed
 
 	run     sync.Mutex                                             // one set of changes at a time
 	vote    sync.Mutex                                             // somebody is answering a proposal, or it is about to run
@@ -398,6 +399,8 @@ type EndDate struct {
 }
 
 func (e *Engine) rebuild() *Library {
+	e.building.Lock() // one after the other, so what is known last is what stays
+	defer e.building.Unlock()
 	l := Build(e.world())
 	e.mu.Lock()
 	e.lib = l
@@ -562,6 +565,7 @@ func (e *Engine) sameServer(c adapter.Conn, s *model.Snapshot) error {
 		e.snaps[c.ID] = &n
 	}
 	e.mu.Unlock()
+	defer e.rebuild() // so nobody is still in there under their old name
 	aside := func(machine string) string { return c.ID + "~" + artID(machine)[:8] }
 	if err := e.rename(c.ID, aside(was)); err != nil {
 		return err
