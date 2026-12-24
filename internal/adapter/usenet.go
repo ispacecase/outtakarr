@@ -78,8 +78,8 @@ func (s *sab) Fetch(ctx context.Context, _ *model.Snapshot) (*model.Snapshot, er
 	o := &model.Snapshot{}
 	for {
 		var r struct {
-			Queue *struct {
-				NoOfSlots int    `json:"noofslots_total"`
+			Queue struct {
+				NoOfSlots int    `json:"noofslots_total" need:"yes"`
 				Free      string `json:"diskspace2"`
 				Dir       string `json:"complete_dir"`
 				Slots     []struct {
@@ -90,13 +90,10 @@ func (s *sab) Fetch(ctx context.Context, _ *model.Snapshot) (*model.Snapshot, er
 					Cat      string
 					Added    int64 `json:"time_added"`
 				}
-			}
+			} `need:"yes"`
 		}
 		if err := s.call(ctx, false, url.Values{"mode": {"queue"}, "start": {strconv.Itoa(len(o.Jobs))}, "limit": {"200"}}, &r); err != nil {
 			return nil, err
-		}
-		if r.Queue == nil {
-			return nil, errors.New("the queue is missing from the answer")
 		}
 		for _, x := range r.Queue.Slots {
 			mb, _ := strconv.ParseFloat(x.MB, 64)
@@ -115,8 +112,8 @@ func (s *sab) Fetch(ctx context.Context, _ *model.Snapshot) (*model.Snapshot, er
 	}
 	for n := 0; ; {
 		var r struct {
-			History *struct {
-				Total int `json:"noofslots"`
+			History struct {
+				Total int `json:"noofslots" need:"yes"`
 				Slots []struct {
 					ID       string `json:"nzo_id"`
 					Name     string
@@ -128,13 +125,10 @@ func (s *sab) Fetch(ctx context.Context, _ *model.Snapshot) (*model.Snapshot, er
 					Storage  string
 					Fail     string `json:"fail_message"`
 				}
-			}
+			} `need:"yes"`
 		}
 		if err := s.call(ctx, false, url.Values{"mode": {"history"}, "archive": {"0"}, "start": {strconv.Itoa(n)}, "limit": {"200"}}, &r); err != nil {
 			return nil, err
-		}
-		if r.History == nil {
-			return nil, errors.New("the history is missing from the answer")
 		}
 		for _, x := range r.History.Slots {
 			j := model.Job{Conn: s.c.ID, ID: x.ID, Name: x.Name, Usenet: true, Size: x.Bytes, Category: x.Category, DoneAt: unix(x.Done), AddedAt: unix(x.Added), Dir: x.Storage}

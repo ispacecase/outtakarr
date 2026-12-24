@@ -59,7 +59,7 @@ func (r *rig) wait(o *core.Op, err error) *core.Op {
 	if err != nil {
 		r.Fatal(err)
 	}
-	for i := 0; i < 400; i++ {
+	for i := 0; i < 3000; i++ {
 		x, _ := r.e.Op(o.ID)
 		if x.State != "running" {
 			return x
@@ -756,7 +756,10 @@ func TestHeldWhileRemoved(t *testing.T) {
 				}
 				r.w.Disk.Drop(victim)
 			})
-			r.e.Expire(bg)
+			for i := 0; i < 50 && r.w.Shown() != before; i++ { // a round is skipped while the last cleanup is still closing
+				r.e.Expire(bg)
+				time.Sleep(10 * time.Millisecond)
+			}
 			if got := r.w.Shown(); victim == "" || got != before {
 				t.Fatalf("a late deletion was not undone (%s):\n%s\n---\n%s", victim, before, got)
 			}

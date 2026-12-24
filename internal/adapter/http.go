@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -221,9 +222,52 @@ func (c *client) get(ctx context.Context, path string, q url.Values, out any) er
 	return decode(b, out)
 }
 
+// decode reads an answer. A field tagged need:"yes" has to be there: an answer without it is a wrong answer, and
+// must never be mistaken for one that says "there is nothing".
 func decode(b []byte, out any) error {
 	if err := json.Unmarshal(b, out); err != nil {
 		return fmt.Errorf("the answer could not be understood (%s)", strings.Split(err.Error(), "\n")[0])
+	}
+	return needs(b, reflect.TypeOf(out).Elem())
+}
+
+func needs(b []byte, t reflect.Type) error {
+	null := string(bytes.TrimSpace(b)) == "null"
+	switch t.Kind() {
+	case reflect.Slice, reflect.Map:
+		if null {
+			return errors.New("the answer was empty where a list belongs")
+		}
+		return nil
+	case reflect.Struct:
+	default:
+		return nil
+	}
+	var m map[string]json.RawMessage
+	for i := range t.NumField() {
+		f := t.Field(i)
+		if f.Tag.Get("need") == "" {
+			continue
+		}
+		if m == nil && json.Unmarshal(b, &m) != nil {
+			return errors.New("the answer had an unexpected shape")
+		}
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if name == "" {
+			name = f.Name
+		}
+		var got json.RawMessage
+		for k, v := range m {
+			if strings.EqualFold(k, name) && string(v) != "null" {
+				got = v
+			}
+		}
+		if got == nil {
+			return fmt.Errorf("the answer has no “%s” in it", name)
+		}
+		if err := needs(got, f.Type); err != nil {
+			return err
+		}
 	}
 	return nil
 }

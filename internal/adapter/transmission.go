@@ -212,7 +212,7 @@ func (t *trans) list(ctx context.Context, ids []string) ([]model.Job, error) {
 				Scraped  bool `json:"has_scraped"`
 				Annd     bool `json:"has_announced"`
 			} `json:"tracker_stats"`
-		}
+		} `need:"yes"`
 	}
 	if err := t.call(ctx, false, "torrent-get", a, &r); err != nil {
 		return nil, err

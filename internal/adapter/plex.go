@@ -58,7 +58,8 @@ type plexMeta struct {
 
 type plexBox struct {
 	MediaContainer struct {
-		Size, TotalSize                          int
+		Size                                     int `need:"yes"`
+		TotalSize                                int
 		MachineIdentifier, Version, FriendlyName string
 		Metadata                                 []plexMeta
 		Directory                                []struct {
@@ -69,7 +70,7 @@ type plexBox struct {
 			ID   int64
 			Name string
 		}
-	}
+	} `need:"yes"`
 }
 
 func (p *plex) box(ctx context.Context, path string, q url.Values) (b plexBox, err error) {

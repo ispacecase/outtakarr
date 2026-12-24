@@ -130,6 +130,9 @@ func (b *bridge) doc(ctx context.Context) (*document, *model.Snapshot, error) {
 		return nil, nil, err
 	}
 	d, err := read(x)
+	if err == nil && d.Product == "" {
+		err = errors.New("it does not say which program it speaks for")
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -141,9 +144,6 @@ func (b *bridge) Probe(ctx context.Context) (Probe, error) {
 	d, s, err := b.doc(ctx)
 	if err != nil {
 		return Probe{}, err
-	}
-	if d.Product == "" {
-		return Probe{}, errors.New("it does not say which program it speaks for")
 	}
 	return Probe{Product: d.Product, Version: d.Version, Can: map[string]string{"read": "yes", "remove downloads": map[bool]string{true: "no, it only informs", false: "yes"}[s.ReadOnly]}, Notes: d.notes(), Sample: sample(s)}, nil
 }

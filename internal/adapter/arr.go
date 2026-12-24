@@ -329,7 +329,7 @@ func maxRes(is []prItem) int {
 func (a *arr) queue(ctx context.Context, s *model.Snapshot) error {
 	for page := 1; ; page++ {
 		var q struct {
-			TotalRecords int
+			TotalRecords int `need:"yes"`
 			Records      []struct {
 				ID                                          num
 				MovieID, SeriesID, ArtistID, AuthorID       num
@@ -381,7 +381,7 @@ func (a *arr) queue(ctx context.Context, s *model.Snapshot) error {
 func (a *arr) history(ctx context.Context, s *model.Snapshot) error {
 	for page := 1; page <= 8; page++ {
 		var h struct {
-			TotalRecords int
+			TotalRecords int `need:"yes"`
 			Records      []struct {
 				ID                                                                num
 				MovieID, SeriesID, ArtistID, AuthorID, EpisodeID, TrackID, BookID num

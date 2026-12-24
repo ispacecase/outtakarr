@@ -164,7 +164,9 @@ func (u *utor) files(ctx context.Context, j *model.Job) error {
 		}
 	}
 	j.FilesKnown = len(j.Files) > 0
-	var p struct{ Props []struct{ Trackers string } }
+	var p struct {
+		Props []struct{ Trackers string } `need:"yes"`
+	}
 	if err := u.call(ctx, false, url.Values{"action": {"getprops"}, "hash": {j.ID}}, &p); err != nil {
 		return err
 	}

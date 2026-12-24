@@ -96,14 +96,13 @@ func pages[T any](ctx context.Context, c *client, what string, most int, f func(
 	n := 0
 	for {
 		var r struct {
-			PageInfo *struct{ Results int }
-			Results  []T
+			PageInfo struct {
+				Results int `need:"yes"`
+			} `need:"yes"`
+			Results []T `need:"yes"`
 		}
 		if err := c.get(ctx, "/api/v1/"+what, url.Values{"take": {strconv.Itoa(min(most, 100))}, "skip": {strconv.Itoa(n)}, "sort": {map[bool]string{true: "created", false: "added"}[what == "user"]}}, &r); err != nil {
 			return 0, err
-		}
-		if r.PageInfo == nil {
-			return 0, errors.New("the answer was not a list of " + what + "s")
 		}
 		for _, x := range r.Results {
 			f(x)

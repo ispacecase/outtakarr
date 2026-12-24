@@ -108,7 +108,7 @@ func (m *mb) items(ctx context.Context, user, types string, ids ...string) ([]mb
 	var all []mbItem
 	for {
 		var r struct {
-			Items            []mbItem
+			Items            []mbItem `need:"yes"`
 			TotalRecordCount int
 		}
 		q := url.Values{"userId": {user}, "Recursive": {"true"}, "IncludeItemTypes": {types}, "EnableUserData": {"true"}, "Fields": {"Path,ProviderIds,MediaSources,DateCreated,UserDataLastPlayedDate,UserDataPlayCount,ProductionYear"}, "StartIndex": {strconv.Itoa(len(all))}, "Limit": {"500"}, "SortBy": {"DateCreated,SortName"}, "EnableTotalRecordCount": {"true"}, "IsMissing": {"false"}}

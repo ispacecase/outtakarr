@@ -71,7 +71,7 @@ func (t *tautulli) server(ctx context.Context) (string, error) {
 }
 
 type tautulliPage struct {
-	RecordsFiltered int
+	RecordsFiltered int `need:"yes"`
 	Data            []struct {
 		RowID     json.Number `json:"row_id"`
 		RatingKey json.Number `json:"rating_key"`
@@ -155,16 +155,13 @@ type jellystatRow struct {
 
 func (j *jellystat) page(ctx context.Context, n, size int) (rows []jellystatRow, pages int, err error) {
 	var r struct {
-		Pages   *int
-		Results []jellystatRow
+		Pages   int            `need:"yes"`
+		Results []jellystatRow `need:"yes"`
 	}
-	if err = j.get(ctx, "/api/getHistory", url.Values{"page": {strconv.Itoa(n)}, "size": {strconv.Itoa(size)}, "sort": {"ActivityDateInserted"}, "desc": {"false"}}, &r); err == nil && r.Pages == nil {
-		err = errors.New("the answer was not a history")
-	}
-	if err != nil {
+	if err = j.get(ctx, "/api/getHistory", url.Values{"page": {strconv.Itoa(n)}, "size": {strconv.Itoa(size)}, "sort": {"ActivityDateInserted"}, "desc": {"false"}}, &r); err != nil {
 		return nil, 0, err
 	}
-	return r.Results, *r.Pages, nil
+	return r.Results, r.Pages, nil
 }
 
 func (j *jellystat) Probe(ctx context.Context) (Probe, error) {
