@@ -75,6 +75,13 @@ export function say(t) { const e = $('#say'); e.textContent = t; clearTimeout(hu
 export const oops = e => say(e.message || String(e));
 export function busy(b, f) { return async ev => { b = ev.currentTarget; b.disabled = true; try { await f(ev); } catch (e) { oops(e); } finally { b.disabled = false; } }; }
 
+// steady redraws a part of the page and leaves the keyboard where it was.
+export function steady(el, draw) {
+  const name = e => (e.closest('[role=radiogroup]')?.ariaLabel || '') + '|' + (e.getAttribute('aria-label') || e.closest('label')?.textContent || e.textContent);
+  const at = document.activeElement, was = el.contains(at) && name(at); draw();
+  if (was) [...el.querySelectorAll('button, input, a, summary')].find(e => name(e) === was)?.focus({ preventScroll: true });
+}
+
 export function pick(name, value, opts, on, off) { // a row of choices, one of which is always on
   const id = name + Math.random().toString(36).slice(2);
   const long = opts.reduce((n, o) => n + o[1].length, 0) > 28; // stands as a stack where a phone has no room for it beside each other

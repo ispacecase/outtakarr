@@ -126,7 +126,7 @@ func (e *Engine) Trouble() []Finding {
 		if s := l.Scope("t:" + t.Key); s != nil {
 			f.Size = l.row("title", s).Size
 		}
-		c := Choice{Rows: f.Rows, Jobs: "remove", Copies: []string{"library", "download"}, Manager: "remove", Block: true, Refresh: true}
+		c := Choice{Rows: f.Rows, How: How{Jobs: "remove", Copies: []string{"library", "download"}, Manager: "remove", Block: true, Refresh: true}}
 		if len(t.Refs) == 0 {
 			c.Manager = "leave"
 		}
@@ -153,7 +153,7 @@ func (e *Engine) Trouble() []Finding {
 			case No:
 				f.Detail = append(f.Detail, or(q.Name, "Someone")+" has not watched it.")
 			}
-			f.Finish = &Choice{Rows: []string{row}, Jobs: "remove", Copies: []string{"library", "download"}, Manager: map[bool]string{true: "unmonitor", false: "leave"}[len(t.Refs) > 0], Refresh: true}
+			f.Finish = &Choice{Rows: []string{row}, How: How{Jobs: "remove", Copies: []string{"library", "download"}, Manager: map[bool]string{true: "unmonitor", false: "leave"}[len(t.Refs) > 0], Refresh: true}}
 			out = append(out, f)
 		}
 	}
@@ -177,7 +177,7 @@ func (e *Engine) Trouble() []Finding {
 			continue
 		}
 		id := "orphan:" + p.Key()
-		orphans[id] = &Finding{ID: id, Kind: "orphan", Title: base(p.Path), Size: o.Size, Rows: []string{"f:" + o.Key}, Text: "No download, manager or media server knows this file.", Detail: []string{l.Show(p)}, Finish: &Choice{Rows: []string{"f:" + o.Key}, Jobs: "keep", Copies: []string{"download", "library", "other"}, Manager: "leave"}}
+		orphans[id] = &Finding{ID: id, Kind: "orphan", Title: base(p.Path), Size: o.Size, Rows: []string{"f:" + o.Key}, Text: "No download, manager or media server knows this file.", Detail: []string{l.Show(p)}, Finish: &Choice{Rows: []string{"f:" + o.Key}, How: How{Jobs: "keep", Copies: []string{"download", "library", "other"}, Manager: "leave"}}}
 	}
 	for _, s := range l.W.Sources { // if someone is not answering, their files would look like orphans
 		if s.Trouble != "" && !s.Optional || s.Snap == nil {
@@ -251,7 +251,7 @@ func (e *Engine) Trouble() []Finding {
 		}
 		days := int(idle.Hours() / 24)
 		if j.State == "error" || !j.Complete && !j.Usenet && days >= 7 {
-			f := Finding{ID: "stuck:" + j.Key(), Kind: "stuck", Title: j.Name, Size: j.Size, Rows: []string{"j:" + j.Key()}, Text: fmt.Sprintf("Unfinished in %s, with nothing happening for %d days.", j.Src.Name, days), Finish: &Choice{Rows: []string{"j:" + j.Key()}, Jobs: "remove", Copies: []string{"download"}, Manager: "leave"}}
+			f := Finding{ID: "stuck:" + j.Key(), Kind: "stuck", Title: j.Name, Size: j.Size, Rows: []string{"j:" + j.Key()}, Text: fmt.Sprintf("Unfinished in %s, with nothing happening for %d days.", j.Src.Name, days), Finish: &Choice{Rows: []string{"j:" + j.Key()}, How: How{Jobs: "remove", Copies: []string{"download"}, Manager: "leave"}}}
 			if j.State == "error" {
 				f.Text = j.Src.Name + " reports an error with this download."
 				if j.Error != "" {

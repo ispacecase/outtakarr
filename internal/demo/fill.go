@@ -209,7 +209,7 @@ func past(e *core.Engine, w *World) {
 				}
 			}
 		}
-		p, err := e.Preview(ctx, "you", core.Choice{Rows: rows, Jobs: "remove", Copies: []string{"download", "library"}, Manager: "unmonitor", Forever: forever, Refresh: true})
+		p, err := e.Preview(ctx, "you", core.Choice{Rows: rows, How: core.How{Jobs: "remove", Copies: []string{"download", "library"}, Manager: "unmonitor", Forever: forever, Refresh: true}})
 		if err != nil || len(p.Blocks) > 0 || len(rows) == 0 {
 			return
 		}

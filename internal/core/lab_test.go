@@ -170,7 +170,7 @@ func files(dir, has string) (out []string) {
 	return
 }
 
-var everything = Choice{Jobs: "remove", Copies: []string{"download", "library", "other"}, Manager: "remove", Block: true, Refresh: true}
+var everything = Choice{How: How{Jobs: "remove", Copies: []string{"download", "library", "other"}, Manager: "remove", Block: true, Refresh: true}}
 
 func (c Choice) of(rows ...string) Choice { c.Rows = rows; return c }
 
@@ -194,7 +194,7 @@ func TestLabFirstPath(t *testing.T) {
 	}
 	// one side only: nothing comes back
 	r := x.must("His Girl Friday")
-	p, _ := x.e.Preview(bg, "cody", Choice{Rows: []string{r.Key}, Jobs: "remove", Copies: []string{"download"}, Manager: "leave"})
+	p, _ := x.e.Preview(bg, "cody", Choice{Rows: []string{r.Key}, How: How{Jobs: "remove", Copies: []string{"download"}, Manager: "leave"}})
 	if n, l, _, _ := p.Totals(); n != 0 || l != 0 || len(p.Stays) == 0 {
 		t.Fatalf("one of two links must give 0: %+v", p)
 	}
@@ -230,7 +230,7 @@ func TestLabFirstPath(t *testing.T) {
 	if len(ids) != 2 {
 		t.Fatal("two links should wait in the bin", len(ids))
 	}
-	op = x.doBin("restore", Choice{Rows: ids, Jobs: "remove", Manager: "remove"})
+	op = x.doBin("restore", Choice{Rows: ids, How: How{Jobs: "remove", Manager: "remove"}})
 	if op.State != "done" {
 		t.Fatal(op.State)
 	}
@@ -241,7 +241,7 @@ func TestLabFirstPath(t *testing.T) {
 		t.Fatalf("not fully back: %+v", g)
 	}
 	t.Log("== the same plan cannot run twice, late, or for someone else")
-	p, _ = x.e.Preview(bg, "cody", Choice{Rows: []string{g.Key}, Manager: "unmonitor"})
+	p, _ = x.e.Preview(bg, "cody", Choice{Rows: []string{g.Key}, How: How{Manager: "unmonitor"}})
 	if _, err := x.e.Run(bg, "mallory", p.ID); err == nil {
 		t.Fatal("wrong user")
 	}
@@ -249,7 +249,7 @@ func TestLabFirstPath(t *testing.T) {
 	if _, err := x.e.Run(bg, "cody", p.ID); err == nil {
 		t.Fatal("ran twice")
 	}
-	p, _ = x.e.Preview(bg, "cody", Choice{Rows: []string{g.Key}, Manager: "unmonitor"})
+	p, _ = x.e.Preview(bg, "cody", Choice{Rows: []string{g.Key}, How: How{Manager: "unmonitor"}})
 	x.e.Clock = func() time.Time { return time.Now().UTC().Add(time.Hour) }
 	if _, err := x.e.Run(bg, "cody", p.ID); err == nil {
 		t.Fatal("ran late")
@@ -302,7 +302,7 @@ func TestLabRTorrentThatDeletesFiles(t *testing.T) {
 	if row == nil || count() != 1 {
 		t.Fatal("the lab needs: lab.py setup rtorrent", count())
 	}
-	c := Choice{Rows: []string{row.Key}, Jobs: "remove", Manager: "leave"}
+	c := Choice{Rows: []string{row.Key}, How: How{Jobs: "remove", Manager: "leave"}}
 	// this door answers everything except what it does on removal, as new ruTorrent versions do
 	door := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)

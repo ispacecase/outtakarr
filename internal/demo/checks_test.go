@@ -43,7 +43,7 @@ func (r *rig) row(name string) *core.Row {
 	return nil
 }
 
-var full = core.Choice{Jobs: "remove", Copies: []string{"download", "library", "other"}, Manager: "unmonitor", Forever: true, Refresh: true}
+var full = core.Choice{How: core.How{Jobs: "remove", Copies: []string{"download", "library", "other"}, Manager: "unmonitor", Forever: true, Refresh: true}}
 
 func with(c core.Choice, rows ...string) core.Choice { c.Rows = rows; return c }
 
@@ -121,7 +121,7 @@ func TestA01_WatchedAndSeeded(t *testing.T) {
 func TestA02_OnePathGivesNothing(t *testing.T) {
 	r := newRig(t)
 	k := r.row("Northbound").Key
-	p := r.plan(core.Choice{Rows: []string{k}, Jobs: "remove"})
+	p := r.plan(core.Choice{Rows: []string{k}, How: core.How{Jobs: "remove"}})
 	r.clean(p)
 	r.totals(p, 0, 0)
 	paths := 0
@@ -134,7 +134,7 @@ func TestA02_OnePathGivesNothing(t *testing.T) {
 		t.Fatal("detach only must show both surviving paths", p.Stays)
 	}
 	for _, side := range []string{"download", "library"} {
-		p := r.plan(core.Choice{Rows: []string{k}, Jobs: "remove", Copies: []string{side}, Forever: true, Manager: "unmonitor"})
+		p := r.plan(core.Choice{Rows: []string{k}, How: core.How{Jobs: "remove", Copies: []string{side}, Forever: true, Manager: "unmonitor"}})
 		r.clean(p)
 		r.totals(p, 0, 0)
 		n := 0
@@ -180,11 +180,11 @@ func kinds(o *core.Op) (out []string) {
 func TestA04_SharedDownloadRefused(t *testing.T) {
 	r := newRig(t)
 	k := r.row("Low Tide").Key
-	p := r.plan(core.Choice{Rows: []string{k}, Jobs: "remove", Copies: []string{"download"}, Forever: true})
+	p := r.plan(core.Choice{Rows: []string{k}, How: core.How{Jobs: "remove", Copies: []string{"download"}, Forever: true}})
 	if !strings.Contains(codes(p.Blocks), "seeding") {
 		t.Fatal(p.Blocks)
 	}
-	p = r.plan(core.Choice{Rows: []string{"j:rtorrent-demo|LT1"}, Jobs: "remove", Copies: []string{"download"}, Forever: true})
+	p = r.plan(core.Choice{Rows: []string{"j:rtorrent-demo|LT1"}, How: core.How{Jobs: "remove", Copies: []string{"download"}, Forever: true}})
 	if codes(p.Blocks) != "shared" {
 		t.Fatal("LT2 still needs the path", p.Blocks)
 	}
@@ -738,7 +738,7 @@ func TestHeldWhileRemoved(t *testing.T) {
 			r.w.Lock(func() { r.w.Unproven = "it will not say"; r.w.Eats = eats; ownFolder(r.w) })
 			r.e.SyncAll(bg)
 			k := r.row("Northbound").Key
-			p := r.plan(core.Choice{Rows: []string{k}, Jobs: "remove", Copies: nil, Manager: "leave"})
+			p := r.plan(core.Choice{Rows: []string{k}, How: core.How{Jobs: "remove", Copies: nil, Manager: "leave"}})
 			r.clean(p)
 			if len(p.Steps) == 0 || !p.Steps[0].Pin {
 				t.Fatal("no hold planned", p.Steps)
@@ -799,7 +799,7 @@ func TestHoldRefused(t *testing.T) {
 	r := newRig(t)
 	r.w.Lock(func() { r.w.Unproven = "it will not say" })
 	r.e.SyncAll(bg)
-	c := core.Choice{Rows: []string{r.row("Northbound").Key}, Jobs: "remove", Manager: "leave"}
+	c := core.Choice{Rows: []string{r.row("Northbound").Key}, How: core.How{Jobs: "remove", Manager: "leave"}}
 	if p := r.plan(c); !strings.Contains(codes(p.Blocks), "unproven") {
 		t.Fatal("a shared folder was accepted", p.Blocks)
 	}

@@ -19,7 +19,7 @@ const rooms = [
 let me, last, leaving = [], ver = 0, badge = 0;
 
 const ctx = {
-  fields: {}, level: 0, binDays: 14, last: () => last,
+  fields: {}, level: 0, binDays: 14, how: {}, last: () => last,
   tray(x) { put($('#tray'), x ? h('div', { class: 'tray', role: 'region', 'aria-label': 'Your picks' }, x) : null); },
   home(x) { last = x; ver = x.ver; clock(x.now); ctx.count(x.trouble); }, count(n) { badge = n; nav(); },
   again: () => go(), leave: f => leaving.push(f),
@@ -50,9 +50,8 @@ addEventListener('signedout', () => location.reload());
 async function begin() {
   me = await api('me');
   if (!me.name) { nav(); document.title = 'Reclaimarr'; const main = h('div'); put($('#main'), main); return door(main, me, begin); }
-  Object.assign(ctx, { level: { viewer: 1, operator: 2, admin: 3 }[me.role] || 0, name: me.name, role: me.role, demo: me.demo, version: me.version, setup: me.setup });
+  Object.assign(ctx, { level: { viewer: 1, operator: 2, admin: 3 }[me.role] || 0, name: me.name, role: me.role, demo: me.demo, version: me.version, setup: me.setup, binDays: me.binDays, how: me.how });
   ctx.fields = await api('fields');
-  if (ctx.level >= 3) ctx.binDays = (await api('settings')).settings.binDays;
   if (me.setup && ctx.level >= 3 && !location.hash.startsWith('#/settings')) location.replace('#/welcome');
   await go();
 }

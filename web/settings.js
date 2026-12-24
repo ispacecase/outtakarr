@@ -1,10 +1,11 @@
 // Settings. Every change is saved as it is made; there is no save button to forget.
-import { h, put, api, bytes, many, ago, busy, say, oops, up, sheet, cover, pick, day, when } from './lib.js';
+import { h, put, api, bytes, many, ago, busy, say, oops, up, sheet, cover, pick, day, when, steady } from './lib.js';
 import { connect, family, familyName, order } from './connect.js';
 import { chooser } from './door.js';
 import { filters, another, words } from './filters.js';
+import { fate, choices } from './how.js';
 
-const rooms = [['programs', 'Programs', 3], ['folders', 'Folders', 3], ['keep', 'What stays', 3], ['people', 'People', 3], ['bin', 'Recycle bin', 3], ['auto', 'Automatic cleanup', 3], ['notices', 'Notices', 3], ['access', 'Accounts', 1], ['about', 'Backup and sharing', 3]];
+const rooms = [['programs', 'Programs', 3], ['folders', 'Folders', 3], ['keep', 'What stays', 3], ['people', 'People', 3], ['bin', 'Cleaning up', 3], ['auto', 'Automatic cleanup', 3], ['notices', 'Notices', 3], ['access', 'Accounts', 1], ['about', 'Backup and sharing', 3]];
 const num = (value, on, props = {}) => h('input', { type: 'number', value, style: { width: '96px' }, onchange: e => on(+e.target.value), ...props });
 const sw = (label, sub, on, change) => h('label', { class: 'switch' }, h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: e => change(e.target.checked) }), h('span', {}, h('b', {}, label), sub ? h('small', {}, sub) : null));
 const sect = (title, ...kids) => h('section', { class: 'sect' }, title ? h('h2', {}, title) : null, kids);
@@ -87,7 +88,12 @@ const panels = {
   },
 
   async bin(el, { ctx, s, save }) {
-    put(el, h('h1', {}, 'Recycle bin'), h('p', { class: 'lead' }, 'What you remove waits here first. It still takes space until its time is up.'),
+    const how = h('div'), set = async x => { try { s.how = ctx.how = await api('how', { ...s.how, ...x }); s.rev++; say('Saved.'); } catch (e) { oops(e); } draw(); };
+    const draw = () => steady(how, () => put(how, fate(s.how, set, 'Everything can be put back for a while. The space comes back only when the bin is emptied.', 'The space comes back right away. You are still asked each time, because nothing can be put back.'), choices(s.how, set)));
+    draw();
+    put(el, h('h1', {}, 'Cleaning up'), h('p', { class: 'lead' }, 'What every cleanup starts from. You always look it over first, and can change it there for all of it or for one title.'), how,
+      h('p', { class: 'soft small' }, 'Automatic cleanup has choices of its own, next to each of its rules.'),
+      h('h2', { class: 'sect' }, 'Recycle bin'), h('p', { class: 'soft' }, 'What waits in it still takes space until its time is up.'),
       h('div', { class: 'opt sect' }, h('b', {}, 'Days to wait'), h('div', { class: 'rule' }, num(s.binDays, v => { ctx.binDays = v; save({ binDays: v }); }, { min: 0, max: 3650, 'aria-label': 'Days' }), 'days')),
       h('div', { class: 'opt' }, h('b', {}, 'Read everything every'), h('div', { class: 'rule' }, num(s.syncMins, v => save({ syncMins: v }), { min: 1, max: 1440, 'aria-label': 'Minutes' }), 'minutes')),
       sw('Keep a copy of the torrent file', 'So a restored download can go straight back to sharing.', s.saveJobs, v => save({ saveJobs: v })));

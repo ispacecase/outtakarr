@@ -790,7 +790,11 @@ func (s *Server) trends(c *call) (any, error) {
 func (s *Server) me(c *call) (any, error) {
 	o := map[string]any{"version": s.Version, "demo": s.Open, "fresh": !s.Open && len(s.users()) == 0}
 	if c.Who != nil {
-		o["name"], o["role"], o["setup"] = c.Who.Name, c.Who.Role, !s.E.Settings().SetupDone
+		set := s.E.Settings()
+		o["name"], o["role"], o["setup"] = c.Who.Name, c.Who.Role, !set.SetupDone
+		if c.Who.Level >= Operator { // what a cleanup starts from
+			o["how"], o["binDays"] = set.How, set.BinDays
+		}
 	}
 	return o, nil
 }

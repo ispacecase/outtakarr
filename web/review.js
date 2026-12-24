@@ -1,53 +1,70 @@
 // Looking a cleanup over before it runs: what goes, what stays, what comes back, and how sure that is.
-import { h, put, api, bytes, many, fan, pick, sheet, busy, up, day, now, say, oops } from './lib.js';
+import { h, put, api, bytes, many, fan, cover, sheet, busy, up, day, now, say, oops, steady } from './lib.js';
+import { fate, choices, tell, same } from './how.js';
 
 export async function review(start, ctx) {
-  const c = { jobs: 'remove', copies: ['download', 'library', 'other'], manager: 'unmonitor', block: false, refresh: true, forever: false, ...start };
+  const { rows: picked, ...asked } = start;
+  let rows = picked, how = { ...ctx.how, ...asked }, touched = false; // starts from what the owner usually wants
+  const own = new Map(); // row: only what was set by hand for it, so the rest keeps following the batch
   const s = sheet('Look it over', 'Nothing has happened yet.');
   put(s.body, h('p', { class: 'soft' }, 'Checking every file again…'));
-  let sure = false, home = ctx.last(), turn = 0;
+  let sure = false, home = ctx.last(), turn = 0, listed = false, long = 60, open = '', steps = null;
   const load = async () => {
     const me = ++turn; let p;
-    try { p = await api('preview', c); } catch (e) { return put(s.body, h('p', { class: 'verdict no' }, e.message)); }
-    if (me === turn) show(p);
+    try { p = await api('preview', { rows, ...how, own: Object.fromEntries([...own].filter(([r]) => rows.includes(r)).map(([r, x]) => [r, { ...how, ...x }])) }); }
+    catch (e) { if (me === turn) put(s.body, h('p', { class: 'verdict no' }, e.message)); return; }
+    if (me === turn) steady(s.body, () => show(p));
   };
-  const change = (k, v) => { c[k] = v; sure = false; load(); };
+  const change = f => { f(); sure = false; load(); };
+  const all = x => change(() => { how = { ...how, ...x }; touched = true; });
 
   function show(p, changed) {
-    const T = p.totals, gain = Math.max(T.now, T.later), blocks = p.blocks || [];
-    const n = p.titles?.length || p.names?.length || 0;
+    const T = p.totals, blocks = p.blocks || [], items = p.items || [], n = items.length;
     const days = ctx.binDays ?? 14, back = new Date(now() + days * 864e5);
+    const gone = items.filter(i => i.forever), binned = items.filter(i => !i.forever && i.how.copies.length), files = gone.length + binned.length;
     const shelf = pool => home?.shelves.find(x => x.pool === pool);
-    const go = h('button', { class: 'btn ' + (c.forever ? 'danger' : 'main'), disabled: blocks.length > 0 || c.forever && !sure || !p.steps.length, onclick: busy(null, async () => {
+    const ready = () => !blocks.length && p.steps.length && (sure || !gone.length);
+    const go = h('button', { class: 'btn ' + (gone.length ? 'danger' : 'main'), disabled: !ready(), onclick: busy(null, async () => {
       try { const o = await api('run', { Plan: p.id }); s.close(); ctx.tray(null); location.hash = '#/op/' + o.id; }
-      catch (e) { if (e.code === 409) { show(e.data, true); s.d.scrollTo(0, 0); } else oops(e); } }) }, c.forever ? `Delete ${many(n, 'title')} for good` : c.copies.length ? `Move ${many(n, 'title')} to the recycle bin` : 'Do it');
+      catch (e) { if (e.code === 409) { show(e.data, true); s.d.scrollTo(0, 0); } else oops(e); } }) },
+      gone.length && binned.length ? `Delete ${gone.length.toLocaleString()} for good, move ${binned.length.toLocaleString()} to the bin` : gone.length ? `Delete ${many(gone.length, 'title')} for good` : binned.length ? `Move ${many(binned.length, 'title')} to the recycle bin` : 'Do it');
     put(s.body,
       changed ? h('p', { class: 'verdict mid' }, h('b', {}, 'Something changed since you looked, so nothing was done.'), h('br'), 'This is the new picture. Check it and confirm again.') : null,
-      blocks.length ? h('div', { class: 'verdict no' }, h('b', {}, 'This cannot go ahead yet.'), blocks.map(b => h('p', {}, b.text, b.fix ? ' ' + b.fix : '', b.row && c.rows.length > 1 && c.rows.includes(b.row) ? [' ', h('button', { class: 'link', onclick: () => change('rows', c.rows.filter(r => r !== b.row)) }, `Leave ${b.title || 'it'} out`)] : null))) : null,
-      h('div', { class: 'these' }, fan(c.rows.map((row, i) => ({ row, title: '' })), 14), h('p', { class: 'film' }, (p.titles || []).slice(0, 4).join(', ') + (n > 4 ? ` and ${n - 4} more` : ''))),
-      c.copies.length ? [h('fieldset', { class: 'two', style: { border: 0, padding: 0 } }, h('legend', { class: 'hide' }, 'Where the files go'),
-        fate(false, 'Recycle bin first', days ? `Can be put back until ${day(back)}. The space comes back when it is emptied.` : 'Can be put back until you empty it.'),
-        fate(true, 'Delete for good', T.now || T.later ? 'The space comes back right away. The files cannot be put back.' : 'The files cannot be put back.')),
-      (p.pools || []).map(x => { const sh = shelf(x.pool), g = c.forever ? x.now : x.later; if (!sh) return h('p', {}, `${x.name}: ${bytes(g)}`);
-        const f = sh.free / sh.total * 100, w = g / sh.total * 100;
-        return h('div', {}, h('div', { class: 'meter', role: 'img', 'aria-label': `${bytes(sh.free)} free now, ${bytes(sh.free + g)} after` }, h('i', { style: { width: f + '%' } }), h('u', { class: c.forever ? '' : 'wait', style: { right: f + '%', width: w + '%' } })),
-          h('p', {}, h('b', {}, x.name), ': ', c.forever ? [bytes(sh.free), ' free now, ', h('b', { class: 'good' }, bytes(sh.free + g) + ' after')] : [bytes(sh.free), ' free now, and still that after. ', h('b', {}, bytes(g)), ' waits in the bin.'], x.unsure ? ` Another ${bytes(x.unsure)} cannot be promised.` : '')); }),
+      blocks.length ? h('div', { class: 'verdict no' }, h('b', {}, 'This cannot go ahead yet.'), blocks.map(b => h('p', {}, b.text, b.fix ? ' ' + b.fix : '', b.row && rows.length > 1 && rows.includes(b.row) ? [' ', h('button', { class: 'link', onclick: () => change(() => { rows = rows.filter(r => r !== b.row); }) }, `Leave ${b.title || 'it'} out`)] : null))) : null,
+      h('div', { class: 'these' }, fan(rows.map(row => ({ row, title: '' })), 14), h('p', { class: 'film' }, items.slice(0, 4).map(i => i.title).join(', ') + (n > 4 ? ` and ${n - 4} more` : ''))),
+      how.copies.length ? fate(how, all, days ? `Can be put back until ${day(back)}. The space comes back only when the bin is emptied.` : 'Can be put back until you empty it. The space comes back only then.', 'The space comes back right away. The files cannot be put back.') : null,
+      files ? [(p.pools || []).map(x => { const sh = shelf(x.pool); if (!sh) return h('p', {}, `${x.name}: ${bytes(x.now + x.later)}`);
+        const pc = b => b / sh.total * 100 + '%', left = pc(sh.free);
+        return h('div', {}, h('div', { class: 'meter', role: 'img', 'aria-label': `${bytes(sh.free)} free now, ${bytes(sh.free + x.now)} after${x.later ? `, and ${bytes(x.later)} more once the bin is emptied` : ''}` }, h('i', { style: { width: left } }), x.now ? h('u', { style: { right: left, width: pc(x.now) } }) : null, x.later ? h('u', { class: 'wait', style: { right: pc(sh.free + x.now), width: pc(x.later) } }) : null),
+          h('p', {}, h('b', {}, x.name), ': ', bytes(sh.free), ' free now, ', x.now ? h('b', { class: 'good' }, bytes(sh.free + x.now) + ' after. ') : 'and still that after. ', x.later ? [h('b', {}, bytes(x.later)), ' waits in the bin.'] : null, x.unsure ? ` Another ${bytes(x.unsure)} cannot be promised.` : '')); }),
       !(p.pools || []).length ? h('p', {}, 'No space comes back from this.') : null] : h('p', { class: 'verdict mid' }, 'All files stay where they are.'),
-      h('section', { class: 'sect' }, h('h2', {}, 'What to do'),
-        h('div', { class: 'opt' }, h('span', {}, 'In the download program'), pick('Downloads', c.jobs, [['keep', 'Keep sharing'], ['stop', 'Stop'], ['remove', 'Remove']], v => change('jobs', v))),
-        h('div', { class: 'opt' }, h('span', {}, 'Download copy'), pick('Download copy', c.copies.includes('download'), [[false, 'Keep'], [true, 'Remove']], v => side('download', v))),
-        h('div', { class: 'opt' }, h('span', {}, 'Library copy'), pick('Library copy', c.copies.includes('library'), [[false, 'Keep'], [true, 'Remove']], v => side('library', v))),
-        h('div', { class: 'opt' }, h('span', {}, 'In the manager'), pick('Manager', c.manager, [['leave', 'Leave as is'], ['unmonitor', 'Stop watching'], ['remove', 'Take off the list']], v => change('manager', v))),
-        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: c.block, onchange: e => change('block', e.target.checked) }), 'Never let these be added again by a list or a request'),
-        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: c.refresh, onchange: e => change('refresh', e.target.checked) }), 'Tell the media server to look again')),
+      h('section', { class: 'sect' }, h('h2', {}, n > 1 ? 'What to do with them' : 'What to do'), choices(how, all),
+        touched && ctx.level >= 3 && !same(how, ctx.how) ? h('p', { class: 'usual' }, h('button', { class: 'link', onclick: busy(null, async () => { ctx.how = await api('how', how); say('Every cleanup starts from these now.'); steady(s.body, () => show(p)); }) }, 'Use these choices from now on')) : null),
+      n > 1 ? oneByOne(items) : null,
       h('div', { class: 'cols' },
         part('What could bring it back', p.returns, x => up(x)), part('Worth knowing', p.warn, x => up(x)),
         part('What stays', p.stays, x => up(`${x.title}: ${x.text}`))),
-      h('details', { class: 'sect', open: p.steps.length < 9 }, h('summary', {}, h('b', {}, `Every step, in order (${p.steps.length})`)), h('ol', { class: 'plain small', style: { 'margin-top': '14px' } }, p.steps.map(x => h('li', {}, x.text)))),
-      h('div', { class: 'sheetfoot' }, c.forever ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: sure, onchange: e => { sure = e.target.checked; go.disabled = !sure || blocks.length > 0; } }), 'I know these files cannot be put back') : null, h('div', { class: 'bar' }, go, h('button', { class: 'btn', onclick: s.close }, 'Not now'))));
+      h('details', { class: 'sect', open: steps ?? p.steps.length < 9, ontoggle: e => { steps = e.target.open; } }, h('summary', {}, h('b', {}, `Every step, in order (${p.steps.length})`)), h('ol', { class: 'plain small', style: { 'margin-top': '14px' } }, p.steps.map(x => h('li', {}, x.text)))),
+      h('div', { class: 'sheetfoot' }, gone.length ? [n > 1 ? h('p', { class: 'small forgood' }, h('b', { class: 'bad' }, gone.length === n ? `All ${n.toLocaleString()} are deleted for good.` : `${gone.length.toLocaleString()} of ${n.toLocaleString()} ${gone.length === 1 ? 'is' : 'are'} deleted for good`), gone.length === n ? '' : `: ${gone.slice(0, 3).map(i => i.title).join(', ')}${gone.length > 3 ? ` and ${gone.length - 3} more` : ''}.`) : null,
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', 'aria-label': 'I know these files cannot be put back', checked: sure, onchange: e => { sure = e.target.checked; go.disabled = !ready(); } }), gone.length === 1 && n > 1 ? 'I know its files cannot be put back' : 'I know these files cannot be put back')] : null, h('div', { class: 'bar' }, go, h('button', { class: 'btn', onclick: s.close }, 'Not now'))));
   }
-  const side = (k, v) => { const ks = k === 'library' ? ['library', 'other'] : [k]; change('copies', v ? [...new Set([...c.copies, ...ks])] : c.copies.filter(x => !ks.includes(x))); };
-  const fate = (v, t, d) => h('label', { class: 'fate' }, h('input', { type: 'radio', name: 'fate', checked: c.forever === v, onchange: () => change('forever', v) }), h('b', {}, t), h('span', { class: 'small' }, d));
+
+  // The list of what was picked. It stays folded until somebody wants it, and says how many are set by hand.
+  function oneByOne(items) {
+    const mine = items.filter(i => own.has(i.row)).length;
+    const row = i => {
+      const x = own.get(i.row), at = open === i.row, name = i.title + (i.part ? ', ' + i.part : ''), gain = i.now + i.later;
+      const set = y => change(() => own.set(i.row, { ...x, ...y }));
+      return h('li', { class: x ? 'own' : '' },
+        h('button', { class: 'pickrow', 'aria-expanded': String(at), 'aria-label': `${name}. ${x ? tell(x) : 'Like the rest'}`, onclick: () => { open = at ? '' : i.row; redraw(); } }, cover(i.row, i.title), h('span', {}, h('span', { class: 'film' }, i.title), i.part ? h('span', { class: 'soft' }, ' ' + i.part) : null, h('span', { class: 'small ' + (x ? 'differs' : 'soft') }, x ? tell(x) : 'Like the rest')), h('span', { class: 'num' }, gain ? bytes(gain) : '')),
+        at ? h('div', { class: 'ownhow' }, choices({ ...how, ...x }, set, true), h('p', { class: 'bar' }, x ? h('button', { class: 'btn', 'aria-label': `Make ${name} like the rest`, onclick: () => change(() => own.delete(i.row)) }, 'Make it like the rest') : null, h('button', { class: 'link', onclick: () => change(() => { rows = rows.filter(r => r !== i.row); own.delete(i.row); }) }, 'Leave it out'))) : null);
+    };
+    const list = h('div');
+    const redraw = () => steady(list, () => put(list, h('ul', { class: 'picked' }, items.slice(0, long).map(row)), items.length > long ? h('p', { class: 'bar' }, h('button', { class: 'btn', onclick: () => { long += 200; redraw(); } }, `Show more (${long} of ${items.length.toLocaleString()})`)) : null));
+    if (listed) redraw();
+    return h('details', { class: 'sect', open: listed, ontoggle: e => { if (e.target.open !== listed) { listed = e.target.open; if (listed) redraw(); } } }, h('summary', {}, h('b', {}, `One by one (${items.length.toLocaleString()})`), mine ? h('span', { class: 'differs' }, ` ${many(mine, 'title')} with ${mine === 1 ? 'its' : 'their'} own choices`) : h('span', { class: 'soft' }, ' Treat one of them differently')),
+      mine > 1 ? h('p', { class: 'small' }, h('button', { class: 'link', onclick: () => change(() => own.clear()) }, 'Make them all like the rest')) : null, list);
+  }
   const part = (t, xs, f) => xs?.length ? h('section', { class: 'sect' }, h('h2', {}, t), h('ul', { class: 'plain small' }, xs.slice(0, 12).map(x => h('li', {}, f(x))), xs.length > 12 ? h('li', {}, `and ${xs.length - 12} more`) : null)) : null;
   load();
 }

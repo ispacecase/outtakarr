@@ -252,3 +252,11 @@ input.big { width: min(100%, 420px); }
 
 .because { list-style: none; margin: 18px 0 26px; padding: 0; max-width: 720px; } .because li { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 2px 18px; padding: 11px 0; border-top: 1px solid var(--line); }
 @media (max-width: 760px) { .because li { grid-template-columns: 1fr; } }
+
+/* one by one: brass marks what was set by hand, the same way it marks where you are */
+.bare { border: 0; padding: 0; min-width: 0; } .usual { padding-top: 10px; } .forgood { padding-top: 6px; }
+.picked { border-bottom: 1px solid var(--line); margin-top: 10px; } .picked li { border-top: 1px solid var(--line); position: relative; } .picked li.own::before { content: ""; position: absolute; left: -12px; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--brass); }
+.pickrow { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 2px 14px; align-items: center; width: 100%; padding: 8px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pickrow .cover { width: 38px; } .pickrow .film { font-size: 18px; line-height: 1.2; } .pickrow .small { display: block; } .pickrow:hover .film { text-decoration: underline; text-underline-offset: 3px; }
+.differs { color: var(--warn); font-weight: 600; } .ownhow { padding: 0 0 14px 52px; }
+@media (max-width: 760px) { .ownhow { padding-left: 0; } .picked li.own::before { left: -9px; } }

@@ -175,6 +175,16 @@ func (s *Server) admin() map[string]route {
 			return map[string]any{"settings": x, "roots": s.E.Lib().W.Roots, "trackers": s.trackers(), "users": s.accounts()}, nil
 		}},
 		"POST settings": {Admin, s.saveSettings},
+		"POST how": {Admin, func(c *call) (any, error) { // what every cleanup starts from
+			var x core.How
+			if err := c.into(&x); err != nil {
+				return nil, err
+			}
+			if err := x.Usable(); err != nil {
+				return nil, bad("%s", err)
+			}
+			return x, s.E.Change(func(set *core.Settings) error { set.How = x; return nil })
+		}},
 		"POST views": {Operator, func(c *call) (any, error) {
 			var vs []core.View
 			if err := c.into(&vs); err != nil {
@@ -369,6 +379,9 @@ func (s *Server) saveSettings(c *call) (any, error) {
 		return nil, err
 	}
 	if err := x.Protect.Check(); err != nil {
+		return nil, bad("%s", err)
+	}
+	if err := x.How.Usable(); err != nil {
 		return nil, bad("%s", err)
 	}
 	byID := map[string]core.Destination{}

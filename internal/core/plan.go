@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/ispacecase/reclaimarr/internal/adapter"
 	"path"
@@ -16,16 +17,94 @@ import (
 	"github.com/ispacecase/reclaimarr/internal/model"
 )
 
-// Choice is what the owner asked for. Each part is separate; nothing is added to it.
-type Choice struct {
-	Rows    []string `json:"rows"`
+// How is what to do with a title. The owner has a usual one, a cleanup starts from that, and any title in it can
+// have its own. Each part is separate; nothing is added to it.
+type How struct {
 	Jobs    string   `json:"jobs"`   // keep, stop, remove
 	Copies  []string `json:"copies"` // download, library, other
 	Forever bool     `json:"forever"`
 	Manager string   `json:"manager"` // leave, unmonitor, remove
 	Block   bool     `json:"block"`   // keep it from being added again
 	Refresh bool     `json:"refresh"`
-	Get     string   `json:"get,omitempty"` // the one release that takes its place
+}
+
+// Choice is what the owner asked for.
+type Choice struct {
+	Rows []string `json:"rows"`
+	How
+	Own map[string]How `json:"own,omitempty"` // rows that are not treated like the rest
+	Get string         `json:"get,omitempty"` // the one release that takes its place
+}
+
+func (c Choice) how(row string) How {
+	if h, ok := c.Own[row]; ok {
+		return h
+	}
+	return c.How
+}
+
+var (
+	jobWords     = []string{"", "keep", "stop", "remove"} // the more careful, the earlier
+	copyWords    = []string{"download", "library", "other"}
+	managerWords = []string{"", "leave", "unmonitor", "remove"}
+)
+
+func (h How) has(copy string) bool { return slices.Contains(h.Copies, copy) }
+func (h How) idle() bool {
+	return len(h.Copies) == 0 && h.Jobs != "stop" && h.Jobs != "remove" && h.Manager != "unmonitor" && h.Manager != "remove"
+}
+
+// Check refuses an instruction nobody taught us, rather than guessing or leaving it out.
+func (h How) Check() error {
+	not := func(what, got string) error {
+		return fmt.Errorf("“%s” is not something that can be done with a %s", got, what)
+	}
+	if !slices.Contains(jobWords, h.Jobs) {
+		return not("download", h.Jobs)
+	}
+	if !slices.Contains(managerWords, h.Manager) {
+		return not("manager", h.Manager)
+	}
+	for _, k := range h.Copies {
+		if !slices.Contains(copyWords, k) {
+			return not("copy", k)
+		}
+	}
+	return nil
+}
+
+// Usable is Check for something meant to be started from again and again.
+func (h How) Usable() error {
+	if h.idle() {
+		return errors.New("pick at least one thing a cleanup should do")
+	}
+	return h.Check()
+}
+
+// meet is what both agree to. Titles can share a file or a download, and then the more careful wish counts.
+func (h How) meet(g How) How {
+	less := func(ws []string, a, b string) string {
+		return ws[min(slices.Index(ws, a), slices.Index(ws, b))]
+	}
+	both := []string{}
+	for _, k := range h.Copies {
+		if g.has(k) {
+			both = append(both, k)
+		}
+	}
+	return How{Jobs: less(jobWords, or(h.Jobs, "keep"), or(g.Jobs, "keep")), Copies: both, Forever: h.Forever && g.Forever, Manager: less(managerWords, or(h.Manager, "leave"), or(g.Manager, "leave")), Block: h.Block && g.Block, Refresh: h.Refresh || g.Refresh}
+}
+
+// Item is one of the things picked, with what it adds to the whole.
+type Item struct {
+	Row     string `json:"row"`
+	Title   string `json:"title"`
+	Part    string `json:"part,omitempty"`
+	How     How    `json:"how"`
+	Own     bool   `json:"own,omitempty"`     // it has choices of its own
+	Forever bool   `json:"forever,omitempty"` // some of its files are deleted for good
+	Now     int64  `json:"now"`
+	Later   int64  `json:"later"`
 }
 
 type Step struct {
@@ -94,6 +173,7 @@ type Plan struct {
 	Warn    []string   `json:"warn"`
 	Pools   []PoolSum  `json:"pools"`
 	Titles  []string   `json:"titles"`
+	Items   []Item     `json:"items,omitempty"`
 	Names   []string   `json:"names"`
 	Digest  string     `json:"digest"`
 	Locks   []string   `json:"locks"`
@@ -117,20 +197,28 @@ type planner struct {
 	c     Choice
 	p     *Plan
 	objs  map[*Obj]bool
-	jobs  map[*JobN]bool
-	expl  map[*JobN]bool // chosen by name
-	objx  map[*Obj]bool  // chosen by name
-	gone  map[*Path]bool
+	hows  map[*Obj]How     // what happens to each file
+	from  map[*Obj]int     // the first thing picked that it belongs to
+	jhow  map[*JobN]How    // what the titles in a download agree on
+	jobs  map[*JobN]string // the downloads that stop or go
+	asks  map[*T][]ask     // what the managers are told, and about which parts
+	expl  map[*JobN]bool   // chosen by name
+	objx  map[*Obj]bool    // chosen by name
 	whole map[*T]bool
 	units map[*T]map[*UnitN]bool
 	ts    []*T
 	pick  map[*Path]bool
 }
 
+type ask struct {
+	How
+	units map[*UnitN]bool
+}
+
 // Plan works out exactly what a choice means, without changing anything.
 func (l *Library) Plan(c Choice) *Plan {
 	p := &Plan{Choice: c, Kind: "cleanup", Steps: []Step{}, Blocks: []Block{}, Auto: []Block{}, Stays: []Survivor{}, Returns: []string{}, Warn: []string{}, Pools: []PoolSum{}, Titles: []string{}}
-	x := &planner{l: l, c: c, p: p, objs: map[*Obj]bool{}, jobs: map[*JobN]bool{}, expl: map[*JobN]bool{}, objx: map[*Obj]bool{}, gone: map[*Path]bool{}, whole: map[*T]bool{}, units: map[*T]map[*UnitN]bool{}, pick: map[*Path]bool{}}
+	x := &planner{l: l, c: c, p: p, objs: map[*Obj]bool{}, hows: map[*Obj]How{}, from: map[*Obj]int{}, jhow: map[*JobN]How{}, jobs: map[*JobN]string{}, asks: map[*T][]ask{}, expl: map[*JobN]bool{}, objx: map[*Obj]bool{}, whole: map[*T]bool{}, units: map[*T]map[*UnitN]bool{}, pick: map[*Path]bool{}}
 	x.build()
 	x.seal()
 	return p
@@ -146,28 +234,17 @@ func (x *planner) block(code, row, title, text, fix string) {
 	x.p.Blocks = append(x.p.Blocks, b)
 }
 
-// word refuses an instruction nobody taught us, rather than guessing or leaving it out.
-func (x *planner) word(what, got string, known ...string) {
-	if !slices.Contains(known, got) {
-		x.block("unclear", "", "", fmt.Sprintf("“%s” is not something that can be done with a %s.", got, what), "")
-	}
-}
-
 func (x *planner) build() {
 	l, c, p := x.l, x.c, x.p
-	copies := map[string]bool{}
-	for _, k := range c.Copies {
-		copies[k] = true
-		x.word("copy", k, "download", "library", "other")
+	for _, r := range append([]string{""}, c.Rows...) {
+		if err := c.how(r).Check(); err != nil {
+			x.block("unclear", r, "", up(err.Error())+".", "")
+			return
+		}
 	}
-	x.word("download", c.Jobs, "", "keep", "stop", "remove")
-	x.word("manager", c.Manager, "", "leave", "unmonitor", "remove")
 	if len(c.Rows) == 0 {
 		x.block("empty", "", "", "Nothing is selected.", "")
 		return
-	}
-	if len(copies) == 0 && c.Jobs != "stop" && c.Jobs != "remove" && c.Manager != "unmonitor" && c.Manager != "remove" {
-		x.block("empty", "", "", "Nothing was chosen to happen.", "Pick at least one thing to do.")
 	}
 	seen := map[string]bool{}
 	var scopes []*Scope
@@ -181,6 +258,13 @@ func (x *planner) build() {
 			continue
 		}
 		seen[s.id()] = true
+		h := c.how(r)
+		x.item(s, h)
+		if _, own := c.Own[r]; h.idle() && own {
+			x.block("empty", r, p.Items[len(scopes)].Title, "Nothing was chosen to happen to "+p.Items[len(scopes)].Title+".", "Pick something to do with it, or leave it out.")
+		} else if h.idle() {
+			x.block("empty", "", "", "Nothing was chosen to happen.", "Pick at least one thing to do.")
+		}
 		scopes = append(scopes, s)
 		if s.T != nil && l.W.Swapping[s.T.Key] {
 			x.block("busy", r, s.T.Name, "A smaller version of it is on its way.", "Wait for that, or put it back to how it was first.")
@@ -197,6 +281,7 @@ func (x *planner) build() {
 		}
 		for _, o := range s.Objs {
 			x.objs[o] = true
+			x.treat(o, h, len(scopes)-1)
 			if s.Obj != nil {
 				x.objx[o] = true
 			}
@@ -215,14 +300,21 @@ func (x *planner) build() {
 				}
 			}
 		}
-		if c.Jobs == "stop" || c.Jobs == "remove" {
-			for _, j := range s.Jobs {
-				x.jobs[j] = true
+		for _, j := range s.Jobs {
+			g, ok := x.jhow[j]
+			if x.jhow[j] = h; ok {
+				x.jhow[j] = h.meet(g)
 			}
 		}
 	}
+	for j, h := range x.jhow {
+		if h.Jobs == "stop" || h.Jobs == "remove" {
+			x.jobs[j] = h.Jobs
+		}
+	}
+	x.agree(scopes)
 	for _, s := range scopes {
-		x.guard(s, len(copies) > 0)
+		x.guard(s, c.how(s.Row))
 	}
 	for _, t := range x.ts {
 		p.Titles = append(p.Titles, t.Name)
@@ -233,9 +325,100 @@ func (x *planner) build() {
 	for _, j := range jobs {
 		x.job(j)
 	}
-	x.files(copies, jobs)
-	x.managers(copies)
-	x.steps(copies, jobs)
+	x.files(jobs)
+	x.managers()
+	x.steps(jobs)
+}
+
+func (x *planner) item(s *Scope, h How) {
+	r := x.l.row(levelOf(s.Row), s)
+	_, own := x.c.Own[s.Row]
+	x.p.Items = append(x.p.Items, Item{Row: s.Row, Title: r.Title, Part: or(r.Sub, r.Name), How: h, Own: own})
+}
+
+// treat says what happens to a file. A file of two titles gets what both agree to.
+func (x *planner) treat(o *Obj, h How, from int) {
+	if g, ok := x.hows[o]; ok {
+		h = h.meet(g)
+	} else {
+		x.from[o] = from
+	}
+	x.hows[o] = h
+}
+
+// take adds a name that goes along with something picked.
+func (x *planner) take(p *Path, h How, from int) {
+	x.pick[p] = true
+	if _, ok := x.hows[p.Obj]; !ok {
+		x.treat(p.Obj, h, from)
+	}
+}
+
+// agree works out what to tell the managers. One season can be treated differently from the next, so each title
+// has as many instructions as there are different wishes for its parts.
+func (x *planner) agree(scopes []*Scope) {
+	whole, parts := map[*T]How{}, map[*T]map[*UnitN]How{}
+	for _, s := range scopes {
+		h := x.c.how(s.Row)
+		for _, t := range x.ts {
+			mine := s.T == t && s.Job == nil
+			var us []*UnitN
+			if mine && !s.Whole {
+				us = s.Units
+			} else if s.Job != nil && slices.Contains(s.Job.Ts, t) {
+				mine = true
+				for _, u := range t.Units {
+					if touches(u, s.Objs) {
+						us = append(us, u)
+					}
+				}
+			}
+			if !mine {
+				continue
+			}
+			if len(us) == 0 {
+				g, ok := whole[t]
+				if whole[t] = h; ok {
+					whole[t] = h.meet(g)
+				}
+				continue
+			}
+			if parts[t] == nil {
+				parts[t] = map[*UnitN]How{}
+			}
+			for _, u := range us {
+				g, ok := parts[t][u]
+				if parts[t][u] = h; ok {
+					parts[t][u] = h.meet(g)
+				}
+			}
+		}
+	}
+	for _, t := range x.ts {
+		h, ok := whole[t]
+		if ok {
+			for _, g := range parts[t] {
+				h = h.meet(g)
+			}
+			x.asks[t] = []ask{{h, x.units[t]}}
+			continue
+		}
+		at := map[string]int{}
+		for _, u := range t.Units {
+			h, ok := parts[t][u]
+			if !ok {
+				continue
+			}
+			k := fmt.Sprint(h.Manager, h.Block, h.has("library"))
+			i, ok := at[k]
+			if !ok {
+				i = len(x.asks[t])
+				at[k] = i
+				x.asks[t] = append(x.asks[t], ask{h, map[*UnitN]bool{}})
+			}
+			x.asks[t][i].units[u] = true
+		}
+	}
 }
 
 func (s *Scope) id() string {
@@ -254,8 +437,8 @@ func (x *planner) sortedJobs() []*JobN {
 	return out
 }
 
-func (x *planner) guard(s *Scope, files bool) {
-	l := x.l
+func (x *planner) guard(s *Scope, h How) {
+	l, files := x.l, len(h.Copies) > 0
 	level := map[string]string{"t:": "title", "g:": "group", "u:": "unit", "f:": "file", "j:": "job"}[s.Row[:2]]
 	r := l.row(level, s)
 	name := r.Title
@@ -271,11 +454,11 @@ func (x *planner) guard(s *Scope, files bool) {
 				continue
 			}
 		case "request":
-			if !files && x.c.Manager == "leave" {
+			if !files && h.Manager == "leave" {
 				continue
 			}
 		case "rare", "busy":
-			if !files && len(x.jobs) == 0 {
+			if !files && !slices.ContainsFunc(s.Jobs, func(j *JobN) bool { return x.jobs[j] != "" }) {
 				continue
 			}
 		}
@@ -350,7 +533,7 @@ func (x *planner) job(j *JobN) {
 		x.block("seeding", "j:"+j.Key(), j.Name, "“"+j.Name+"” must keep seeding: "+why+".", "Change the rule in Settings, or let this one download off its rule.")
 	}
 	x.fresh(j.Conn, "", "", false)
-	if !j.FilesKnown && len(x.c.Copies) > 0 {
+	if !j.FilesKnown && len(x.jhow[j].Copies) > 0 {
 		x.block("unknown", "j:"+j.Key(), j.Name, "The files inside “"+j.Name+"” are not known.", "")
 	}
 	if x.expl[j] {
@@ -394,14 +577,13 @@ func referenced(o *Obj) bool {
 	return false
 }
 
-func (x *planner) files(copies map[string]bool, jobs []*JobN) {
-	l, c := x.l, x.c
-	if len(copies) == 0 {
-		x.staysAll()
-		return
+func (x *planner) files(jobs []*JobN) {
+	l := x.l
+	may := func(p *Path) bool {
+		h, role := x.hows[p.Obj], l.role(p)
+		return !p.Missing && (role == "both" && h.has("download") && h.has("library") || h.has(role))
 	}
-	cand := map[*Path]bool{}
-	for _, r := range c.Rows {
+	for _, r := range x.c.Rows {
 		s := l.Scope(r)
 		if s == nil {
 			continue
@@ -414,34 +596,33 @@ func (x *planner) files(copies map[string]bool, jobs []*JobN) {
 		}
 		for _, o := range s.Objs {
 			for _, p := range o.Paths {
-				if s.Job == nil || own[p] || l.role(p) == "library" {
-					cand[p] = true
+				if (s.Job == nil || own[p] || l.role(p) == "library") && may(p) {
+					x.pick[p] = true
 				}
 			}
 		}
 	}
-	if copies["download"] && c.Jobs == "remove" { // the rest of what these downloads brought along
-		for _, j := range jobs {
+	for _, j := range jobs { // the rest of what these downloads brought along
+		if h := x.jhow[j]; x.jobs[j] == "remove" && h.has("download") {
+			from := 0
+			for _, o := range j.Objs {
+				if i, ok := x.from[o]; ok {
+					from = i
+					break
+				}
+			}
 			for _, p := range j.At {
-				cand[p] = true
+				if _, ok := x.hows[p.Obj]; !ok {
+					x.treat(p.Obj, h, from)
+				}
+				if may(p) {
+					x.pick[p] = true
+				}
 			}
 		}
 	}
-	for p := range cand {
-		role := l.role(p)
-		if p.Missing {
-			continue
-		}
-		if role == "both" && (!copies["download"] || !copies["library"]) {
-			continue
-		}
-		if role == "both" || copies[role] {
-			x.pick[p] = true
-		}
-	}
-	x.sidecars(copies)
-	paths := x.picked()
-	for _, p := range paths {
+	x.sidecars()
+	for _, p := range x.picked() {
 		x.path(p)
 	}
 	x.account()
@@ -458,25 +639,27 @@ func (x *planner) picked() []*Path {
 
 // sidecars adds the subtitles, artwork and notes that belong to a library file being removed. Anything else
 // found next to it is left alone and mentioned.
-func (x *planner) sidecars(copies map[string]bool) {
-	if !copies["library"] {
-		return
-	}
+func (x *planner) sidecars() {
 	l := x.l
 	for _, p := range x.picked() {
-		if len(p.Files) == 0 && len(p.Items) == 0 {
+		h, from := x.hows[p.Obj], x.from[p.Obj]
+		if len(p.Files) == 0 && len(p.Items) == 0 || !h.has("library") {
 			continue
 		}
 		stem := strings.TrimSuffix(path.Base(p.Path), path.Ext(p.Path))
 		for _, q := range l.dirs[p.Host+"|"+path.Dir(p.Path)] {
 			if q.E != nil && !x.pick[q] && len(q.Jobs)+len(q.Files)+len(q.Items) == 0 && strings.HasPrefix(path.Base(q.Path), stem+".") && sidecar[strings.ToLower(path.Ext(q.Path))] {
-				x.pick[q] = true
+				x.take(q, h, from)
 			}
 		}
 	}
 	for _, t := range x.ts {
-		if !x.whole[t] {
+		if !x.whole[t] || !x.asks[t][0].has("library") {
 			continue
+		}
+		from := 0
+		for _, o := range t.Objs {
+			from = max(from, x.from[o])
 		}
 		for _, r := range t.Refs {
 			s := l.W.source(r.Conn)
@@ -506,7 +689,7 @@ func (x *planner) sidecars(copies map[string]bool) {
 			}
 			if clear && dir != "/" {
 				for _, q := range extra {
-					x.pick[q] = true
+					x.take(q, x.asks[t][0].How, from)
 				}
 			}
 		}
@@ -523,9 +706,9 @@ func (x *planner) path(p *Path) {
 		return
 	}
 	for _, j := range p.Jobs {
-		if !x.jobs[j] || x.c.Jobs != "remove" {
+		if x.jobs[j] != "remove" {
 			why := "Remove that download as well, or leave this copy."
-			if x.jobs[j] {
+			if x.jobs[j] == "stop" {
 				why = "Choose “remove the download” instead of only stopping it."
 			}
 			x.block("shared", "j:"+j.Key(), name, "“"+j.Name+"” in "+j.Src.Name+" still needs "+shown+".", why)
@@ -603,7 +786,7 @@ func (x *planner) path(p *Path) {
 func (x *planner) remote(p *Path) {
 	l := x.l
 	shown := l.Show(p)
-	if !x.c.Forever {
+	if !x.hows[p.Obj].Forever {
 		x.block("remote", "", base(p.Path), shown+" can only be deleted for good, because Reclaimarr cannot reach that disk itself.", "Choose permanent deletion, or run the helper on that machine to get a recycle bin.")
 		return
 	}
@@ -689,10 +872,12 @@ func (x *planner) account() {
 			x.p.Auto = append(x.p.Auto, Block{"unseen", "", title, t, "Add the folder it is in."})
 		case o.Fuzzy:
 			s.Unsure += o.Alloc
-		case x.c.Forever:
+		case x.hows[o].Forever:
 			s.Now += o.Alloc
+			x.p.Items[x.from[o]].Now += o.Alloc
 		default:
 			s.Later += o.Alloc
+			x.p.Items[x.from[o]].Later += o.Alloc
 		}
 	}
 	for _, k := range sortedKeys(sums) {
@@ -703,10 +888,8 @@ func (x *planner) account() {
 	}
 }
 
-func (x *planner) staysAll() { x.account() }
-
 // refsOf lists the manager entries a selection reaches, with the units it covers in each.
-func (x *planner) refsOf(t *T) (out []*model.Title, units map[*model.Title][]string) {
+func (x *planner) refsOf(t *T, k ask) (out []*model.Title, units map[*model.Title][]string) {
 	units = map[*model.Title][]string{}
 	for _, r := range t.Refs {
 		if x.whole[t] {
@@ -715,7 +898,7 @@ func (x *planner) refsOf(t *T) (out []*model.Title, units map[*model.Title][]str
 		}
 		var us []string
 		for _, u := range t.Units {
-			if x.units[t][u] {
+			if k.units[u] {
 				for _, q := range u.Refs {
 					if q.T == r {
 						us = append(us, q.U.ID)
@@ -737,70 +920,79 @@ func (x *planner) refsOf(t *T) (out []*model.Title, units map[*model.Title][]str
 	return
 }
 
-func (x *planner) managers(copies map[string]bool) {
-	l, c := x.l, x.c
+func (x *planner) managers() {
 	for _, t := range x.ts {
-		refs, units := x.refsOf(t)
-		for _, r := range refs {
-			src := l.W.source(r.Conn)
-			us := units[r]
-			name := t.Name
-			if c.Manager == "unmonitor" || c.Manager == "remove" {
-				x.fresh(r.Conn, "", "", false)
-				if g := partAlbum(r, us); g != "" && (src.Kind == "lidarr" || src.Kind == "readarr") {
-					x.block("part", "", name, src.Name+" watches whole albums, and only part of “"+g+"” is selected.", "Select the whole album, or leave the manager alone.")
-				}
-			}
-			if c.Manager == "remove" {
-				left := 0
-				for i := range r.Files {
-					p := l.at(src, r.Files[i].Path, 0)
-					if !x.pick[p] && !p.Missing {
-						left++
-					}
-				}
-				if left > 0 {
-					x.block("notempty", "", name, fmt.Sprintf("%s cannot be removed from %s while %d of its files stay.", name, src.Name, left), "Stop watching for it instead, or remove its library copy too.")
-				}
-			}
-			on := r.Monitored == nil || *r.Monitored
-			if on && len(us) > 0 {
-				on = false
-				for _, u := range r.Units {
-					for _, id := range us {
-						on = on || u.ID == id && (u.Monitored == nil || *u.Monitored)
-					}
-				}
-			}
-			switch {
-			case c.Manager == "remove" && !c.Block:
-				x.p.Returns = append(x.p.Returns, "An import list in "+src.Name+" could add "+name+" again, because it will not be blocked.")
-			case c.Manager == "leave" && on && copies["library"]:
-				x.p.Returns = append(x.p.Returns, src.Name+" is still watching for "+name+" and will probably download it again.")
-			case c.Manager == "unmonitor" && c.Block && len(us) > 0 && !x.whole[t]:
-				x.p.Warn = append(x.p.Warn, "Only whole titles can be blocked from being added again. "+name+" is just no longer watched for.")
-			}
-			if c.Manager == "leave" {
-				x.p.Stays = append(x.p.Stays, Survivor{name, "manager", src.Name + " still lists it"})
-			}
-		}
-		if c.Manager != "leave" && copies["library"] {
-			for _, r := range t.Refs {
-				if !hasRef(refs, r) && (r.Monitored == nil || *r.Monitored) && len(x.units[t]) == 0 {
-					x.p.Returns = append(x.p.Returns, l.W.name(r.Conn)+" also watches for "+t.Name+".")
-				}
-			}
+		lib := false
+		for _, c := range x.asks[t] {
+			lib = lib || c.has("library")
+			x.manager(t, c)
 		}
 		for _, q := range t.Reqs {
 			if q.Status == "pending" || q.Status == "approved" {
 				x.p.Returns = append(x.p.Returns, q.Name+"'s open request could bring "+t.Name+" back.")
 			}
 		}
-		if len(t.Reqs) > 0 && copies["library"] {
+		if len(t.Reqs) > 0 && lib {
 			x.p.Returns = append(x.p.Returns, "Someone could request "+t.Name+" again. Blocking it in the manager does not stop requests.")
 		}
 	}
 	x.p.Returns = model.Uniq(x.p.Returns)
+}
+
+// manager tells what one instruction to the managers of a title leads to.
+func (x *planner) manager(t *T, c ask) {
+	l := x.l
+	refs, units := x.refsOf(t, c)
+	for _, r := range refs {
+		src := l.W.source(r.Conn)
+		us := units[r]
+		name := t.Name
+		if c.Manager == "unmonitor" || c.Manager == "remove" {
+			x.fresh(r.Conn, "", "", false)
+			if g := partAlbum(r, us); g != "" && (src.Kind == "lidarr" || src.Kind == "readarr") {
+				x.block("part", "", name, src.Name+" watches whole albums, and only part of “"+g+"” is selected.", "Select the whole album, or leave the manager alone.")
+			}
+		}
+		if c.Manager == "remove" {
+			left := 0
+			for i := range r.Files {
+				p := l.at(src, r.Files[i].Path, 0)
+				if !x.pick[p] && !p.Missing {
+					left++
+				}
+			}
+			if left > 0 {
+				x.block("notempty", "", name, fmt.Sprintf("%s cannot be removed from %s while %d of its files stay.", name, src.Name, left), "Stop watching for it instead, or remove its library copy too.")
+			}
+		}
+		on := r.Monitored == nil || *r.Monitored
+		if on && len(us) > 0 {
+			on = false
+			for _, u := range r.Units {
+				for _, id := range us {
+					on = on || u.ID == id && (u.Monitored == nil || *u.Monitored)
+				}
+			}
+		}
+		switch {
+		case c.Manager == "remove" && !c.Block:
+			x.p.Returns = append(x.p.Returns, "An import list in "+src.Name+" could add "+name+" again, because it will not be blocked.")
+		case c.Manager == "leave" && on && c.has("library"):
+			x.p.Returns = append(x.p.Returns, src.Name+" is still watching for "+name+" and will probably download it again.")
+		case c.Manager == "unmonitor" && c.Block && len(us) > 0 && !x.whole[t]:
+			x.p.Warn = append(x.p.Warn, "Only whole titles can be blocked from being added again. "+name+" is just no longer watched for.")
+		}
+		if c.Manager == "leave" {
+			x.p.Stays = append(x.p.Stays, Survivor{name, "manager", src.Name + " still lists it"})
+		}
+	}
+	if c.Manager != "leave" && c.has("library") {
+		for _, r := range t.Refs {
+			if !hasRef(refs, r) && (r.Monitored == nil || *r.Monitored) && len(c.units) == 0 {
+				x.p.Returns = append(x.p.Returns, l.W.name(r.Conn)+" also watches for "+t.Name+".")
+			}
+		}
+	}
 }
 
 func hasRef(rs []*model.Title, r *model.Title) bool {
@@ -873,47 +1065,49 @@ func partAlbum(r *model.Title, us []string) string {
 	return ""
 }
 
-func (x *planner) steps(copies map[string]bool, jobs []*JobN) {
-	l, c, p := x.l, x.c, x.p
+func (x *planner) steps(jobs []*JobN) {
+	l, p := x.l, x.p
 	add := func(s Step) { p.Steps = append(p.Steps, s) }
 	var forget, rescan []Step
 	for _, t := range x.ts {
-		refs, units := x.refsOf(t)
-		for _, r := range refs {
-			src := l.W.source(r.Conn)
-			b := Step{Conn: r.Conn, Target: r.ID, Name: t.Name, Title: t.Key, IDs: r.IDs, Year: r.Year, MKind: r.Kind, Units: units[r], Was: r.Monitored}
-			what := t.Name
-			if len(b.Units) > 0 {
-				what = fmt.Sprintf("%s (%s)", t.Name, unitText(t, x.units[t]))
-			}
-			if c.Manager == "unmonitor" || c.Manager == "remove" {
-				s := b
-				s.Kind, s.Text = "unmonitor", "Tell "+src.Name+" to stop watching for "+what
-				if c.Manager == "remove" {
-					s.Units = nil
+		for _, c := range x.asks[t] {
+			refs, units := x.refsOf(t, c)
+			for _, r := range refs {
+				src := l.W.source(r.Conn)
+				b := Step{Conn: r.Conn, Target: r.ID, Name: t.Name, Title: t.Key, IDs: r.IDs, Year: r.Year, MKind: r.Kind, Units: units[r], Was: r.Monitored}
+				what := t.Name
+				if len(b.Units) > 0 {
+					what = fmt.Sprintf("%s (%s)", t.Name, unitText(t, c.units))
 				}
-				add(s)
-				if c.Block && !blocksAlone(src) {
-					if c.Manager != "remove" {
-						p.Warn = append(p.Warn, src.Name+" can only block a title while removing it from its list. "+t.Name+" stays listed there without being watched for, which also keeps it from coming back.")
-					}
-				} else if c.Block && (x.whole[t] || c.Manager == "remove" || len(r.Units) == 0) {
+				if c.Manager == "unmonitor" || c.Manager == "remove" {
 					s := b
-					s.Kind, s.Text = "exclude", "Block "+t.Name+" from being added to "+src.Name+" again"
+					s.Kind, s.Text = "unmonitor", "Tell "+src.Name+" to stop watching for "+what
+					if c.Manager == "remove" {
+						s.Units = nil
+					}
 					add(s)
+					if c.Block && !blocksAlone(src) {
+						if c.Manager != "remove" {
+							p.Warn = append(p.Warn, src.Name+" can only block a title while removing it from its list. "+t.Name+" stays listed there without being watched for, which also keeps it from coming back.")
+						}
+					} else if c.Block && (x.whole[t] || c.Manager == "remove" || len(r.Units) == 0) {
+						s := b
+						s.Kind, s.Text = "exclude", "Block "+t.Name+" from being added to "+src.Name+" again"
+						add(s)
+					}
 				}
-			}
-			if c.Manager == "remove" {
-				s := b
-				s.Kind, s.Text = "forget", "Remove "+t.Name+" from "+src.Name
-				if c.Block && !blocksAlone(src) {
-					s.Block, s.Text = true, s.Text+" and block it from being added again"
+				if c.Manager == "remove" {
+					s := b
+					s.Kind, s.Text = "forget", "Remove "+t.Name+" from "+src.Name
+					if c.Block && !blocksAlone(src) {
+						s.Block, s.Text = true, s.Text+" and block it from being added again"
+					}
+					forget = append(forget, s)
+				} else if c.has("library") && len(r.Files) > 0 {
+					s := b
+					s.Kind, s.Text, s.Soft = "rescan", "Have "+src.Name+" look again, so it knows the files are gone", true
+					rescan = append(rescan, s)
 				}
-				forget = append(forget, s)
-			} else if copies["library"] && len(r.Files) > 0 {
-				s := b
-				s.Kind, s.Text, s.Soft = "rescan", "Have "+src.Name+" look again, so it knows the files are gone", true
-				rescan = append(rescan, s)
 			}
 		}
 	}
@@ -926,7 +1120,7 @@ func (x *planner) steps(copies map[string]bool, jobs []*JobN) {
 		if len(j.Ts) > 0 {
 			s.Title = j.Ts[0].Key
 		}
-		if c.Jobs == "stop" {
+		if x.jobs[j] == "stop" {
 			s.Kind, s.Text = "stop", "Stop “"+j.Name+"” in "+j.Src.Name+", keeping its data"
 		} else {
 			s.Kind, s.Text = "remove", "Remove “"+j.Name+"” from "+j.Src.Name+", keeping its data for now"
@@ -970,7 +1164,7 @@ func (x *planner) steps(copies map[string]bool, jobs []*JobN) {
 			s.Title, s.Name = q.Obj.Ts[0].Key, q.Obj.Ts[0].Name
 		}
 		for _, src := range l.W.Sources {
-			if src.Family == "player" && src.Host == q.Host && src.Snap != nil {
+			if src.Family == "player" && src.Host == q.Host && src.Snap != nil && x.hows[q.Obj].Refresh {
 				back := model.Back(src.Mappings, q.Path)
 				for _, sec := range src.Snap.Sections {
 					for _, sp := range sec.Paths {
@@ -984,6 +1178,7 @@ func (x *planner) steps(copies map[string]bool, jobs []*JobN) {
 		if q.E == nil {
 			if l.role(q) == "library" && len(q.Files) > 0 {
 				f := q.Files[0]
+				p.Items[x.from[q.Obj]].Forever = true
 				s.Kind, s.Conn, s.Target, s.NoUndo = "askfile", f.T.Conn, f.F.ID, true
 				s.Text, s.IDs = "Have "+l.W.name(f.T.Conn)+" delete "+s.Shown+" for good", map[string]string{"title": f.T.ID}
 				add(s)
@@ -996,7 +1191,8 @@ func (x *planner) steps(copies map[string]bool, jobs []*JobN) {
 		}
 		seen[q.Host+d] = true
 		s.Want, s.Nlink, s.Alloc = q.E.ID, q.Obj.Nlink, q.Obj.Alloc
-		if c.Forever {
+		if x.hows[q.Obj].Forever {
+			p.Items[x.from[q.Obj]].Forever = true
 			s.Kind, s.Text, s.NoUndo = "delete", "Delete "+s.Shown+" for good", true
 		} else {
 			s.Kind, s.Text = "bin", "Move "+s.Shown+" to the recycle bin"
@@ -1035,21 +1231,18 @@ func (x *planner) steps(copies map[string]bool, jobs []*JobN) {
 	}
 	p.Steps = append(p.Steps, forget...)
 	p.Steps = append(p.Steps, rescan...)
-	if c.Refresh {
-		for _, k := range sortedKeys(refresh) {
-			add(Step{Kind: "refresh", Conn: k, Paths: model.Uniq(refresh[k]), Soft: true, Text: "Refresh just this part of " + l.W.name(k)})
-		}
+	for _, k := range sortedKeys(refresh) {
+		add(Step{Kind: "refresh", Conn: k, Paths: model.Uniq(refresh[k]), Soft: true, Text: "Refresh just this part of " + l.W.name(k)})
 	}
 	for i := range p.Steps {
 		p.Steps[i].ID = fmt.Sprintf("s%03d", i+1)
 	}
-	if c.Jobs == "stop" || c.Jobs == "remove" {
-		if len(jobs) == 0 {
-			p.Warn = append(p.Warn, "There is no download for this.")
-		}
-	} else {
-		for _, o := range sortedObjs(x.objs) {
-			for _, j := range jobsOf([]*Obj{o}) {
+	if len(x.jhow) == 0 && (x.c.Jobs == "stop" || x.c.Jobs == "remove") {
+		p.Warn = append(p.Warn, "There is no download for this.")
+	}
+	for _, o := range sortedObjs(x.objs) {
+		for _, j := range jobsOf([]*Obj{o}) {
+			if x.jobs[j] == "" {
 				p.Stays = append(p.Stays, Survivor{j.Name, "download", j.Src.Name + " keeps “" + j.Name + "”"})
 			}
 		}

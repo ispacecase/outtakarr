@@ -90,7 +90,7 @@ func TestTenThousandDownloads(t *testing.T) {
 	t.Log("sorting, paging and searching asked the programs nothing at all")
 	row, _ := list("title", "size", 0, "Reel 77")
 	took("a preview", 10*time.Second, func() {
-		p, err := e.Preview(t.Context(), "me", core.Choice{Rows: []string{fmt.Sprint(row[0]["key"])}, Jobs: "remove", Copies: []string{"download", "library"}, Manager: "unmonitor"})
+		p, err := e.Preview(t.Context(), "me", core.Choice{Rows: []string{fmt.Sprint(row[0]["key"])}, How: core.How{Jobs: "remove", Copies: []string{"download", "library"}, Manager: "unmonitor"}})
 		if err != nil || len(p.Steps) == 0 {
 			t.Fatal(err)
 		}

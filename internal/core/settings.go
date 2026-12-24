@@ -68,6 +68,7 @@ type Settings struct {
 	Protect   Protect            `json:"protect"`
 	Weights   map[string]float64 `json:"weights"`
 	BinDays   int                `json:"binDays"`
+	How       How                `json:"how"`      // what a cleanup starts from
 	SaveJobs  bool               `json:"saveJobs"` // keep a copy of a torrent's own file so it can be put back
 	Views     []View             `json:"views"`
 	SyncMins  int                `json:"syncMins"`
@@ -117,7 +118,7 @@ func Defaults() Settings {
 	return Settings{
 		Protect: Protect{Favorites: true, Watching: true, WatchingDays: 30, Requests: true},
 		Weights: map[string]float64{"watched": 45, "idle": 15, "size": 15, "age": 10, "ratio": 10, "seeders": 5, "elsewhere": 10},
-		BinDays: 14, SyncMins: 15, SaveJobs: true, Automatic: Automation{Mode: "manual"},
+		How:     CleanAll.How, BinDays: 14, SyncMins: 15, SaveJobs: true, Automatic: Automation{Mode: "manual"},
 		Views: []View{
 			{ID: "all", Name: "Everything", Level: "title", Sort: "size", Desc: true},
 			{ID: "watched", Name: "Watched and seeded", Level: "title", Sort: "size", Desc: true, Filter: &Filter{All: []Filter{{Field: "watchedAll", Op: "is", Value: true}, {Field: "ratio", Op: ">=", Value: 2.0}, {Field: "age", Op: ">=", Value: 30.0}, {Field: "protected", Op: "is", Value: false}}}},

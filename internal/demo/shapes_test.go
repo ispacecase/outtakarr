@@ -75,7 +75,7 @@ func TestSeasonPackWithOneEpisodeKept(t *testing.T) {
 	r.refused("another episode, with the pack that also holds the kept one", with(full, key("Season 1", "S01E01")))
 	// without touching the shared download, episode 1 can still leave the library; the pack goes on seeding from its own name
 	before := r.w.Shown()
-	p := r.plan(core.Choice{Rows: []string{key("Season 1", "S01E01")}, Jobs: "keep", Copies: []string{"library"}, Manager: "unmonitor", Refresh: true})
+	p := r.plan(core.Choice{Rows: []string{key("Season 1", "S01E01")}, How: core.How{Jobs: "keep", Copies: []string{"library"}, Manager: "unmonitor", Refresh: true}})
 	r.clean(p)
 	r.totals(p, 0, 0)
 	if o := r.run(p); o.State != "done" {
@@ -166,7 +166,7 @@ func TestTwoFormatsOfOneBook(t *testing.T) {
 			row = f.Key
 		}
 	}
-	p := r.plan(core.Choice{Rows: []string{row}, Jobs: "remove", Copies: []string{"library", "download"}, Manager: "leave", Forever: true, Refresh: true})
+	p := r.plan(core.Choice{Rows: []string{row}, How: core.How{Jobs: "remove", Copies: []string{"library", "download"}, Manager: "leave", Forever: true, Refresh: true}})
 	r.clean(p)
 	r.totals(p, 3, 0)
 	if o := r.run(p); o.State != "done" {
@@ -242,7 +242,7 @@ func TestOnlyADownloadProgram(t *testing.T) {
 	if row.All != nil || row.Any != nil {
 		t.Fatal("nobody can say it was watched, yet it says so")
 	}
-	p := r.plan(core.Choice{Rows: []string{row.Key}, Jobs: "remove", Copies: []string{"download", "library", "other"}, Manager: "leave", Forever: true})
+	p := r.plan(core.Choice{Rows: []string{row.Key}, How: core.How{Jobs: "remove", Copies: []string{"download", "library", "other"}, Manager: "leave", Forever: true}})
 	r.clean(p)
 	r.totals(p, 8, 0)
 	if o := r.run(p); o.State != "done" {

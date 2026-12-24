@@ -201,7 +201,7 @@ func TestLabRTorrentRadarrPlex(t *testing.T) {
 	if os.Getenv("RULE") != "" {
 		rule(move)
 	}
-	if o := x.doBin("restore", Choice{Rows: ids, Jobs: "remove", Manager: "remove"}); o.State != "done" {
+	if o := x.doBin("restore", Choice{Rows: ids, How: How{Jobs: "remove", Manager: "remove"}}); o.State != "done" {
 		t.Fatal(o.State)
 	}
 	r = x.settled(name, "rtorrent")
@@ -209,7 +209,7 @@ func TestLabRTorrentRadarrPlex(t *testing.T) {
 		t.Fatalf("not as it was: %v links, %s", *r.Links, r.Status)
 	}
 	t.Log("== and then for good, but kept on the list, unwatched for")
-	c = Choice{Rows: []string{r.Key}, Jobs: "remove", Copies: []string{"download", "library", "other"}, Forever: true, Manager: "unmonitor", Refresh: true}
+	c = Choice{Rows: []string{r.Key}, How: How{Jobs: "remove", Copies: []string{"download", "library", "other"}, Forever: true, Manager: "unmonitor", Refresh: true}}
 	o := x.do(c)
 	if o.State != "done" || o.Gained == nil || *o.Gained < *r.Back*8/10 {
 		t.Fatal(o.State, "the space did not come back")
@@ -278,7 +278,7 @@ func TestLabQBittorrentSonarrJellyfin(t *testing.T) {
 		}
 	}
 	s1 := len(files(x.media+"/library/tv/"+name+"/Season 1", ".mkv"))
-	c := Choice{Rows: []string{season}, Jobs: "remove", Copies: []string{"download", "library", "other"}, Manager: "unmonitor", Refresh: true}
+	c := Choice{Rows: []string{season}, How: How{Jobs: "remove", Copies: []string{"download", "library", "other"}, Manager: "unmonitor", Refresh: true}}
 	t.Log("== one season, held in one file that spans two episodes, and back again")
 	if o := x.do(c); o.State != "done" {
 		t.Fatal(o.State)
@@ -296,7 +296,7 @@ func TestLabQBittorrentSonarrJellyfin(t *testing.T) {
 	for _, b := range x.e.Bin() {
 		ids = append(ids, b.ID)
 	}
-	if o := x.doBin("restore", Choice{Rows: ids, Jobs: "remove", Manager: "remove"}); o.State != "done" {
+	if o := x.doBin("restore", Choice{Rows: ids, How: How{Jobs: "remove", Manager: "remove"}}); o.State != "done" {
 		t.Fatal(o.State)
 	}
 	if len(files(x.media+"/library/tv/"+name+"/Season 2", ".mkv")) != 1 {
@@ -324,7 +324,7 @@ func TestLabDelugeEmby(t *testing.T) {
 	if r.Status != "no manager" {
 		t.Log("status without a manager:", r.Status)
 	}
-	o := x.do(Choice{Rows: []string{r.Key}, Jobs: "remove", Copies: []string{"download", "library", "other"}, Forever: true, Manager: "leave", Refresh: true})
+	o := x.do(Choice{Rows: []string{r.Key}, How: How{Jobs: "remove", Copies: []string{"download", "library", "other"}, Forever: true, Manager: "leave", Refresh: true}})
 	if o.State != "done" || o.Gained == nil || *o.Gained < *r.Back*8/10 {
 		t.Fatal(o.State, "the space did not come back")
 	}
