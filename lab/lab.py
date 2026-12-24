@@ -276,6 +276,109 @@ def jf_watch(users=("alice", "bob"), names=(), date="20260901120000"):
         a = jf("/Users/AuthenticateByName", {"Username": n, "Pw": PW}); t, uid = a["AccessToken"], a["User"]["Id"]
         for i in jf(f"/Users/{uid}/Items?Recursive=true&IncludeItemTypes=Movie,Episode", token=t)["Items"]:
             if i["Name"] in names: jf(f"/Users/{uid}/PlayedItems/{i['Id']}?datePlayed={date}", {}, "POST", t)
+# ---- Plex, never signed in to plex.tv: it trusts this machine
+def px(path, method=None, raw=False): return http("http://127.0.0.1:19400" + path, None, {"Accept": "application/json"}, method, raw=raw)
+def setup_plex():
+    wait(lambda: px("/identity"), what="plex")
+    have = [d["title"] for d in px("/library/sections")["MediaContainer"].get("Directory", [])]
+    for n, ty, ag, sc, p in (("Movies", "movie", "tv.plex.agents.movie", "Plex Movie", "movies"), ("Shows", "show", "tv.plex.agents.series", "Plex TV Series", "tv")):
+        if n not in have: wait(lambda: px("/library/sections?" + u.urlencode({"name": n, "type": ty, "agent": ag, "scanner": sc, "language": "en-US", "location": "/data/library/" + p}), "POST", True) is not None, what="plex library")
+    px("/library/sections/all/refresh", raw=True)
+    wait(lambda: px("/library/sections/1/all")["MediaContainer"]["size"], what="plex movies")
+    save("plex", kind="plex", url="http://127.0.0.1:19400", mappings=MAP)
+def plex_watch(*names):
+    for t in (1, 4):
+        for s in px("/library/sections")["MediaContainer"]["Directory"]:
+            for m in px(f"/library/sections/{s['key']}/all?type={t}")["MediaContainer"].get("Metadata", []):
+                if m["title"] in names: px(f"/:/scrobble?key={m['ratingKey']}&identifier=com.plexapp.plugins.library", raw=True)
+# ---- Emby
+def em(path, data=None, method=None, token=None):
+    return http("http://127.0.0.1:19097" + path, data, {"X-Emby-Authorization": 'Emby Client="lab", Device="lab", DeviceId="lab1", Version="1"', **({"X-Emby-Token": token} if token else {})}, method)
+def setup_emby():
+    wait(lambda: em("/System/Info/Public"), what="emby")
+    if not em("/System/Info/Public").get("StartupWizardCompleted", False):
+        try:
+            em("/Startup/Configuration", {"UICulture": "en-US", "MetadataCountryCode": "US", "PreferredMetadataLanguage": "en"}, "POST")
+            em("/Startup/User"); em("/Startup/User", {"Name": "alice", "Password": PW}, "POST"); em("/Startup/Complete", {}, "POST")
+        except RuntimeError as e: print("emby wizard:", str(e)[:200])
+    a = em("/Users/AuthenticateByName", {"Username": "alice", "Pw": PW}); t = a["AccessToken"]
+    if not em("/Library/VirtualFolders", token=t):
+        for n, ty, p in (("Movies", "movies", "movies"), ("Shows", "tvshows", "tv")):
+            em("/Library/VirtualFolders", {"Name": n, "CollectionType": ty, "RefreshLibrary": False, "Paths": ["/data/library/" + p], "LibraryOptions": {"PathInfos": [{"Path": "/data/library/" + p}]}}, "POST", t)
+    if not any(x["Name"] == "bob" for x in em("/Users/Query", token=t)["Items"]): em("/Users/New", {"Name": "bob"}, "POST", t)
+    if not em("/Auth/Keys", token=t)["Items"]: em("/Auth/Keys?App=reclaimarr", {}, "POST", t)
+    key = em("/Auth/Keys", token=t)["Items"][0]["AccessToken"]
+    em("/Library/Refresh", {}, "POST", t); save("emby", kind="emby", url="http://127.0.0.1:19097", apiKey=key, mappings=MAP)
+    uid = a["User"]["Id"]; ms = wait(lambda: em(f"/Users/{uid}/Items?Recursive=true&IncludeItemTypes=Movie", token=t)["Items"], what="emby movies")
+    em(f"/Users/{uid}/PlayedItems/{ms[0]['Id']}?DatePlayed=20261101120000", {}, "POST", t); em(f"/Users/{uid}/FavoriteItems/{ms[-1]['Id']}", {}, "POST", t)
+# ---- Seerr and the two it grew from
+def seerrlike(name, port, server="jellyfin", kind=2):
+    base = f"http://127.0.0.1:{port}/api/v1"; o = r.build_opener(r.HTTPCookieProcessor(http_jar()))
+    wait(lambda: http(base + "/status"), what=name)
+    if not http(base + "/settings/public")["initialized"]:
+        http(base + "/auth/jellyfin", {"username": "alice", "password": PW, "hostname": server, "port": 8096, "useSsl": False, "urlBase": "", "email": "alice@example.test", "serverType": kind}, opener=o)
+        http(base + "/settings/initialize", {}, opener=o)
+    else: http(base + "/auth/jellyfin", {"username": "alice", "password": PW}, opener=o)
+    key = http(base + "/settings/main", opener=o)["apiKey"]; h = {"X-Api-Key": key}
+    jfu = [x["id"] for x in http(base + "/settings/jellyfin/users", headers=h)]
+    if len(http(base + "/user?take=50", headers=h)["results"]) < 2: http(base + "/user/import-from-jellyfin", {"jellyfinUserIds": jfu}, h)
+    ask(base, h); save(name, kind=name, url=f"http://127.0.0.1:{port}", apiKey=key)
+def ask(base, h):
+    bob = [x for x in http(base + "/user?take=50", headers=h)["results"] if x["id"] != 1]
+    want = [{"mediaType": "movie", "mediaId": m["tmdbId"], "is4k": i == 2, **({"userId": bob[0]["id"]} if bob and i == 1 else {})} for i, m in enumerate(http("http://127.0.0.1:19078/api/v3/movie", headers={"X-Api-Key": conn("radarr")["apiKey"]})[:3])]
+    want += [{"mediaType": "tv", "mediaId": s["tmdbId"], "tvdbId": s["tvdbId"], "seasons": [1]} for s in http("http://127.0.0.1:19089/api/v3/series", headers={"X-Api-Key": conn("sonarr")["apiKey"]})[:1]]
+    for w in want:
+        try: http(base + "/request", w, h)
+        except RuntimeError as e:
+            if "-> 409" not in str(e): raise
+def setup_seerr(): seerrlike("seerr", 19055)
+def setup_jellyseerr(): seerrlike("jellyseerr", 19056, "emby", 3) # the old one cannot talk to a current Jellyfin
+def setup_overseerr():
+    # Its first setup only accepts a plex.tv account, so the lab writes the two made-up people into its database itself.
+    import sqlite3
+    base = "http://127.0.0.1:19057/api/v1"; wait(lambda: http(base + "/status"), what="overseerr"); f = D + "/overseerr/settings.json"
+    c = json.load(open(f))
+    if not c["public"]["initialized"]:
+        dc("stop", "overseerr"); c = json.load(open(f)); c["public"]["initialized"] = True; json.dump(c, open(f, "w"))
+        q = sqlite3.connect(D + "/overseerr/db/db.sqlite3")
+        q.execute("insert into user(id,email,plexUsername,plexId,permissions,avatar,userType) values(1,'olive@example.test','olive',90001,2,'',1)")
+        q.execute("insert into user(id,email,plexUsername,plexId,permissions,avatar,userType) values(2,'bob@example.test','bob',90002,32,'',1)"); q.commit(); q.close()
+        dc("start", "overseerr"); wait(lambda: http(base + "/status"), what="overseerr")
+    h = {"X-Api-Key": c["main"]["apiKey"]}; ask(base, h); save("overseerr", kind="overseerr", url="http://127.0.0.1:19057", apiKey=c["main"]["apiKey"])
+# ---- history keepers
+def setup_tautulli():
+    # Recording needs a plex.tv account, so the lab tells it which server it is about and writes viewings itself.
+    import sqlite3
+    f = D + "/tautulli/config.ini"; wait(lambda: os.path.exists(f) and os.path.exists(D + "/tautulli/tautulli.db"), what="tautulli")
+    mid = px("/identity")["MediaContainer"]["machineIdentifier"]; dc("stop", "tautulli"); s = open(f).read()
+    for k, v in (("first_run_complete", "1"), ("pms_identifier", mid), ("pms_ip", "plex"), ("api_enabled", "1")): s = re.sub(rf"(?m)^{k} = .*$", f"{k} = {v}", s)
+    open(f, "w").write(s); key = re.search(r"(?m)^api_key = (\S+)", s)[1]; q = sqlite3.connect(D + "/tautulli/tautulli.db")
+    if not q.execute("select count(*) from session_history").fetchone()[0]:
+        q.execute("insert or ignore into users(user_id,username,friendly_name,is_admin,is_active) values(90001,'olive','olive',1,1)"); q.execute("insert or ignore into users(user_id,username,friendly_name,is_admin,is_active) values(90002,'bob','bob',0,1)")
+        ms = px("/library/sections/1/all")["MediaContainer"]["Metadata"]
+        for n, (m, who, pct) in enumerate(((ms[0], 90001, 97), (ms[0], 90002, 40), (ms[1], 90002, 100))):
+            b = 1789000000 + n * 86400; d = m.get("duration", 60000)
+            q.execute("insert into session_history(id,reference_id,started,stopped,rating_key,user_id,user,media_type,view_offset,section_id) values(?,?,?,?,?,?,?,?,?,1)", (n + 1, n + 1, b, b + 60, m["ratingKey"], who, "x", "movie", int(d * pct / 100)))
+            q.execute("insert into session_history_metadata(id,rating_key,title,full_title,media_type,duration,year) values(?,?,?,?,'movie',?,?)", (n + 1, m["ratingKey"], m["title"], m["title"], d, m.get("year")))
+            q.execute("insert into session_history_media_info(id,rating_key) values(?,?)", (n + 1, m["ratingKey"]))
+        q.commit()
+    q.close(); dc("start", "tautulli"); url = "http://127.0.0.1:19181"
+    wait(lambda: http(url + f"/api/v2?cmd=get_tautulli_info&apikey={key}"), what="tautulli"); save("tautulli", kind="tautulli", url=url, apiKey=key)
+def setup_jellystat():
+    url = "http://127.0.0.1:19030"; wait(lambda: http(url + "/auth/isConfigured")["state"] is not None, what="jellystat")
+    if http(url + "/auth/isConfigured")["state"] < 2:
+        http(url + "/auth/createuser", {"username": "lab", "password": PW}); http(url + "/auth/configSetup", {"JF_HOST": "http://jellyfin:8096", "JF_API_KEY": conn("jellyfin")["apiKey"]})
+    t = {"Authorization": "Bearer " + http(url + "/auth/login", {"username": "lab", "password": PW})["token"]}
+    ks = http(url + "/api/keys", headers=t) or http(url + "/api/keys", {"name": "reclaimarr"}, t); key = ks[0]["key"]
+    jf_play("bob", 0, .95); jf_play("alice", 1, .3); save("jellystat", kind="jellystat", url=url, apiKey=key)
+    print("viewings:", len(wait(lambda: http(url + "/api/getHistory", headers={"x-api-token": key})["results"], what="jellystat history")))
+def jf_play(name, nth, part, secs=20):
+    a = jf("/Users/AuthenticateByName", {"Username": name, "Pw": PW}); t, uid = a["AccessToken"], a["User"]["Id"]
+    m = jf(f"/Users/{uid}/Items?Recursive=true&IncludeItemTypes=Movie&SortBy=SortName", token=t)["Items"][nth]; at = int(m["RunTimeTicks"] * part)
+    x = {"ItemId": m["Id"], "PlaySessionId": "lab" + name, "CanSeek": True, "PlayMethod": "DirectPlay", "PositionTicks": 0}
+    jf("/Sessions/Playing", x, "POST", t); x["PositionTicks"] = at
+    for _ in range(secs // 4): time.sleep(4); jf("/Sessions/Playing/Progress", x, "POST", t)
+    jf("/Sessions/Playing/Stopped", x, "POST", t)
 if __name__ == "__main__":
     c, *a = sys.argv[1:]
     if c == "up":

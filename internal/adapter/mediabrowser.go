@@ -133,8 +133,12 @@ func (m *mb) items(ctx context.Context, user, types string, ids ...string) ([]mb
 }
 
 func (m *mb) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snapshot, error) {
-	s := &model.Snapshot{}
-	var err error
+	var id struct{ Id string }
+	err := m.get(ctx, "/System/Info", nil, &id)
+	if err != nil {
+		return nil, err
+	}
+	s := &model.Snapshot{Machine: id.Id}
 	if s.Sections, err = m.sections(ctx); err != nil {
 		return nil, err
 	}

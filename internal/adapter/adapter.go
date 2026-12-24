@@ -28,7 +28,8 @@ type Probe struct {
 	Version string            `json:"version"`
 	Can     map[string]string `json:"can"` // what it supports: yes, no, or a short explanation
 	Notes   []string          `json:"notes,omitempty"`
-	Sample  []string          `json:"sample,omitempty"` // a few file paths, to check folder matching
+	Choices []Offer           `json:"choices,omitempty"` // what the owner may pick from, kept in Conn.Options["services"]
+	Sample  []string          `json:"sample,omitempty"`  // a few file paths, to check folder matching
 }
 
 type Adapter interface {

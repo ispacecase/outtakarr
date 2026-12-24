@@ -22,3 +22,11 @@ services:
   whisparr: {<<: *ls, image: ghcr.io/hotio/whisparr:v2, volumes: ["./.data/whisparr:/config", "./.data/media:/data"], ports: ["127.0.0.1:19069:6969"]}
   whisparr3: {<<: *ls, image: ghcr.io/hotio/whisparr:v3, volumes: ["./.data/whisparr3:/config", "./.data/media:/data"], ports: ["127.0.0.1:19071:6969"]}
   radarr4k: {<<: *ls, image: lscr.io/linuxserver/radarr, volumes: ["./.data/radarr4k:/config", "./.data/media:/data"], ports: ["127.0.0.1:19079:7878"]}
+  plex: {environment: {PUID: "1000", PGID: "1000", TZ: Etc/UTC, VERSION: docker}, image: lscr.io/linuxserver/plex, volumes: ["./.data/plex:/config", "./.data/media:/data"], ports: ["127.0.0.1:19400:32400"]}
+  emby: {environment: {UID: "1000", GID: "1000"}, image: emby/embyserver, volumes: ["./.data/emby:/config", "./.data/media:/data"], ports: ["127.0.0.1:19097:8096"]}
+  seerr: {image: ghcr.io/seerr-team/seerr, user: "1000:1000", volumes: ["./.data/seerr:/app/config"], ports: ["127.0.0.1:19055:5055"]}
+  jellyseerr: {image: fallenbagel/jellyseerr, volumes: ["./.data/jellyseerr:/app/config"], ports: ["127.0.0.1:19056:5055"]}
+  overseerr: {<<: *ls, image: lscr.io/linuxserver/overseerr, volumes: ["./.data/overseerr:/config"], ports: ["127.0.0.1:19057:5055"]}
+  tautulli: {<<: *ls, image: lscr.io/linuxserver/tautulli, volumes: ["./.data/tautulli:/config"], ports: ["127.0.0.1:19181:8181"]}
+  jellystatdb: {image: postgres:16-alpine, environment: {POSTGRES_PASSWORD: lab-password-1}}
+  jellystat: {image: cyfershepard/jellystat, depends_on: [jellystatdb], environment: {POSTGRES_USER: postgres, POSTGRES_PASSWORD: lab-password-1, POSTGRES_IP: jellystatdb, POSTGRES_PORT: "5432", JWT_SECRET: made-up-lab-secret, TZ: Etc/UTC}, ports: ["127.0.0.1:19030:3000"]}

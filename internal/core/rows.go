@@ -61,7 +61,8 @@ type Row struct {
 	Episodes  int        `json:"episodes,omitempty"`
 	Score     float64    `json:"score"`
 	ScoreWhy  []Reason   `json:"scoreWhy,omitempty"`
-	Ready     *bool      `json:"ready"` // nothing protects it and its seeding rules are met
+	Elsewhere []string   `json:"elsewhere,omitempty"` // streaming services the owner pays for
+	Ready     *bool      `json:"ready"`               // nothing protects it and its seeding rules are met
 	now       time.Time
 	s         *Scope
 }
@@ -192,6 +193,8 @@ func (r *Row) Field(f string) (any, bool) {
 		return list(r.Audio)
 	case "score":
 		return r.Score, true
+	case "elsewhere":
+		return list(r.Elsewhere)
 	case "episodes":
 		return float64(r.Episodes), r.Episodes > 0
 	case "ready":
@@ -242,7 +245,7 @@ func (l *Library) watch(items [][]*model.Item) (vs []Viewer, all, any Tri, last 
 						if v.Last == nil || pl.At.After(*v.Last) {
 							v.Last = model.P(pl.At)
 						}
-						if pl.Percent != nil && *pl.Percent >= 85 {
+						if pl.Percent != nil && *pl.Percent >= 85 || it.Runtime > 0 && pl.Secs >= .85*it.Runtime {
 							played = Yes
 						}
 					}
@@ -325,7 +328,12 @@ func (l *Library) itemsOf(s *Scope) [][]*model.Item {
 			out = append(out, s.T.Items)
 		}
 	}
-	for _, g := range group {
+	for t, g := range group {
+		for _, i := range t.Items { // an imported viewing may know the title by its number only
+			if len(i.Paths) == 0 {
+				*g = append(*g, i)
+			}
+		}
 		out = append(out, *g)
 	}
 	return out
@@ -335,6 +343,7 @@ func (l *Library) row(level string, s *Scope) *Row {
 	r := &Row{Key: s.Row, Level: level, Kind: model.Other, now: l.W.Now, s: s}
 	if t := s.T; t != nil {
 		r.Title, r.Kind, r.Year = t.Name, t.Kind, t.Year
+		r.Elsewhere = l.W.Paid[elseKey(t)]
 	}
 	switch level {
 	case "group":
@@ -707,6 +716,9 @@ func (l *Library) score(r *Row) {
 	}
 	if r.Seeders != nil {
 		add("seeders", float64(*r.Seeders)/20, fmt.Sprintf("%d others share it", *r.Seeders))
+	}
+	if len(r.Elsewhere) > 0 {
+		add("elsewhere", 1, "also on "+strings.Join(r.Elsewhere, " and "))
 	}
 	r.Score = math.Round(r.Score*10) / 10
 }

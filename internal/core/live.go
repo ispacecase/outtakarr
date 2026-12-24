@@ -15,6 +15,7 @@ func (e *Engine) Live(ctx context.Context) {
 			e.SyncAll(ctx)
 			last = e.Clock() // from the end, so a slow library is not refreshed without pause
 			go e.Hang(ctx)
+			go e.Elsewhere(ctx)
 			e.Expire(ctx)
 			e.DB.Prune("plan", e.Clock().Add(-24*time.Hour))
 		}

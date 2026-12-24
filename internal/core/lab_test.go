@@ -343,3 +343,59 @@ func TestLabCovers(t *testing.T) {
 		t.Fatal("no cover came from any real program")
 	}
 }
+
+// Every media server, request service and history keeper at once, all talking about the same files.
+func TestLabEverybody(t *testing.T) {
+	players := []string{"jellyfin", "plex", "emby"}
+	x := newLabT(t, append([]string{"qbittorrent", "radarr", "sonarr", "seerr", "jellyseerr", "overseerr", "tautulli", "jellystat"}, players...)...)
+	for _, r := range x.e.Lib().Rows("title") {
+		var vs []string
+		for _, v := range r.Viewers {
+			w := "unknown"
+			if v.Watched != nil {
+				w = map[bool]string{true: "seen", false: "not seen"}[*v.Watched]
+			}
+			vs = append(vs, v.Name+" "+w)
+		}
+		t.Logf("%-26s on %d servers, asked for by %v, %s", r.Title, len(r.s.Objs[0].Paths), r.Requester, strings.Join(vs, ", "))
+		for _, i := range r.s.T.Items {
+			t.Log("      ", i.Conn, i.IDs, i.ShowIDs, i.Watch)
+			break
+		}
+	}
+	name := os.Getenv("TITLE")
+	if name == "" {
+		return
+	}
+	r := x.must(name)
+	on := map[string]string{}
+	for _, i := range r.s.T.Items {
+		on[i.Conn] = i.ID
+	}
+	if len(on) != len(players) {
+		t.Fatal("not joined on every server:", on)
+	}
+	c := everything.of(r.Key)
+	c.Forever = true
+	if op := x.do(c); op.State != "done" {
+		t.Fatal(op.State)
+	}
+	for n, id := range on {
+		gone := false
+		for end := time.Now().Add(2 * time.Minute); !gone && time.Now().Before(end); time.Sleep(2 * time.Second) {
+			is, err := x.e.Adapter(n).(adapter.Player).Recheck(context.Background(), []string{id})
+			if err != nil {
+				t.Fatal(n, err)
+			}
+			gone = len(is) == 0
+		}
+		t.Log(n, "no longer lists it:", gone)
+		if !gone {
+			t.Error(n, "still lists it")
+		}
+	}
+	x.sync()
+	if x.find(name) != nil {
+		t.Fatal("still listed somewhere")
+	}
+}

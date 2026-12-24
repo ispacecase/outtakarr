@@ -279,7 +279,7 @@ func (x *planner) guard(s *Scope, files bool) {
 			}
 		}
 		for _, d := range l.W.Sources { // a cross-seed could be hiding in a program that is not answering
-			if d.Family == "downloads" && sameHost(d.Host, s) {
+			if (d.Family == "downloads" || d.Snap != nil && len(d.Snap.Jobs) > 0) && sameHost(d.Host, s) {
 				x.fresh(d.ID, s.Row, name, false)
 			}
 		}
@@ -894,6 +894,10 @@ func (x *planner) steps(copies map[string]bool, jobs []*JobN) {
 		}
 	}
 	for _, j := range jobs {
+		if j.Src.Snap != nil && j.Src.Snap.ReadOnly {
+			x.block("readonly", "j:"+j.Key(), j.Name, "“"+j.Name+"” comes from "+j.Src.Name+", which only informs. Reclaimarr cannot tell it to do anything.", "Remove the download in the program it belongs to, then bring in a newer list.")
+			continue
+		}
 		s := Step{Conn: j.Conn, Target: j.ID, Name: j.Name}
 		if len(j.Ts) > 0 {
 			s.Title = j.Ts[0].Key

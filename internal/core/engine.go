@@ -298,9 +298,6 @@ func (e *Engine) look(ctx context.Context) {
 func (e *Engine) oldRoots() []fsx.RootInfo { e.mu.RLock(); defer e.mu.RUnlock(); return e.roots }
 
 func family(kind string) string {
-	if f := map[string]string{"rtorrent": "downloads", "plex": "player"}[kind]; f != "" {
-		return f
-	}
 	if k := adapter.Find(kind); k != nil {
 		return k.Family
 	}
@@ -315,6 +312,7 @@ func (e *Engine) world() *World {
 		ends[x.Request] = x.At
 	}
 	locks := e.locks()
+	paid := e.paid()
 	pins := map[string]uint64{}
 	for _, b := range e.Bin() {
 		if b.Pin {
@@ -323,7 +321,7 @@ func (e *Engine) world() *World {
 	}
 	e.mu.RLock()
 	defer e.mu.RUnlock()
-	w := &World{Now: e.Clock(), Set: e.set, Roots: e.roots, Inv: map[string][]fsx.Entry{}, InvAt: e.invAt, Streams: map[string][]model.Stream{}, StreamX: map[string]string{}, Marks: marks, Ends: ends, Locks: locks, Pins: pins}
+	w := &World{Now: e.Clock(), Set: e.set, Roots: e.roots, Inv: map[string][]fsx.Entry{}, InvAt: e.invAt, Streams: map[string][]model.Stream{}, StreamX: map[string]string{}, Marks: marks, Ends: ends, Locks: locks, Pins: pins, Paid: paid}
 	for k, v := range e.inv {
 		w.Inv[k] = v
 	}

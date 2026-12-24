@@ -34,6 +34,7 @@ type World struct {
 	Pins    map[string]uint64    // object key -> extra names we ourselves are holding it by
 	Ends    map[string]time.Time // request key -> end date
 	Locks   map[string]string    // resource -> operation
+	Paid    map[string][]string  // title -> streaming services the owner pays for that also have it
 }
 
 func (w *World) source(id string) *Source {
@@ -191,19 +192,30 @@ func Build(w *World) *Library {
 			b.title(s, &s.Snap.Titles[i])
 		}
 	}
-	for _, s := range w.Sources {
-		if s.Snap == nil {
-			continue
+	machine := map[string]string{}
+	for _, s := range append(l.players(true), l.players(false)...) { // extras may add to a title, but not invent one
+		if s.Snap.Machine != "" && s.Family == "player" {
+			machine[s.Snap.Machine] = s.ID
 		}
 		for i := range s.Snap.Items {
+			if it := &s.Snap.Items[i]; s.Family == "extra" && len(it.Paths) == 0 && !b.knows(it) {
+				continue
+			}
 			if it := &s.Snap.Items[i]; l.allGone(s, it) {
 				l.Stale = append(l.Stale, it) // servers take a while to notice; the disk is the truth
 			} else {
 				b.item(s, it)
 			}
 		}
-		for _, p := range s.Snap.Plays {
-			l.plays[p.Server+"|"+p.ItemID] = append(l.plays[p.Server+"|"+p.ItemID], p)
+	}
+	for _, s := range w.Sources {
+		if s.Snap == nil {
+			continue
+		}
+		for _, p := range s.Snap.Plays { // a history service names the media server by its own number
+			if c := machine[p.Server]; c != "" {
+				l.plays[c+"|"+p.ItemID] = append(l.plays[c+"|"+p.ItemID], p)
+			}
 		}
 	}
 	b.finish()
@@ -351,6 +363,20 @@ func (b *joiner) add(n node) {
 		}
 	}
 	b.nodes = append(b.nodes, n)
+}
+
+// knows: some real title already goes by one of this item's numbers.
+func (b *joiner) knows(i *model.Item) bool {
+	ids := i.IDs
+	if i.ShowIDs != nil {
+		ids = i.ShowIDs
+	}
+	for s, id := range ids {
+		if b.ids[i.Kind+":"+s+":"+id] != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func (b *joiner) title(s *Source, t *model.Title) {
@@ -668,6 +694,16 @@ func (l *Library) requests() {
 	}
 }
 
+// players are the sources that say who watched what: media servers, or everything else that does.
+func (l *Library) players(real bool) (out []*Source) {
+	for _, s := range l.W.Sources {
+		if s.Snap != nil && (s.Family == "player") == real {
+			out = append(out, s)
+		}
+	}
+	return
+}
+
 // persons lists the viewers. Accounts nobody grouped each count as their own person.
 func (l *Library) persons() {
 	used := map[string]bool{}
@@ -678,7 +714,7 @@ func (l *Library) persons() {
 		}
 	}
 	for _, s := range l.W.Sources {
-		if s.Snap == nil || s.Family != "player" {
+		if s.Snap == nil || s.Family != "player" && len(s.Snap.Items) == 0 {
 			continue
 		}
 		for _, u := range s.Snap.Users {

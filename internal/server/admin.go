@@ -73,7 +73,9 @@ func (s *Server) conn(c *call) (adapter.Conn, error) {
 	if k.URL = strings.TrimSpace(k.URL); k.URL != "" && !strings.Contains(k.URL, "://") && !strings.HasPrefix(k.URL, "unix:") {
 		k.URL = guess(k.Kind, k.URL)
 	}
-	if x, err := url.Parse(k.URL); err != nil || x.Host == "" && x.Scheme != "unix" {
+	if kind.URL == "" { // a file has no address
+		k.URL = ""
+	} else if x, err := url.Parse(k.URL); err != nil || x.Host == "" && x.Scheme != "unix" {
 		return k, bad("the address should look like %s", kind.URL)
 	} else if x.User != nil {
 		return k, bad("put the user name and password in their own boxes, not in the address")

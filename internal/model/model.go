@@ -158,13 +158,14 @@ func (r *Request) Key() string { return r.Conn + "|" + r.ID }
 type Play struct {
 	Conn    string            `json:"conn"`
 	ID      string            `json:"id"`
-	Server  string            `json:"server,omitempty"` // connection whose item ids and users these are
+	Server  string            `json:"server,omitempty"` // Snapshot.Machine of the media server whose item ids and users these are
 	ItemID  string            `json:"itemId"`
 	User    string            `json:"user"`
 	Name    string            `json:"name"`
 	IDs     map[string]string `json:"ids,omitempty"`
 	At      time.Time         `json:"at"`
 	Percent *float64          `json:"percent,omitempty"`
+	Secs    float64           `json:"secs,omitempty"` // how long it was played, from a service that does not say how far
 }
 
 type QueueItem struct {
@@ -213,6 +214,8 @@ type Space struct {
 
 // Snapshot is everything one connection said at one moment. Only complete ones are kept.
 type Snapshot struct {
+	Machine  string      `json:"machine,omitempty"`  // the number a media server gives itself, by which history services name it
+	ReadOnly bool        `json:"readOnly,omitempty"` // nothing here can be asked to change anything
 	Refuses  bool        `json:"refuses,omitempty"`  // and it is known to run extra commands, so removing is never tried
 	Unproven string      `json:"unproven,omitempty"` // why it is not certain that removing a download here keeps its files
 	Conn     string      `json:"conn"`
