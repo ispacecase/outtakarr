@@ -97,6 +97,10 @@ func (e *Engine) perform(ctx context.Context, op *Op) {
 			s.State, s.Note = "skipped", "not tried, because an earlier step did not finish"
 			continue
 		}
+		if op.Plan.Rule != "" && e.Settings().Automatic.Stop {
+			s.State, s.Note, stop = "skipped", "not tried, because of the emergency stop", true
+			continue
+		}
 		s.State = "doing"
 		s.At = model.P(e.Clock())
 		if err := e.saveOp(op); err != nil { // no record, no action

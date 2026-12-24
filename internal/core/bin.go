@@ -9,10 +9,10 @@ import (
 	"fmt"
 	"log"
 	"sort"
-	"strings"
 
 	"github.com/ispacecase/reclaimarr/internal/adapter"
 	"github.com/ispacecase/reclaimarr/internal/fsx"
+	"github.com/ispacecase/reclaimarr/internal/helper"
 	"github.com/ispacecase/reclaimarr/internal/model"
 	"github.com/ispacecase/reclaimarr/internal/store"
 )
@@ -342,13 +342,65 @@ func (e *Engine) replacePlan(ctx context.Context, c Choice) (*Plan, error) {
 	return nil, errors.New("not available")
 }
 
+// HostConf is another machine whose files are reached through a helper running there.
 type HostConf struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	URL    string `json:"url"`
-	Secret string `json:"secret"`
+	ID     string            `json:"id"`
+	Name   string            `json:"name"`
+	URL    string            `json:"url"`
+	Secret map[string]string `json:"secret,omitempty"` // key
 }
 
-func (h HostConf) open(db *store.DB) (fsx.FS, error) { return nil, errors.New("no helper support yet") }
+// Hosts lists the other machines. Their keys stay inside.
+func (e *Engine) Hosts() []HostConf {
+	hs, _ := store.All[HostConf](e.DB, "host")
+	for i := range hs {
+		hs[i].Secret = nil
+	}
+	return hs
+}
 
-var _ = strings.TrimSpace
+// SaveHost tries the helper first, so a wrong key or address is found while the owner is looking.
+func (e *Engine) SaveHost(ctx context.Context, h HostConf) error {
+	if h.Secret["key"] == "" {
+		var old HostConf
+		if e.DB.Get("host", h.ID, &old) != nil || old.URL != h.URL {
+			return errors.New("enter the key the helper showed when it started")
+		}
+		h.Secret, _ = e.DB.Unseal(old.Secret["sealed"])
+	}
+	f, err := helper.Dial(h.URL, h.Secret["key"], func() []fsx.Root { return e.rootsOf(h.ID) })
+	if err != nil {
+		return err
+	}
+	if _, err := f.Info(ctx); err != nil {
+		return err
+	}
+	h.Secret = map[string]string{"sealed": e.DB.Seal(h.Secret)}
+	if err := e.DB.Put("host", h.ID, h); err != nil {
+		return err
+	}
+	e.SetFS(h.ID, f)
+	e.look(ctx)
+	e.rebuild()
+	return nil
+}
+
+func (e *Engine) DropHost(id string) error {
+	for _, r := range e.Settings().Roots {
+		if r.Host == id {
+			return errors.New("take its folders off the list first")
+		}
+	}
+	e.mu.Lock()
+	delete(e.hosts, id)
+	e.mu.Unlock()
+	return e.DB.Del("host", id)
+}
+
+func (h HostConf) open(e *Engine) (fsx.FS, error) {
+	s, err := e.DB.Unseal(h.Secret["sealed"])
+	if err != nil {
+		return nil, err
+	}
+	return helper.Dial(h.URL, s["key"], func() []fsx.Root { return e.rootsOf(h.ID) })
+}

@@ -27,6 +27,7 @@ type Engine struct {
 	Hook  func(point string, s *Step) error // tests use this to simulate a crash
 	Make  func(adapter.Conn) (adapter.Adapter, error)
 	Demo  bool
+	Seek  []string     // where to look for folders the programs know by another name
 	Ver   atomic.Int64 // goes up whenever the picture changes
 
 	Covers  string      // where posters are kept; empty means they are not
@@ -49,12 +50,15 @@ type Engine struct {
 	lib     *Library
 	busy    map[string]bool
 
-	run  sync.Mutex // one set of changes at a time
-	Tell func(kind, title, text string, private bool)
+	run    sync.Mutex                                   // one set of changes at a time
+	vote   sync.Mutex                                   // somebody is answering a proposal, or it is about to run
+	Tell   func(kind, title, text string, private bool) // tests listen in here
+	sought sought
 }
 
 func NewEngine(db *store.DB) (*Engine, error) {
-	e := &Engine{DB: db, Clock: func() time.Time { return time.Now().UTC() }, Make: adapter.New, ads: map[string]adapter.Adapter{}, hosts: map[string]fsx.FS{}, snaps: map[string]*model.Snapshot{}, trouble: map[string]string{}, hold: map[string]*model.Snapshot{}, ours: map[string]int{}, inv: map[string][]fsx.Entry{}, invAt: map[string]time.Time{}, streams: map[string][]model.Stream{}, streamX: map[string]string{}, busy: map[string]bool{}, Tell: func(string, string, string, bool) {}}
+	e := &Engine{DB: db, Clock: func() time.Time { return time.Now().UTC() }, Make: adapter.New, ads: map[string]adapter.Adapter{}, hosts: map[string]fsx.FS{}, snaps: map[string]*model.Snapshot{}, trouble: map[string]string{}, hold: map[string]*model.Snapshot{}, ours: map[string]int{}, inv: map[string][]fsx.Entry{}, invAt: map[string]time.Time{}, streams: map[string][]model.Stream{}, streamX: map[string]string{}, busy: map[string]bool{}}
+	e.Tell = func(k, t, x string, p bool) { e.tell(k, t, x, "", p, "") }
 	e.set = Defaults()
 	if db.Dir != "" {
 		e.Covers = filepath.Join(db.Dir, "covers")
@@ -114,7 +118,7 @@ func (e *Engine) Load(ctx context.Context) error {
 	}
 	for _, h := range hs {
 		if e.hosts[h.ID] == nil {
-			if f, err := h.open(e.DB); err == nil {
+			if f, err := h.open(e); err == nil {
 				e.hosts[h.ID] = f
 			}
 		}
