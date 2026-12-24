@@ -146,6 +146,10 @@ func (k *calibre) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snaps
 		return nil, err
 	}
 	defer db.Close()
+	var lib string
+	if db.QueryRowContext(ctx, "select uuid from library_id limit 1").Scan(&lib) == nil && lib != "" {
+		s.Machine = "calibre|" + lib + "|" + k.c.Options["web"]
+	}
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true}) // everything from one moment
 	if err != nil {
 		return nil, err

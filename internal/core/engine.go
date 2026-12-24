@@ -51,6 +51,7 @@ type Engine struct {
 	streamX map[string]string
 	lib     *Library
 	busy    map[string]bool
+	unsure  map[string]bool // connections that were changed and have not said yet which server they are
 
 	run     sync.Mutex                                             // one set of changes at a time
 	vote    sync.Mutex                                             // somebody is answering a proposal, or it is about to run
@@ -66,7 +67,7 @@ type Engine struct {
 }
 
 func NewEngine(db *store.DB) (*Engine, error) {
-	e := &Engine{DB: db, Clock: func() time.Time { return time.Now().UTC() }, Make: adapter.New, ads: map[string]adapter.Adapter{}, hosts: map[string]fsx.FS{}, snaps: map[string]*model.Snapshot{}, trouble: map[string]string{}, hold: map[string]*model.Snapshot{}, ours: map[string]int{}, inv: map[string][]fsx.Entry{}, invAt: map[string]time.Time{}, streams: map[string][]model.Stream{}, streamX: map[string]string{}, busy: map[string]bool{}}
+	e := &Engine{DB: db, Clock: func() time.Time { return time.Now().UTC() }, Make: adapter.New, ads: map[string]adapter.Adapter{}, hosts: map[string]fsx.FS{}, snaps: map[string]*model.Snapshot{}, trouble: map[string]string{}, hold: map[string]*model.Snapshot{}, ours: map[string]int{}, inv: map[string][]fsx.Entry{}, invAt: map[string]time.Time{}, streams: map[string][]model.Stream{}, streamX: map[string]string{}, busy: map[string]bool{}, unsure: map[string]bool{}}
 	e.Tell = func(k, t, x, who string, p bool) { e.tell(k, t, x, who, p, "") }
 	e.set = Defaults()
 	views := e.set.Views
@@ -230,6 +231,7 @@ func (e *Engine) SaveConn(c adapter.Conn) error {
 	e.mu.Lock()
 	delete(e.ads, c.ID)
 	delete(e.trouble, c.ID)
+	e.unsure[c.ID] = true // until its next answer nobody knows whether it is still the same server
 	e.mu.Unlock()
 	return e.Load(context.Background())
 }
@@ -436,6 +438,9 @@ func (e *Engine) fail(c adapter.Conn, err error) error {
 
 func (e *Engine) accept(c adapter.Conn, s *model.Snapshot, sure bool) error {
 	s.Conn, s.At = c.ID, e.Clock()
+	if err := e.sameServer(c, s); err != nil {
+		return err
+	}
 	e.mu.Lock()
 	prev := e.snaps[c.ID]
 	ours := e.ours[c.ID]
@@ -452,21 +457,6 @@ func (e *Engine) accept(c adapter.Conn, s *model.Snapshot, sure bool) error {
 	if prev != nil {
 		e.vanished(c, prev, s)
 	}
-	if s.Machine != "" {
-		if was := e.Machine(c.ID); was != "" && was != s.Machine { // the same numbers mean other people there
-			for _, l := range e.Lights() {
-				if n := len(l.Accts); n > 0 {
-					l.Accts = slices.DeleteFunc(l.Accts, func(a string) bool { return strings.HasPrefix(a, c.ID+"|") })
-					if len(l.Accts) != n {
-						e.SaveLight(l)
-					}
-				}
-			}
-		}
-		if err := e.DB.Put("machine", c.ID, s.Machine); err != nil {
-			return err
-		}
-	}
 	if err := e.DB.Put("snap", c.ID, s); err != nil {
 		return err
 	}
@@ -475,6 +465,89 @@ func (e *Engine) accept(c adapter.Conn, s *model.Snapshot, sure bool) error {
 	delete(e.trouble, c.ID)
 	delete(e.hold, c.ID)
 	delete(e.ours, c.ID)
+	e.mu.Unlock()
+	return nil
+}
+
+// sameServer notices when a connection starts speaking to another server. The same numbers mean other people there, so
+// everybody it knew until then is put under a name of that server's own, together with their evenings. Whoever they
+// belong to keeps them, and nobody on the new server gets them.
+func (e *Engine) sameServer(c adapter.Conn, s *model.Snapshot) error {
+	is, was := s.Machine, e.Machine(c.ID)
+	e.mu.RLock()
+	unsure := e.unsure[c.ID]
+	e.mu.RUnlock()
+	if is == "" { // it does not say
+		if was != "" && !strings.HasPrefix(was, "at:") && !unsure {
+			return nil
+		}
+		is = "at:" + artID(c.Kind+"\x00"+c.URL+"\x00"+c.Options["folder"]) // so its address has to do
+	}
+	if was != "" && was != is {
+		if err := e.retire(c.ID, was); err != nil {
+			return err
+		}
+	}
+	e.mu.Lock()
+	delete(e.unsure, c.ID)
+	e.mu.Unlock()
+	if was == is {
+		return nil
+	}
+	return e.DB.Put("machine", c.ID, is)
+}
+
+func (e *Engine) retire(conn, machine string) error {
+	old := func(a string) string {
+		if id, had := strings.CutPrefix(a, conn+"|"); had {
+			return conn + "~" + artID(machine)[:8] + "|" + id
+		}
+		return a
+	}
+	for _, l := range e.Lights() {
+		before := fmt.Sprint(l.Accts, l.Was)
+		for i := range l.Accts {
+			l.Accts[i] = old(l.Accts[i])
+		}
+		for i := range l.Was {
+			l.Was[i] = old(l.Was[i])
+		}
+		if fmt.Sprint(l.Accts, l.Was) != before {
+			if err := e.DB.Put("light", l.ID, l); err != nil {
+				return err
+			}
+		}
+	}
+	ts, _ := store.All[Trail](e.DB, "trail")
+	for _, t := range ts {
+		if a := old(t.Acct); a != t.Acct {
+			t.Acct = a
+			if err := e.DB.Put("trail", t.ID, t); err != nil {
+				return err
+			}
+		}
+	}
+	m := e.recall()
+	defer m.Unlock()
+	for _, n := range m.nights {
+		if a := old(n.Acct); a != n.Acct {
+			if w := m.works[n.Work]; n.Hush != "" && w != nil {
+				n.Hush = hush(a, w.Key)
+			}
+			n.Acct = a
+			if err := e.DB.Put("night", n.ID, n); err != nil {
+				return err
+			}
+		}
+	}
+	for k, d := range m.dares {
+		if old(d.Acct) != d.Acct {
+			delete(m.dares, k)
+		}
+	}
+	m.on = map[string]time.Time{}
+	e.mu.Lock()
+	delete(e.streams, conn)
 	e.mu.Unlock()
 	return nil
 }

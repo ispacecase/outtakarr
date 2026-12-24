@@ -2,6 +2,8 @@ package adapter
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -152,11 +154,26 @@ func (p *plex) sections(ctx context.Context) ([]model.Section, map[string]string
 	return out, kinds, err
 }
 
+// guest is somebody whose token this is, without the server being theirs. Plex does not say who, so they are known by the
+// token: another one is another person.
+func (p *plex) guest() string {
+	h := sha256.Sum256([]byte("guest\x00" + p.c.Secret["token"]))
+	return "guest-" + hex.EncodeToString(h[:6])
+}
+
+// mine puts what a guest watched under their own name and not under the owner's.
+func (p *plex) mine(alone bool, it *model.Item) {
+	if w, had := it.Watch[plexOwner]; had && alone {
+		delete(it.Watch, plexOwner)
+		it.Watch[p.guest()] = w
+	}
+}
+
 // people lists the accounts. Only the owner may see them; anyone else's token speaks for that person alone.
 func (p *plex) people(ctx context.Context) (us []model.User, alone bool, err error) {
 	b, err := p.box(ctx, "/accounts", nil)
 	if errors.Is(err, ErrAuth) {
-		return []model.User{{Conn: p.c.ID, ID: plexOwner, Name: p.c.Name}}, true, nil
+		return []model.User{{Conn: p.c.ID, ID: p.guest(), Name: p.c.Name}}, true, nil
 	}
 	if err != nil {
 		return nil, false, err
@@ -226,6 +243,7 @@ func (p *plex) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snapshot
 		defer mu.Unlock()
 		for _, m := range ms {
 			it := p.item(m, seen)
+			p.mine(alone, &it)
 			it.Section, it.ShowIDs = ss[i].ID, ids[m.GrandparentRatingKey]
 			of := m
 			if m.Type != "movie" {
@@ -372,7 +390,9 @@ func (p *plex) Recheck(ctx context.Context, ids []string) ([]model.Item, error) 
 			return nil, err
 		}
 		for _, m := range b.MediaContainer.Metadata {
-			out = append(out, p.item(m, seen))
+			it := p.item(m, seen)
+			p.mine(alone, &it)
+			out = append(out, it)
 		}
 		ids = ids[n:]
 	}

@@ -263,7 +263,7 @@ func (a *abs) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snapshot,
 	if err != nil {
 		return nil, err
 	}
-	s := &model.Snapshot{Sections: ss}
+	s := &model.Snapshot{Machine: "own ids|" + a.c.ID, Sections: ss} // its people have ids no other server uses
 	for _, u := range us {
 		s.Users = append(s.Users, model.User{Conn: a.c.ID, ID: u.ID, Name: u.Username})
 	}
@@ -485,7 +485,7 @@ func (k *komga) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snapsho
 	if err != nil {
 		return nil, err
 	}
-	s := &model.Snapshot{}
+	s := &model.Snapshot{Machine: "own ids|" + k.c.ID} // the same goes for this one
 	for _, u := range all {
 		name, _, _ := strings.Cut(u.Email, "@")
 		s.Users = append(s.Users, model.User{Conn: k.c.ID, ID: u.ID, Name: name})
@@ -778,7 +778,14 @@ func (k *kavita) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snapsh
 	if err != nil {
 		return nil, err
 	}
+	var v struct{ InstallID string }
+	if err := k.get(ctx, "/api/Server/server-info-slim", nil, &v); err != nil {
+		return nil, err
+	}
 	s := &model.Snapshot{}
+	if v.InstallID != "" {
+		s.Machine = "kavita|" + v.InstallID
+	}
 	var us []struct {
 		ID       int
 		Username string

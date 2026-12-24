@@ -563,6 +563,12 @@ func (e *Engine) Dared(login string) *Dare {
 }
 
 func (e *Engine) dared(s model.Stream, t *T) {
+	e.mu.RLock()
+	unsure := e.unsure[s.Conn]
+	e.mu.RUnlock()
+	if unsure { // it may be somebody else with the same number
+		return
+	}
 	m := e.recall()
 	who, a := "", s.Conn+"|"+s.UserID
 	since := m.on[a+"|"+t.Key]

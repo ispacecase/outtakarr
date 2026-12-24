@@ -89,3 +89,11 @@ Newest at the bottom of each section. Says what was chosen, why, and what failed
 **"Sign in with Plex" connects a server and never proves who a viewer is.** It did for an hour. Whoever starts such a sign-in can send its address to somebody else, and once that person agrees they would be taken for them and see their evenings. No callback fixes that, because the sender sees the whole address. Playing a title the app names stays the only proof. When a connection starts speaking to another server, nobody's light carries over.
 
 **The story waits until it is wanted.** The front page gave half its room to a text box before anyone had asked for a story. Now the place you are in has all of it, and the story stands next to it once you get off the train.
+
+**An account means a person on one server.** When a connection starts speaking to another server, the old accounts are filed under a name of that server's own, with their evenings and their owner (`sameServer`, `retire` in engine.go). Nobody loses anything, nobody new gets it.
+
+**Two copies: a link belongs to one person.** The home copy is next to the files. A person signed in there makes a code; typed into the other copy, it lets that copy act at home as that person, with their role and never more. So a computer never gets what a housemate watches, and every check at home applies.
+- What the person made (game, trails, evenings, flat, letters and so on) is merged by the away copy, three ways: what both had last time, what is here, what is there. No stamps are needed and home never merges.
+- What is in the library comes from home as it looks to that person, and is kept for when home is out of reach.
+- Everything that touches a program or a file is passed on to home and happens there. When home is out of reach the choice waits, and home makes a fresh plan for it later. Only if that plan is what the person saw does it run, once; otherwise it asks.
+- AI keys, passwords, connections and switches never cross.
