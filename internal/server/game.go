@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ispacecase/outtakarr/internal/core"
 	"github.com/ispacecase/outtakarr/internal/model"
@@ -152,6 +153,21 @@ func (s *Server) visit(c *call, zone string) *town.House {
 	return h
 }
 
+// about is who else is out for a walk. Only those who signed the guest book, and only told to those who did.
+func (s *Server) about(me string, now time.Time) []map[string]string {
+	out := []map[string]string{}
+	if s.game(me).F["signed"] == "" {
+		return out
+	}
+	mates := s.housemates(me)
+	for _, k := range slices.Sorted(maps.Keys(mates)) {
+		if o := tale.Signed(mates[k], s.game(k), now); o != nil && o.Place != "" {
+			out = append(out, map[string]string{"name": o.Name, "at": o.Place})
+		}
+	}
+	return out
+}
+
 func (s *Server) gameRoutes() map[string]route {
 	return map[string]route{
 		"GET town": {Viewer, func(c *call) (any, error) {
@@ -160,7 +176,10 @@ func (s *Server) gameRoutes() map[string]route {
 				return nil, err
 			}
 			s.alone(c)
-			return map[string]any{"town": s.visit(c, c.URL.Query().Get("zone")).Town(), "game": state(s.game(me)), "now": s.E.Clock(), "ver": s.E.Ver.Load(), "house": s.housemates(me)}, nil
+			h := s.visit(c, c.URL.Query().Get("zone"))
+			left := s.E.Harbour(me, c.Who.Level >= Operator)
+			left.Leave(h.Hides)
+			return map[string]any{"town": h.Town(), "harbour": left, "about": s.about(me, h.Now), "game": state(s.game(me)), "now": s.E.Clock(), "ver": s.E.Ver.Load(), "house": s.housemates(me)}, nil
 		}},
 		"GET game": {Viewer, func(c *call) (any, error) {
 			me, err := c.mine()

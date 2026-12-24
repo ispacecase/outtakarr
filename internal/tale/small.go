@@ -168,6 +168,7 @@ func (r *Run) examine(obj string) {
 		e := r.Evenings[seed(r.g.ID, r.num("moves")).IntN(len(r.Evenings))]
 		r.say("You choose a window and look in. %s. There you are, putting on %s.", long(e.Day), q(e.Name))
 		if e.Line != "" {
+			r.own = true
 			r.say("On the sill somebody has written: “%s” It is your handwriting.", e.Line)
 		}
 		r.score("window", 5)
@@ -328,6 +329,7 @@ func (r *Run) inRoom(obj string) {
 	if strings.Contains(obj, "pencil") || strings.Contains(obj, "writing") {
 		if ls := r.pencilled(x); len(ls) > 0 {
 			r.out = append(r.out, ls...)
+			r.own = true // what they wrote for themselves is not for a company to read
 			return
 		}
 	}

@@ -489,6 +489,14 @@ func TestTheBarAndTheRegister(t *testing.T) {
 	g.F["at"] = "room:" + w.Things[2].Key
 	has(do("look"), "pencil writing")
 	has(do("read pencil writing"), "we burned the rice")
+	if b := w.Brief(g, "x"); strings.Contains(b, "burned the rice") {
+		t.Error("what they wrote for themselves is sent to a model")
+	}
+	g.F["at"] = "street"
+	has(do("look in window"), "burned the rice")
+	if b := w.Brief(g, "x"); strings.Contains(b, "burned the rice") {
+		t.Error("what they wrote for themselves is sent to a model")
+	}
 	has(w.Brief(g, "x"), "It begins like this")
 	if s := hides("The keepers of the Lantern Road find a lantern.", "Lantern Road"); strings.Contains(strings.ToLower(s), "lantern") || !strings.Contains(s, "keepers") {
 		t.Error(s)

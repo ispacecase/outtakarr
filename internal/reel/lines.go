@@ -3,6 +3,7 @@ package reel
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -117,10 +118,23 @@ func inside(ctx context.Context, p string, at, secs float64) []byte {
 	defer stop()
 	c := exec.CommandContext(ctx, ffmpeg, "-nostdin", "-v", "error", "-ss", strconv.FormatFloat(at, 'f', 2, 64), "-i", "/proc/self/fd/3", "-t", strconv.FormatFloat(secs, 'f', 2, 64), "-map", "0:s:0", "-f", "srt", "pipe:1")
 	c.ExtraFiles = []*os.File{f}
-	var out bytes.Buffer
+	out := brim{most: 1 << 20}
 	c.Stdout = &out
 	c.Run() // what it managed to say is good enough
-	return out.Bytes()
+	return out.b.Bytes()
+}
+
+// brim takes so much and no more. A file can hold any amount of text for any one minute.
+type brim struct {
+	b    bytes.Buffer
+	most int
+}
+
+func (w *brim) Write(p []byte) (int, error) {
+	if w.b.Len()+len(p) > w.most {
+		return 0, errors.New("that is a great deal of talking")
+	}
+	return w.b.Write(p)
 }
 
 // quotes keeps what stands on its own: one whole sentence or two that somebody says.
