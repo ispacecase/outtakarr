@@ -102,10 +102,11 @@ func (u Unsure) Unwrap() error { return u.Err }
 type Kind struct {
 	ID     string   `json:"id"`
 	Name   string   `json:"name"`
-	Family string   `json:"family"` // downloads, manager, player, requests, extra
-	Fields []string `json:"fields"` // which sign-in fields it needs: user, password, apiKey
-	Hint   string   `json:"hint"`   // where to find the address and key
-	URL    string   `json:"url"`    // example
+	Family string   `json:"family"`          // downloads, manager, player, requests, extra
+	Shelf  string   `json:"shelf,omitempty"` // where it is offered, when that is not with its family: books
+	Fields []string `json:"fields"`          // which sign-in fields it needs: user, password, apiKey
+	Hint   string   `json:"hint"`            // where to find the address and key
+	URL    string   `json:"url"`             // example
 	// BlocksOnlyRemoved: it can only block a title while taking it off its list, not on its own.
 	BlocksOnlyRemoved bool               `json:"-"`
 	Holds             bool               `json:"-"` // it can describe downloads although it is not a download program

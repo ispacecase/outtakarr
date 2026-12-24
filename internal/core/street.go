@@ -20,6 +20,7 @@ type Pane struct {
 	Name    string     `json:"name"`
 	Year    int        `json:"year,omitempty"`
 	Kind    string     `json:"kind"`
+	Form    string     `json:"form,omitempty"` // of a book: audiobook or comic
 	Color   string     `json:"color,omitempty"`
 	Parts   []string   `json:"parts,omitempty"` // episodes or albums
 	Start   *time.Time `json:"start,omitempty"`
@@ -43,6 +44,7 @@ type Ahead struct {
 	Name  string `json:"name"`
 	Year  int    `json:"year,omitempty"`
 	Kind  string `json:"kind"`
+	Form  string `json:"form,omitempty"` // of a book: audiobook or comic
 	Color string `json:"color,omitempty"`
 	Why   string `json:"why,omitempty"`
 	code  string
@@ -149,7 +151,7 @@ func (e *Engine) Street(login string, z *time.Location) *Street {
 				for _, t := range l.Ts {
 					for _, i := range t.Items {
 						if i.Conn == conn && i.ID == x.ItemID {
-							s.Playing = append(s.Playing, Ahead{Row: "t:" + t.Key, Name: t.Name, Year: t.Year, Kind: t.Kind, Color: arts[artID(t.Key)]})
+							s.Playing = append(s.Playing, Ahead{Row: "t:" + t.Key, Name: t.Name, Year: t.Year, Kind: t.Kind, Form: t.form(), Color: arts[artID(t.Key)]})
 						}
 					}
 				}
@@ -180,7 +182,7 @@ func (m *memory) panes(y Eyes, z *time.Location, rows map[string]*Row, l *Librar
 	for k, ns := range units {
 		slices.SortFunc(ns, func(a, b *Night) int { return a.End.Compare(b.End) })
 		w, last := m.works[k.work], ns[len(ns)-1]
-		p := &Pane{ID: last.ID, Day: k.day, Work: w.ID, Name: w.Name, Year: w.Year, Kind: w.Kind, By: k.who, Start: ns[0].Start, End: last.End, Percent: last.Percent, Gone: w.Left}
+		p := &Pane{ID: last.ID, Day: k.day, Work: w.ID, Name: w.Name, Year: w.Year, Kind: w.Kind, Form: w.Form, By: k.who, Start: ns[0].Start, End: last.End, Percent: last.Percent, Gone: w.Left}
 		p.Color = arts[w.Art]
 		for _, n := range ns {
 			if n.Unit != "" && !slices.Contains(p.Parts, n.Unit) {
@@ -254,7 +256,7 @@ func (e *Engine) ahead(l *Library, y Eyes, rows map[string]*Row, works map[strin
 		if seen {
 			continue
 		}
-		a := Ahead{Row: r.Key, Name: t.Name, Year: t.Year, Kind: t.Kind, Color: arts[artID(t.Key)]}
+		a := Ahead{Row: r.Key, Name: t.Name, Year: t.Year, Kind: t.Kind, Form: t.form(), Color: arts[artID(t.Key)]}
 		a.rank = seed("ahead", t.Key, now.Format("2006-01")).Float64()
 		if r.Added != nil && now.Sub(*r.Added) < 60*24*time.Hour { // what came in lately is usually wanted soon
 			a.rank /= 3
@@ -304,7 +306,7 @@ func (e *Engine) tonight(login string, l *Library, y Eyes, s *Street, rows map[s
 	var out []Ahead
 	today, _ := time.Parse("2006-01-02", s.Today)
 	put := func(t *T, code string, rank float64, why string) {
-		out = append(out, Ahead{Row: "t:" + t.Key, Name: t.Name, Year: t.Year, Kind: t.Kind, Color: arts[artID(t.Key)], Why: why, code: code, rank: rank + seed(code, t.Key, s.Today).Float64()})
+		out = append(out, Ahead{Row: "t:" + t.Key, Name: t.Name, Year: t.Year, Kind: t.Kind, Form: t.form(), Color: arts[artID(t.Key)], Why: why, code: code, rank: rank + seed(code, t.Key, s.Today).Float64()})
 	}
 	for _, t := range l.Ts {
 		r, w := rows["t:"+t.Key], works[t.Key]

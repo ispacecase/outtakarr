@@ -1,5 +1,5 @@
 // What is really inside each building. Everything here is a fact or a letter somebody wrote; the story is told next to it.
-import { h, put, api, cover, day, when, many, bytes, oops, say, pick, saved, busy, ago } from './lib.js';
+import { h, put, api, cover, clothOf, day, when, many, bytes, oops, say, pick, saved, busy, ago } from './lib.js';
 import { openTitle } from './title.js';
 import { storyteller } from './teller.js';
 import { choose } from './choose.js';
@@ -8,11 +8,11 @@ const zone = () => 'zone=' + encodeURIComponent(Intl.DateTimeFormat().resolvedOp
 const noon = d => new Date(d + 'T12:00'), long = d => noon(d).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const time = t => new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 const list = xs => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs.at(-1);
-export const workCover = x => { const c = cover(x.row, x.name, true); if (x.color) c.style.setProperty('--c', x.color); if (!x.row && x.work) { const i = h('img', { alt: '', loading: 'lazy', src: 'api/street/art?work=' + encodeURIComponent(x.work), onload: () => i.classList.add('in'), onerror: () => i.remove() }); c.append(i); } return c; };
+export const workCover = x => { const c = cover(x.row, x.name, true, x); if (x.color) c.style.setProperty('--c', x.color); if (!x.row && x.work) { const i = h('img', { alt: '', loading: 'lazy', src: 'api/street/art?work=' + encodeURIComponent(x.work), onload: () => i.classList.add('in'), onerror: () => i.remove() }); c.append(i); } return c; };
 
 // something that can be picked up and hung in the flat
 const keep = (s, x) => h('button', { class: 'link small', type: 'button', onclick: busy(null, async () => {
-  const id = 'k' + Date.now().toString(36), n = Object.keys(s.town.flat.stuff).length, it = { kind: x.kind || 'cover', name: x.name, text: x.text || '', row: x.row || '', work: x.work || '', pic: x.pic || '', x: 12 + n * 17 % 74, y: 14 + n * 23 % 52, turn: (n * 7 % 9) - 4, big: 1, since: s.street.today };
+  const id = 'k' + Date.now().toString(36), n = Object.keys(s.town.flat.stuff).length, it = { kind: x.kind || 'cover', name: x.name, text: x.text || '', row: x.row || '', of: x.of || '', work: x.work || '', pic: x.pic || '', x: 12 + n * 17 % 74, y: 14 + n * 23 % 52, turn: (n * 7 % 9) - 4, big: 1, since: s.street.today };
   await api('town/flat?' + zone(), { ID: id, Put: it }); s.town.flat.stuff[id] = it; say('It is in your flat, over the cinema.');
 }) }, 'Take this with me');
 
@@ -96,9 +96,25 @@ const inside = {
 };
 
 function shelfOf(s, kind, name, none) {
-  const n = s.town.counts.find(c => c.kind === kind)?.n, a = s.street.ahead.filter(x => x.kind === kind), t = s.street.tonight.filter(x => x.kind === kind);
-  return [h('h2', {}, name), n ? h('p', { class: 'soft' }, kind === 'book' ? `${many(n, 'book')}, and a chair.` : `${many(n, 'artist')}, in an order known to one person.`) : h('p', { class: 'soft' }, none, s.ctx.level >= 3 ? [' ', h('a', { href: '#/settings/programs' }, 'Connect where they are kept')] : null), t.length ? posters(s, t) : null, a.length ? [h('h3', {}, kind === 'book' ? 'Not opened yet' : 'Not played yet'), posters(s, a.slice(0, 12), x => x.year)] : null];
+  const n = s.town.counts.find(c => c.kind === kind)?.n, t = s.street.tonight.filter(x => x.kind === kind);
+  const stand = h('div', { class: 'stand' }); if (n) api('town/shop?id=' + kind + '&' + zone()).then(vs => put(stand, kind === 'book' ? cases(s, vs) : crate(s, vs))).catch(oops);
+  return [h('h2', {}, name), n ? h('p', { class: 'soft' }, kind === 'book' ? `${many(n, 'book')}, and a chair.` : `${many(n, 'artist')}, in an order known to one person.`) : h('p', { class: 'soft' }, none, s.ctx.level >= 3 ? [' ', h('a', { href: '#/settings/programs' }, 'Connect where they are kept')] : null), stand, t.length ? [h('h3', {}, 'One for tonight, perhaps'), posters(s, t)] : null];
 }
+
+// Books stand by who wrote them. One that was read has a creased back, one that was left has a ribbon where they left it,
+// and one nobody has opened is as stiff as the day it came.
+function spine(s, v) {
+  let r = 7; for (const c of v.name) r = (r * 31 + c.codePointAt(0)) >>> 0;
+  const wide = Math.round(Math.max(28, Math.min(56, 24 + Math.log2(1 + (v.size || 1e6) / (v.form ? 2e7 : 5e5)) * 7))), tall = v.form ? 168 : 178 + r % 44;
+  const state = v.done ? 'read' : v.part > 0 ? `${Math.round(v.part * 100)}% read` : 'not opened yet';
+  return h('button', { type: 'button', class: ['spine', v.form || 'pages', v.done ? 'worn' : ''].join(' ').trim(), title: `${v.name}${v.by ? ', ' + v.by : ''}`, 'aria-label': `${v.name}${v.by ? ' by ' + v.by : ''}, ${state}`, style: { width: wide + 'px', height: tall + 'px', 'margin-top': 236 - tall + 'px', 'margin-bottom': '14px', '--c': v.color || clothOf(v.name) }, onclick: () => openTitle(v.row, s.ctx) },
+    h('span', { class: 'film' }, v.name), v.by && wide > 32 ? h('small', {}, v.by.split(' ').at(-1)) : null, v.part > 0 && !v.done ? h('i', { class: 'ribbon' }) : null);
+}
+const cases = (s, vs) => [['', null], ['audiobook', 'To listen to'], ['comic', 'Comics']].map(([form, name]) => {
+  const xs = vs.filter(v => (v.form || '') === form); if (!xs.length) return null;
+  return [name ? h('h3', {}, name) : null, form === 'comic' ? h('div', { class: 'rack' }, xs.map(v => h('button', { type: 'button', class: 'case', 'aria-label': 'Look closer at ' + v.name, onclick: () => openTitle(v.row, s.ctx) }, workCover(v)))) : h('div', { class: 'boards' }, xs.map(v => spine(s, v)))];
+});
+const crate = (s, vs) => h('div', { class: 'rack crate' }, vs.map(v => h('figure', {}, h('button', { type: 'button', class: 'case', 'aria-label': 'Look closer at ' + v.name, onclick: () => openTitle(v.row, s.ctx) }, workCover(v)), h('figcaption', { class: 'film' }, v.name))));
 
 function paper(s, p) {
   if (!p) return [h('h2', {}, 'The kiosk'), h('p', { class: 'soft' }, 'There is only a paper when there is news.')];
@@ -129,7 +145,7 @@ export function evening(s, p) {
 
 function firstLight(s) {
   const out = h('div');
-  const dare = async k => { const d = await api('street/dare', { Account: k }).catch(oops); if (!d) return; put(out, h('div', { class: 'dare' }, cover(d.row, d.name, true), h('div', {}, h('p', {}, 'Put on ', h('b', { class: 'film' }, d.name), ` in ${d.in} for a moment. That is how the town knows it is you.`), h('p', { class: 'soft small' }, `Any time before ${time(d.until)}. You can stop it as soon as a window lights up here.`))));
+  const dare = async k => { const d = await api('street/dare', { Account: k }).catch(oops); if (!d) return; put(out, h('div', { class: 'dare' }, cover(d.row, d.name, true, d), h('div', {}, h('p', {}, d.kind === 'book' ? 'Open ' : 'Put on ', h('b', { class: 'film' }, d.name), ` in ${d.in} for a moment. That is how the town knows it is you.`), h('p', { class: 'soft small' }, `Any time before ${time(d.until)}. You can stop it as soon as a window lights up here.`))));
     const t = setInterval(async () => { if (!out.isConnected) return clearInterval(t); const x = await api('street?' + zone()).catch(() => null); if (x?.street.lit) { clearInterval(t); s.again(); } }, 5000); };
   return [h('h2', {}, 'The windows are dark'), h('p', {}, 'Pick something and play it for a moment on your TV. That first light will start your street.'), h('p', { class: 'soft' }, 'Your evenings are yours to share, or to keep to yourself.'),
     s.unlit.length ? h('p', { class: 'bar' }, s.unlit.map(u => h('button', { class: 'chip', type: 'button', onclick: () => dare(u.key) }, `I watch as ${u.name}`, u.in ? h('span', { class: 'soft' }, ' ' + u.in) : null))) : h('p', { class: 'soft' }, s.ctx.level >= 3 ? ['No program here knows who watches what yet. ', h('a', { href: '#/settings/programs' }, 'Connect Plex, Jellyfin or Emby')] : 'No program here knows who watches what yet.'), out];

@@ -375,12 +375,24 @@ func (s svc) Fetch(context.Context, *model.Snapshot) (*model.Snapshot, error) {
 		o.Requests = append(o.Requests, s.w.AskedL...)
 		o.Users = []model.User{{Conn: s.id, ID: "7", Name: "Ada"}, {Conn: s.id, ID: "8", Name: "Ben"}}
 	case "player":
-		o.Machine = "demo-player"
+		o.Machine = map[bool]string{false: "demo-player", true: s.id}[s.id == booksConn]
 		for _, p := range s.w.PastL {
+			if (p.Conn == booksConn) != (s.id == booksConn) {
+				continue
+			}
 			p.Conn, p.Server = s.id, o.Machine
 			o.Past = append(o.Past, p)
 		}
-		o.Items, o.Users = append(o.Items, s.w.ItemsL...), s.w.UsersL
+		for _, i := range s.w.ItemsL {
+			if (i.Conn == booksConn) == (s.id == booksConn) {
+				o.Items = append(o.Items, i)
+			}
+		}
+		for _, u := range s.w.UsersL {
+			if (u.Conn == booksConn) == (s.id == booksConn) {
+				o.Users = append(o.Users, u)
+			}
+		}
 		o.Sections = []model.Section{{ID: "1", Name: "Movies", Paths: []string{"/demo/library"}}}
 	}
 	return o, nil
@@ -566,6 +578,9 @@ func (s mg) PutBack(_ context.Context, raw []byte) (string, error) {
 func (s pl) Streams(context.Context) ([]model.Stream, error) {
 	s.w.mu.Lock()
 	defer s.w.mu.Unlock()
+	if s.id == booksConn {
+		return nil, s.up()
+	}
 	return s.w.StreamsL, s.up()
 }
 

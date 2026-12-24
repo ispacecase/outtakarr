@@ -66,8 +66,22 @@ func demoSong(c *call, name string) error {
 	return nil
 }
 
+// olds are the first lines of books old enough to belong to everybody.
+var olds = map[string][]string{
+	"Moby Dick":                        {"Call me Ishmael. Some years ago—never mind how long precisely—having little or no money in my purse, and nothing particular to interest me on shore, I thought I would sail about a little and see the watery part of the world.", "It is a way I have of driving off the spleen and regulating the circulation."},
+	"Pride and Prejudice":              {"It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife."},
+	"Jane Eyre":                        {"There was no possibility of taking a walk that day."},
+	"The War of the Worlds":            {"No one would have believed in the last years of the nineteenth century that this world was being watched keenly and closely by intelligences greater than man’s and yet as mortal as his own."},
+	"Alice's Adventures in Wonderland": {"Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do: once or twice she had peeped into the book her sister was reading, but it had no pictures or conversations in it, “and what is the use of a book,” thought Alice, “without pictures or conversations?”"},
+	"The Wind in the Willows":          {"The Mole had been working very hard all the morning, spring-cleaning his little home."},
+	"Wuthering Heights":                {"I have just returned from a visit to my landlord—the solitary neighbour that I shall be troubled with."},
+}
+
 func demoLeaf(key, seed string) (*reel.Leaf, error) {
 	r := reel.Dice(seed, key)
+	if p := olds[key]; p != nil {
+		return &reel.Leaf{Text: p, Where: .02}, nil
+	}
 	pages := [][]string{
 		{"By the time the ferry came the whole of the town was down at the harbour, pretending to have come for other reasons. Mrs Quill had brought a dog. It was not her dog.", "“If he isn't on it,” said the postmaster, “then he isn't on it, and we can all go home.” Nobody moved. The boat turned, in its slow way, and showed them a deck with one suitcase on it, standing very straight."},
 		{"I have wound the clocks in this house for thirty-one years and in all that time I have been thanked once, by a child, who thought I was making them go.", "I did not correct her. I have thought about it since, usually on Thursdays, and I am less and less sure that she was wrong."},

@@ -72,13 +72,14 @@ func (s *Server) leaf(ctx context.Context, me, key, seed string) (*reel.Leaf, er
 	if r.Runtime > 0 {
 		upto = max(upto, r.Upto/r.Runtime)
 	}
+	upto = max(upto, r.Part)
 	for _, x := range s.E.Things(me) {
 		if x.Key == key && x.Done {
 			upto = 1
 		}
 	}
 	if r.Path == "" {
-		return demoLeaf(key, seed)
+		return demoLeaf(r.Name, seed)
 	}
 	return reel.Page(ctx, r.Path, seed, upto)
 }
@@ -241,6 +242,7 @@ func (s *Server) gameRoutes() map[string]route {
 			}
 			return ok, h.Send(x.Letter, s.housemates(h.Login))
 		})},
+		"GET town/shop": {Viewer, s.townDo(func(h *town.House, b []byte) (any, error) { return h.Shop(string(b)), nil })},
 		"GET town/shelf": {Viewer, s.townDo(func(h *town.House, b []byte) (any, error) {
 			type one struct {
 				Key  string `json:"key"`

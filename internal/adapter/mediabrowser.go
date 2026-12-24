@@ -157,6 +157,7 @@ const described = "Movie,Series,Book,AudioBook"
 type told struct {
 	motifs, ties []string
 	gist         string
+	books        int // in a series of them
 }
 
 func (x mbItem) ties() []string {
@@ -189,7 +190,7 @@ func (m *mb) about(ctx context.Context, us []struct{ Id, Name string }, only []s
 		}
 		for _, x := range is {
 			if _, ok := out[x.Id]; !ok {
-				out[x.Id] = told{motif.Of(x.Name, x.Overview, x.Genres...), x.ties(), model.Gist(x.Overview)}
+				out[x.Id] = told{motifs: motif.Of(x.Name, x.Overview, x.Genres...), ties: x.ties(), gist: model.Gist(x.Overview)}
 			}
 		}
 		if had > 0 && len(out) == had {

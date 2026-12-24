@@ -37,12 +37,13 @@ type Poster struct {
 	Name  string `json:"name"`
 	Year  int    `json:"year,omitempty"`
 	Kind  string `json:"kind,omitempty"`
+	Form  string `json:"form,omitempty"` // of a book: audiobook or comic
 	Color string `json:"color,omitempty"`
 	Note  string `json:"note,omitempty"`
 }
 
 func poster(x core.Thing) Poster {
-	return Poster{Row: row(x), Work: x.Work, Name: x.Name, Year: x.Year, Kind: x.Kind, Color: x.Color}
+	return Poster{Row: row(x), Work: x.Work, Name: x.Name, Year: x.Year, Kind: x.Kind, Form: x.Form, Color: x.Color}
 }
 
 type theme struct {

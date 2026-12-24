@@ -67,6 +67,7 @@ type Train struct {
 	Row   string     `json:"row,omitempty"`
 	Name  string     `json:"name"`
 	Kind  string     `json:"kind,omitempty"`
+	Form  string     `json:"form,omitempty"` // of a book: audiobook or comic
 	Color string     `json:"color,omitempty"`
 	At    *time.Time `json:"at,omitempty"`
 	State string     `json:"state"`
@@ -232,7 +233,7 @@ func (h *House) station(t *Town) {
 	for _, x := range h.Here {
 		rows["t:"+x.Key] = x
 		if x.Added != nil && h.Now.Sub(*x.Added) < 4*24*time.Hour && h.Now.After(*x.Added) {
-			t.Arrivals = append(t.Arrivals, Train{Row: row(x), Name: x.Name, Kind: x.Kind, Color: x.Color, At: x.Added, State: "arrived"})
+			t.Arrivals = append(t.Arrivals, Train{Row: row(x), Name: x.Name, Kind: x.Kind, Form: x.Form, Color: x.Color, At: x.Added, State: "arrived"})
 		}
 	}
 	slices.SortFunc(t.Arrivals, func(a, b Train) int { return b.At.Compare(*a.At) })
@@ -247,7 +248,7 @@ func (h *House) station(t *Town) {
 		for _, r := range p.Rows() {
 			if x, ok := rows[r]; ok {
 				at := p.RunAt
-				t.Departures = append(t.Departures, Train{Row: r, Name: x.Name, Kind: x.Kind, Color: x.Color, At: &at, State: "leaving", ID: p.ID})
+				t.Departures = append(t.Departures, Train{Row: r, Name: x.Name, Kind: x.Kind, Form: x.Form, Color: x.Color, At: &at, State: "leaving", ID: p.ID})
 			}
 		}
 	}
@@ -308,6 +309,7 @@ type Stuff struct {
 	Kind  string  `json:"kind"` // cover, programme, paper, strip, washed, note, found
 	Work  string  `json:"work,omitempty"`
 	Row   string  `json:"row,omitempty"`
+	Of    string  `json:"of,omitempty"` // of a cover: what it is on
 	Name  string  `json:"name"`
 	Text  string  `json:"text,omitempty"`
 	Pic   string  `json:"pic,omitempty"` // of something washed

@@ -18,12 +18,14 @@ type Thing struct {
 	Name    string     `json:"name"`
 	Year    int        `json:"year,omitempty"`
 	Kind    string     `json:"kind"`
+	Form    string     `json:"form,omitempty"` // of a book: audiobook or comic
 	Color   string     `json:"color,omitempty"`
 	Minutes int        `json:"minutes,omitempty"` // of a film, or of one episode
 	Size    int64      `json:"size,omitempty"`
 	Added   *time.Time `json:"added,omitempty"`
 	Done    bool       `json:"done,omitempty"`    // this person got to the end, as far as anybody can tell
 	Stopped int        `json:"stopped,omitempty"` // the minute they left it at
+	Part    float64    `json:"part,omitempty"`    // of a book or a series of them: how much is behind them, from 0 to 1
 	Last    *time.Time `json:"last,omitempty"`
 	Nights  int        `json:"nights,omitempty"` // how many evenings they spent with it
 	Gone    *time.Time `json:"gone,omitempty"`   // since when no file is left
@@ -79,7 +81,7 @@ func (e *Engine) Things(login string) []Thing {
 		if t.Priv || len(t.Objs) == 0 {
 			continue
 		}
-		x := Thing{Key: t.Key, Name: t.Name, Year: t.Year, Kind: t.Kind, Color: arts[artID(t.Key)], Motifs: t.about(), Ties: t.ties(), Heavy: t.heavy(), Gist: t.gist(), From: t.from()}
+		x := Thing{Key: t.Key, Name: t.Name, Year: t.Year, Kind: t.Kind, Form: t.form(), Color: arts[artID(t.Key)], Motifs: t.about(), Ties: t.ties(), Heavy: t.heavy(), Gist: t.gist(), From: t.from()}
 		if r := rows["t:"+t.Key]; r != nil {
 			x.Size, x.Added, x.Copies = r.Size, r.Added, r.Copies
 		}
@@ -91,6 +93,7 @@ func (e *Engine) Things(login string) []Thing {
 			}
 			all++
 			done, at, last := seen(i, own)
+			x.Part += share(i, own)
 			if done {
 				played++
 			} else if at > 0 && t.Kind == model.Movie {
@@ -112,6 +115,9 @@ func (e *Engine) Things(login string) []Thing {
 		if len(long) > 0 {
 			slices.Sort(long)
 			x.Minutes = int(math.Round(long[len(long)/2] / 60))
+		}
+		if x.Part /= float64(max(1, all)); t.Kind != model.Book {
+			x.Part = 0
 		}
 		x.Done = all > 0 && played == all || t.Kind == model.Movie && played > 0
 		if w := byKey[t.Key]; w != nil {
@@ -138,7 +144,7 @@ func (e *Engine) Things(login string) []Thing {
 			if since == nil {
 				since = &p.last
 			}
-			out = append(out, Thing{Work: w.ID, Name: w.Name, Year: w.Year, Kind: w.Kind, Color: arts[w.Art], Done: p.done, Stopped: p.stop, Last: &p.last, Nights: p.n, Gone: since, Motifs: w.Motifs, Ties: w.Ties})
+			out = append(out, Thing{Work: w.ID, Name: w.Name, Year: w.Year, Kind: w.Kind, Form: w.Form, Color: arts[w.Art], Done: p.done, Stopped: p.stop, Last: &p.last, Nights: p.n, Gone: since, Motifs: w.Motifs, Ties: w.Ties})
 		}
 	}
 	slices.SortFunc(out, func(a, b Thing) int {
@@ -211,6 +217,21 @@ func seen(i *model.Item, own map[string]bool) (done bool, at float64, last *time
 	return done, at, last
 }
 
+// share is how much of it is behind them, from 0 to 1.
+func share(i *model.Item, own map[string]bool) (p float64) {
+	for id, w := range i.Watch {
+		if own[i.Conn+"|"+id] {
+			if w.Played != nil && *w.Played {
+				return 1
+			}
+			if w.Percent != nil {
+				p = max(p, min(1, *w.Percent/100))
+			}
+		}
+	}
+	return p
+}
+
 // Real is one file that can be read, and how much of it this person has already seen.
 type Real struct {
 	Path    string // on this machine; empty for a file the demo only pretends to have
@@ -218,6 +239,7 @@ type Real struct {
 	Name    string // of the episode or the track
 	Runtime float64
 	Upto    float64 // seconds that hold no surprises
+	Part    float64 // the same, from 0 to 1, for what has no running time
 }
 
 var kinds = map[string][]string{
@@ -234,13 +256,15 @@ func (e *Engine) Reals(login, key, what string) (out []Real) {
 	if t == nil || t.Priv {
 		return nil
 	}
-	done := map[*Obj]*model.Item{}
+	done, far := map[*Obj]*model.Item{}, map[*Obj]float64{}
 	for _, i := range t.Items {
 		for _, p := range i.Paths {
 			if s := l.W.source(i.Conn); s != nil {
 				local, _ := model.Translate(s.Mappings, p)
 				if x := l.Paths[s.Host+"|"+local]; x != nil && x.Obj != nil {
-					done[x.Obj] = i
+					if f := share(i, own); done[x.Obj] == nil || f > far[x.Obj] {
+						done[x.Obj], far[x.Obj] = i, f // of the programs that have it, the one that knows most
+					}
 				}
 			}
 		}
@@ -259,7 +283,7 @@ func (e *Engine) Reals(login, key, what string) (out []Real) {
 			}
 			if i := done[o]; i != nil {
 				ok, at, _ := seen(i, own)
-				r.Name, r.Runtime = i.Name, i.Runtime
+				r.Name, r.Runtime, r.Part = i.Name, i.Runtime, far[o]
 				if r.Upto = at; ok {
 					r.Upto = i.Runtime
 				}
@@ -274,5 +298,15 @@ func (e *Engine) Reals(login, key, what string) (out []Real) {
 		}
 	}
 	slices.SortFunc(out, func(a, b Real) int { return strings.Compare(a.Ident, b.Ident) })
-	return out
+	if t.Kind != model.Book || len(out) < 2 {
+		return out
+	}
+	// A book in pieces is only opened where they have been, or at the very beginning.
+	if whole := out[0].Name == out[len(out)-1].Name; whole { // the tracks of one audiobook
+		return out[:max(1, int(out[0].Part*float64(len(out))))]
+	}
+	if had := slices.DeleteFunc(slices.Clone(out), func(r Real) bool { return r.Part == 0 }); len(had) > 0 {
+		return had
+	}
+	return out[:1]
 }

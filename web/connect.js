@@ -2,12 +2,12 @@
 import { h, put, api, busy, sheet, up, say, oops } from './lib.js';
 
 const names = { user: 'User name', password: 'Password', apiKey: 'API key', token: 'Token' };
-const groups = { downloads: 'Download programs', manager: 'Managers', player: 'Media servers', requests: 'Requests', extra: 'Extras' };
+const groups = { downloads: 'Download programs', manager: 'Managers', player: 'Films, shows and music', books: 'Books, audiobooks and comics', requests: 'Requests', extra: 'Extras' };
 export const order = Object.keys(groups);
 export const familyName = f => groups[f] || 'Others';
 
 export function family(kinds, on) {
-  return h('div', { class: 'kinds' }, Object.entries(groups).map(([f, t]) => { const ks = kinds.filter(k => k.family === f); return ks.length ? h('div', {}, h('h3', {}, t), h('div', { class: 'dirs' }, ks.map(k => h('button', { class: 'chip', type: 'button', onclick: () => on(k) }, k.name)))) : null; }));
+  return h('div', { class: 'kinds' }, Object.entries(groups).map(([f, t]) => { const ks = kinds.filter(k => (k.shelf || k.family) === f); return ks.length ? h('div', {}, h('h3', {}, t), h('div', { class: 'dirs' }, ks.map(k => h('button', { class: 'chip', type: 'button', onclick: () => on(k) }, k.name)))) : null; }));
 }
 
 export async function connect(c, kinds, saved) {
@@ -36,7 +36,7 @@ export async function connect(c, kinds, saved) {
     let r; try { r = await api('conn/test', now); } catch (e) { put(out, h('div', { class: 'verdict no' }, h('b', {}, 'It did not work.'), h('p', {}, e.message))); return false; }
     const fits = new Map(); for (const f of r.folders) if (!f.there && f.from && f.to) fits.set(f.from, f.to);
     const lost = r.folders.filter(f => !f.found && !(f.from && f.to));
-    put(out, h('div', { class: 'verdict' }, h('b', {}, k.id === 'file' ? 'The file can be read.' : `${r.probe.product} ${r.probe.version} answers.`), Object.entries(r.probe.can || {}).filter(([, v]) => v !== 'yes').map(([a, v]) => h('p', {}, `${up(a).replace('.', '')}: ${v}`)), (r.probe.notes || []).map(n => h('p', {}, n))), r.probe.choices ? pick(r.probe.choices) : null,
+    put(out, h('div', { class: 'verdict' }, h('b', {}, k.id === 'file' ? 'The file can be read.' : `${r.probe.product} ${r.probe.version ? r.probe.version + ' answers' : 'can be read'}.`), Object.entries(r.probe.can || {}).filter(([, v]) => v !== 'yes').map(([a, v]) => h('p', {}, `${up(a).replace('.', '')}: ${v}`)), (r.probe.notes || []).map(n => h('p', {}, n))), r.probe.choices ? pick(r.probe.choices) : null,
       [...fits].map(([a, b]) => h('div', { class: 'verdict mid' }, h('b', {}, 'It uses another name for the same folder.'), h('p', { class: 'path' }, `It says ${a}. Here that is ${b}.`), h('button', { class: 'btn', type: 'button', onclick: () => { now.mappings = [...now.mappings.filter(m => m.remote && m.remote !== a), { remote: a, local: b }]; drawMaps(); check(); } }, 'Use that'))),
       lost.length ? h('p', { class: 'soft small' }, `Not in an allowed folder yet: ${lost.slice(0, 3).map(f => f.path).join(', ')}`) : null);
     if (r.probe.choices && !mine.size) { out.querySelector('.sect')?.scrollIntoView({ block: 'nearest' }); return null; }
@@ -46,7 +46,7 @@ export async function connect(c, kinds, saved) {
     e.preventDefault(); const b = e.submitter; b.disabled = true;
     try { if (await check()) { await api('conn', now); say(`${now.name || k.name} is connected.`); s.close(); await saved(); } } catch (x) { oops(x); } b.disabled = false;
   } }, k.url ? text('Address', () => now.url || (k.id === 'tmdb' ? now.url = k.url : ''), v => now.url = v, { required: true, placeholder: k.url }) : null, k.id === 'tmdb' ? text('Country', () => now.options.country ||= (navigator.language.split('-')[1] || 'US'), v => now.options.country = v.toUpperCase(), { maxlength: 2, size: 4, style: 'width:5em' }) : null,
-  k.fields.map(f => f === 'file' ? file() : f === 'user' ? text(names.user, () => now.user, v => now.user = v) : text(names[f] || up(f), () => now.secret[f], v => now.secret[f] = v, { type: 'password' })),
+  k.fields.map(f => f === 'file' ? file() : f === 'folder' ? text('Folder', () => now.options.folder, v => now.options.folder = v, { required: true, placeholder: '/home/you/books' }) : f === 'web' ? text('Calibre-Web’s app.db, if you use it', () => now.options.web, v => now.options.web = v, { placeholder: '/home/you/calibre-web/app.db' }) : f === 'user' ? text(names.user, () => now.user, v => now.user = v) : text(names[f] || up(f), () => now.secret[f], v => now.secret[f] = v, { type: 'password' })),
   text('Call it', () => now.name, v => now.name = v, { placeholder: k.name }), more, out,
   h('div', { class: 'bar' }, h('button', { class: 'btn main' }, c.id ? 'Test and save' : 'Test and connect'), h('button', { class: 'btn', type: 'button', onclick: busy(null, check) }, 'Only test'),
     c.id ? h('button', { class: 'link', type: 'button', style: { 'margin-left': 'auto' }, onclick: busy(null, async () => { await api('conn/drop', { ID: c.id }); say(`${c.name} is forgotten. Nothing in it was changed.`); s.close(); await saved(); }) }, 'Forget this connection') : null)));

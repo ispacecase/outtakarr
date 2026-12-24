@@ -25,6 +25,7 @@ type Row struct {
 	Name      string     `json:"name"`
 	Sub       string     `json:"sub,omitempty"`
 	Kind      string     `json:"kind"`
+	Form      string     `json:"form,omitempty"` // of a book: audiobook or comic
 	Year      int        `json:"year,omitempty"`
 	Size      int64      `json:"size"`
 	Back      *int64     `json:"back"`
@@ -334,7 +335,7 @@ func (l *Library) itemsOf(s *Scope) [][]*model.Item {
 func (l *Library) row(level string, s *Scope) *Row {
 	r := &Row{Key: s.Row, Level: level, Kind: model.Other, now: l.W.Now, s: s}
 	if t := s.T; t != nil {
-		r.Title, r.Kind, r.Year = t.Name, t.Kind, t.Year
+		r.Title, r.Kind, r.Form, r.Year = t.Name, t.Kind, t.form(), t.Year
 		r.Elsewhere = l.W.Paid[elseKey(t)]
 	}
 	switch level {
@@ -690,10 +691,16 @@ func (l *Library) score(r *Row) {
 			r.ScoreWhy = append(r.ScoreWhy, Reason{k, fmt.Sprintf("+%.0f %s", p, text)})
 		}
 	}
+	did := "seen"
+	if r.Kind == model.Book && r.Form != model.Audiobook {
+		did = "read"
+	} else if r.Kind == model.Book || r.Kind == model.Music {
+		did = "heard"
+	}
 	if r.All != nil && *r.All {
-		add("watched", 1, "everyone has seen it")
+		add("watched", 1, "everyone has "+did+" it")
 	} else if r.Any != nil && *r.Any {
-		add("watched", 0.2, "some have seen it")
+		add("watched", 0.2, "some have "+did+" it")
 	}
 	if r.Active != nil {
 		d := r.now.Sub(*r.Active).Hours() / 24

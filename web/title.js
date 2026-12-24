@@ -1,6 +1,6 @@
 // One title, and everything holding on to it. A file is only really gone when every thread is cut, so the page
 // draws the threads and lets each be cut on its own.
-import { h, put, api, bytes, cover, many, pick, sheet, svg, ago, oops, say, up, busy, day, now } from './lib.js';
+import { h, put, api, bytes, cover, did, many, pick, sheet, svg, ago, oops, say, up, busy, day, now } from './lib.js';
 import { review } from './review.js';
 import { smaller } from './slim.js';
 
@@ -9,7 +9,7 @@ const roleName = { download: 'Download folder', library: 'Library', other: 'Some
 export async function openTitle(row, ctx) {
   let d; try { d = await api('detail?row=' + encodeURIComponent(row)); } catch (e) { return oops(e); }
   const r = d.row, op = ctx.level >= 2;
-  const s = sheet(r.title, [r.name && r.name !== r.title ? r.name : null, r.year, bytes(r.size), r.quality?.join(', ')].filter(Boolean).join(', '), cover(row, r.title));
+  const s = sheet(r.title, [r.name && r.name !== r.title ? r.name : null, r.year, bytes(r.size), r.quality?.join(', ')].filter(Boolean).join(', '), cover(row, r.title, false, r));
   if (d.art) s.d.style.setProperty('--c', d.art);
 
   const groups = new Map(); // files that are held in the same way are drawn as one block
@@ -84,7 +84,7 @@ export async function openTitle(row, ctx) {
   const until = (q, at) => busy(null, async () => { await api('end', { Request: q.key, At: at }); s.close(); say(at ? `Until ${day(at)}. After that it shows up under Loose ends.` : 'It has no end date any more.'); ctx.again(); });
   const request = q => h('li', {}, h('b', {}, q.name || 'Someone'), ` ${{ pending: 'is waiting for an answer', approved: 'is waiting for it', available: 'asked for it', declined: 'was told no', failed: 'asked, but it could not be fetched' }[q.status] || q.status}${q.at ? ' ' + ago(q.at) : ''}${q.groups?.length ? ' (' + q.groups.join(', ') + ')' : ''}${q.is4k ? ', in 4K' : ''}. `, q.seen == null ? h('span', { class: 'unk' }, 'Whether they have played it is unknown.') : q.seen ? 'They have played it.' : 'They have not played it.',
     q.end ? h('div', { class: 'small' }, `Only until ${day(q.end)}. `, h('button', { class: 'link', onclick: until(q, null) }, 'Forget the date')) : h('label', { class: 'small until' }, 'Only until ', h('input', { type: 'date', 'aria-label': `End date for the request by ${q.name || 'someone'}`, min: new Date(now()).toISOString().slice(0, 10), onchange: e => e.target.value && until(q, new Date(e.target.value + 'T23:59:59').toISOString())({ currentTarget: e.target }) })));
-  const viewers = (r.viewers || []).map(v => h('li', {}, h('b', {}, v.name), ' ', v.watched == null ? h('span', { class: 'unk' }, 'unknown') : v.watched ? `played it${v.last ? ' ' + ago(v.last) : ''}` : v.percent > 0 ? `is ${Math.round(v.percent)}% through` : 'has not played it'));
+  const viewers = (r.viewers || []).map(v => h('li', {}, h('b', {}, v.name), ' ', v.watched == null ? h('span', { class: 'unk' }, 'unknown') : v.watched ? `${did(r)} it${v.last ? ' ' + ago(v.last) : ''}` : v.percent > 0 ? `is ${Math.round(v.percent)}% through` : `has not ${did(r)} it`));
   const keep = d.marks.find(m => m.kind === 'keep'), asked = d.marks.filter(m => m.kind === 'ask');
   put(s.body,
     r.reasons?.length ? h('div', { class: 'verdict mid' }, h('b', {}, 'Why it stays'), r.reasons.map(x => h('p', {}, up(x.text)))) : r.ready ? h('p', { class: 'good' }, 'Nothing is protecting this, and its seeding rules are met.') : null,

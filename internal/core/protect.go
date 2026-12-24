@@ -158,9 +158,9 @@ func (l *Library) protections(s *Scope, r *Row) []Reason {
 		for _, st := range ss {
 			if l.streaming(conn, st, s) {
 				if st.User != "" && l.W.House.sees(conn+"|"+st.UserID, key) {
-					out = one(out, Reason{"playing", st.User + " is playing it right now"})
+					out = one(out, Reason{"playing", st.User + " is " + doing(s) + " it right now"})
 				} else {
-					out = one(out, Reason{"playing", "it is being played right now"})
+					out = one(out, Reason{"playing", "it is being " + did(s) + " right now"})
 				}
 			}
 		}
@@ -185,7 +185,7 @@ func (l *Library) protections(s *Scope, r *Row) []Reason {
 				}
 				e, ok := l.W.Ends[q.Key()]
 				if p.Requests && r != nil && l.reqSeen(q, r.full) == No && !(ok && !e.After(l.W.Now)) {
-					t := q.Name + " asked for it and has not played it yet"
+					t := q.Name + " asked for it and has not " + did(s) + " it yet"
 					if l.reqSeen(q, r.Viewers) != No {
 						t = "it was asked for, and somebody here still needs it"
 					}
@@ -419,4 +419,15 @@ func (r *SeedRule) check(j *JobN) (Tri, string) {
 		word = " and "
 	}
 	return out, "its seeding rule is not met: " + strings.Join(ws, word)
+}
+
+func did(s *Scope) string {
+	if s.T == nil {
+		return "played"
+	}
+	return s.T.done()
+}
+
+func doing(s *Scope) string {
+	return map[string]string{"read": "reading", "played": "playing", "listened to": "listening to"}[did(s)]
 }

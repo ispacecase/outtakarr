@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -75,6 +76,11 @@ func (s *Server) conn(c *call) (adapter.Conn, error) {
 	if k.URL = strings.TrimSpace(k.URL); k.URL != "" && !strings.Contains(k.URL, "://") && !strings.HasPrefix(k.URL, "unix:") {
 		k.URL = guess(k.Kind, k.URL)
 	}
+	if slices.Contains(kind.Fields, "folder") {
+		if err := s.shelf(&k); err != nil {
+			return k, err
+		}
+	}
 	if kind.URL == "" { // a file has no address
 		k.URL = ""
 	} else if x, err := url.Parse(k.URL); err != nil || x.Host == "" && x.Scheme != "unix" {
@@ -88,6 +94,30 @@ func (s *Server) conn(c *call) (adapter.Conn, error) {
 	}
 	k.Secret = sec
 	return k, s.tidy(&k)
+}
+
+// shelf checks a folder of books: here, and inside one the owner has allowed.
+func (s *Server) shelf(k *adapter.Conn) error {
+	p := strings.TrimSpace(k.Options["folder"])
+	if !filepath.IsAbs(p) {
+		return bad("the folder should be a full path, like /home/you/books")
+	}
+	k.Options["folder"], k.Host, k.Mappings = filepath.Clean(p), "local", nil
+	if w := strings.TrimSpace(k.Options["web"]); w == "" {
+		delete(k.Options, "web")
+	} else {
+		k.Options["web"] = filepath.Clean(w)
+	}
+	real, err := filepath.EvalSymlinks(k.Options["folder"])
+	if err != nil {
+		return bad("that folder cannot be read from here")
+	}
+	for _, r := range s.E.Lib().W.Roots {
+		if at, err := filepath.EvalSymlinks(r.Path); err == nil && r.Host == "local" && (real == at || strings.HasPrefix(real, strings.TrimRight(at, "/")+"/")) {
+			return nil
+		}
+	}
+	return bad("allow that folder first, under Folders. Outtakarr looks nowhere else")
 }
 
 // tidy fills in what a new connection may leave out.

@@ -144,6 +144,27 @@ type T struct {
 	Why   []string
 }
 
+// form says what a book is: an audiobook, a comic, or "" for pages.
+func (t *T) form() string {
+	for _, i := range t.Items {
+		if i.Form != "" {
+			return i.Form
+		}
+	}
+	return ""
+}
+
+// done is what people do with it, for sentences.
+func (t *T) done() string {
+	switch {
+	case t.Kind == model.Book && t.form() != model.Audiobook:
+		return "read"
+	case t.Kind == model.Book, t.Kind == model.Music:
+		return "listened to"
+	}
+	return "played"
+}
+
 type Library struct {
 	W      *World
 	eyes   *Eyes // whose; without, those of the house
@@ -418,6 +439,10 @@ func (b *joiner) item(s *Source, i *model.Item) {
 				n.ids = i.IDs
 			}
 		}
+	case model.Book:
+		if i.ShowID != "" && i.Show != "" { // comics that run on
+			n.key, n.name, n.ids, n.year = "s:"+i.Conn+"|book|"+i.ShowID, i.Show, nil, 0
+		}
 	}
 	for x, pth := range i.Paths {
 		sz := int64(0)
@@ -524,6 +549,11 @@ func (t *T) units(l *Library) {
 		u.Objs = append(u.Objs, o)
 	}
 	fileUnits := map[*Obj][]*UnitN{}
+	type said struct {
+		u    *UnitN
+		conn string
+	}
+	bound := map[*Obj][]said{} // programs number the issues of a comic differently, but the same file is the same issue
 	for _, r := range t.Refs {
 		ids := map[string]*UnitN{}
 		for i := range r.Units {
@@ -556,6 +586,15 @@ func (t *T) units(l *Library) {
 			objs = append(objs, o)
 			us = append(us, fileUnits[o]...)
 		}
+		if len(us) == 0 && t.Kind == model.Book {
+			for _, o := range objs {
+				for _, b := range bound[o] {
+					if b.conn != it.Conn {
+						us = append(us, b.u)
+					}
+				}
+			}
+		}
 		if len(us) == 0 && t.Kind != model.Movie && t.Kind != model.Other {
 			key, group := it.UnitKey, it.Group
 			if key == "" {
@@ -573,6 +612,7 @@ func (t *T) units(l *Library) {
 			}
 			for _, o := range objs {
 				addObj(u, o)
+				bound[o] = append(bound[o], said{u, it.Conn})
 			}
 		}
 	}

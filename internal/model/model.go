@@ -15,6 +15,12 @@ const (
 	Other = "other"
 )
 
+// What a book is, when it is not printed on paper.
+const (
+	Audiobook = "audiobook"
+	Comic     = "comic"
+)
+
 func P[T any](v T) *T { return &v }
 
 type JobFile struct {
@@ -168,6 +174,7 @@ type Item struct {
 	Conn       string            `json:"conn"`
 	ID         string            `json:"id"`
 	Kind       string            `json:"kind"`
+	Form       string            `json:"form,omitempty"` // of a book: audiobook or comic
 	Name       string            `json:"name"`
 	Year       int               `json:"year,omitempty"`
 	IDs        map[string]string `json:"ids,omitempty"`

@@ -1211,7 +1211,7 @@ func (x *planner) steps(jobs []*JobN) {
 			s.Title, s.Name = q.Obj.Ts[0].Key, q.Obj.Ts[0].Name
 		}
 		for _, src := range l.W.Sources {
-			if src.Family == "player" && src.Host == q.Host && src.Snap != nil && x.hows[q.Obj].Refresh {
+			if src.Family == "player" && !still[src.Kind] && src.Host == q.Host && src.Snap != nil && x.hows[q.Obj].Refresh {
 				back := model.Back(src.Mappings, q.Path)
 				for _, sec := range src.Snap.Sections {
 					for _, sp := range sec.Paths {
@@ -1404,3 +1404,6 @@ func (x *planner) seal() {
 	h := sha256.Sum256(b)
 	p.Digest = hex.EncodeToString(h[:])
 }
+
+// still are the ones that are read straight from the disk, so there is nobody to tell that something has gone.
+var still = map[string]bool{"books": true, "calibre": true}

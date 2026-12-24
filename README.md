@@ -44,7 +44,8 @@ curl -fsSL https://github.com/ispacecase/outtakarr/releases/latest/download/inst
 
 - **Torrents and Usenet:** qBittorrent, Transmission, Deluge, rTorrent, ruTorrent, µTorrent, BiglyBT, SABnzbd, NZBGet
 - **Collection managers, for movies, shows, music and books:** Radarr, Sonarr, Lidarr, Readarr, Whisparr
-- **Media servers:** Plex, Jellyfin, Emby
+- **Movies, shows and music:** Plex, Jellyfin, Emby
+- **Books, audiobooks and comics:** Audiobookshelf, Kavita, Komga, Calibre and Calibre-Web, or just a folder
 - **Requests and watch history:** Seerr, Overseerr, Jellyseerr, Tautulli, Jellystat
 - **Something else?** [You can still connect it](docs/adding-a-service.md)
 

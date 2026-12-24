@@ -59,15 +59,25 @@ export const when = t => new Date(t).toLocaleString(undefined, { day: 'numeric',
 
 // A cover starts as a plain sleeve with the title set on it. The real poster slides in over that once it arrives, and
 // if there is none, the sleeve is the cover.
-export function cover(row, title, wide) {
-  const i = row && row !== 't:' ? h('img', { alt: '', loading: 'lazy', decoding: 'async', onload: () => i.classList.add('in'), onerror: () => i.remove() }) : null;
-  const c = h('span', { class: 'cover' }, wide ? h('span', { class: 'film' }, title) : null, i);
-  if (i) i.src = 'api/art?row=' + encodeURIComponent(row);
+// What it looks like follows from what it is: a film comes in a case, a record in a jewel box, a book has a spine to
+// open, a comic has staples.
+export const shape = x => !x ? '' : x.of ? x.of : x.kind === 'book' ? x.form || 'pages' : { movie: 'disc' + (x.resolution > 1080 ? ' uhd' : x.resolution && x.resolution < 720 ? ' dvd' : ''), show: 'set', music: 'cd' }[x.kind] || '';
+export const did = x => x?.kind === 'book' ? x.form === 'audiobook' ? 'heard' : 'read' : x?.kind === 'music' ? 'heard' : 'played'; // "Nobody has read it"
+export function cover(row, title, wide, x) {
+  const i = row && row !== 't:' ? h('img', { alt: '', loading: 'lazy', decoding: 'async', onload: () => i.classList.add('in'), onerror: () => { i.remove(); cloth(c, title); } }) : null;
+  const c = h('span', { class: ('cover ' + shape(x)).trim() }, wide ? h('span', { class: 'film' }, title) : null, i);
+  if (i) i.src = 'api/art?row=' + encodeURIComponent(row); else cloth(c, title);
   return c;
+}
+// With no picture of its own it is bound in cloth, in a color that is always the same for the same title.
+const cloths = ['#7a2e35', '#2f5148', '#2c4668', '#6b4a26', '#5a3a5e', '#8a5a2b', '#38505a', '#5f6b3a', '#883f2c', '#454a72'];
+export function clothOf(title = '') { let n = 7; for (const x of title) n = (n * 31 + x.codePointAt(0)) >>> 0; return cloths[n % cloths.length]; }
+function cloth(c, title) {
+  c.classList.add('cloth'); for (const e of [c, c.closest('.case')]) e?.style.setProperty('--c', clothOf(title));
 }
 export function fan(items, most = 5) { // a few covers, overlapping, to say "these"
   const seen = new Map(items.filter(x => x.row).map(x => [x.row, x]));
-  return h('span', { class: 'fan', 'aria-hidden': 'true' }, [...seen.values()].slice(0, most).map(x => cover(x.row, x.title)));
+  return h('span', { class: 'fan', 'aria-hidden': 'true' }, [...seen.values()].slice(0, most).map(x => cover(x.row, x.title, false, x)));
 }
 
 let hush;

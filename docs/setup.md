@@ -108,6 +108,10 @@ Use https there, since you sign in with a password.
 | Plex | Your token, from the address of “View XML” under a film's “Get info” |
 | Jellyfin | Dashboard, API keys, + |
 | Emby | Settings, Advanced, API keys |
+| Audiobookshelf | Settings, API Keys, as an administrator |
+| Kavita | Your account settings, the API key, as an administrator |
+| Komga | My account, API Keys, as an administrator |
+| Calibre | The library folder, the one with `metadata.db`. With Calibre-Web, its `app.db` too |
 | qBittorrent, Transmission, Deluge, ruTorrent | What you sign in with. Deluge needs the web password |
 | rTorrent | Its XML-RPC address, often ending in `/RPC2`, or its socket |
 | µTorrent | Preferences, Advanced, Web UI has to be on |

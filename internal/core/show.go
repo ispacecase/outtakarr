@@ -16,7 +16,9 @@ type Spine struct {
 	Name  string   `json:"name"`
 	More  int      `json:"more,omitempty"` // how many others are tied to it
 	Kind  string   `json:"kind"`
+	Form  string   `json:"form,omitempty"` // of a book: audiobook or comic
 	Year  int      `json:"year,omitempty"`
+	Res   int      `json:"resolution,omitempty"`
 	Bytes int64    `json:"bytes"` // what it takes up here; for one that can go, exactly what comes back
 	Ready bool     `json:"ready"`
 	Score float64  `json:"score"`
@@ -67,7 +69,7 @@ func (e *Engine) ShelvesFor(l *Library) []Shelf {
 				continue
 			}
 			if s.Name == "" {
-				s.Name, s.Kind, s.Year, s.Art = r.Title, r.Kind, r.Year, arts[artID(t.Key)]
+				s.Name, s.Kind, s.Form, s.Year, s.Art, s.Res = r.Title, r.Kind, r.Form, r.Year, arts[artID(t.Key)], r.Res
 			}
 			s.Rows = append(s.Rows, r.Key)
 			s.Score += r.Score / float64(len(c))

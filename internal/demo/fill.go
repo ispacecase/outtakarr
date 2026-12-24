@@ -182,15 +182,20 @@ func Fill(e *core.Engine, w *World, films []string) {
 			w.Disk.Total[p] = used[p] + spare*GiB + 100*GiB + 42*GiB
 		}
 	})
+	shelves(w)
 	evenings(w)
 	s := e.Settings()
 	s.Roots[0].Label, s.Roots[1].Label = "Film downloads", "Films"
-	s.Roots = append(s.Roots, fsx.Root{ID: "dl2", Host: "demo", Label: "Show downloads", Path: "/demo/b/downloads", Purpose: "downloads", Ident: "demo"}, fsx.Root{ID: "lib2", Host: "demo", Label: "Shows", Path: "/demo/b/library", Purpose: "library", Ident: "demo"})
-	s.People = []core.Person{{ID: "ada", Name: "Ada", Counts: true, Accounts: []string{"plex-demo|u1", "seerr-demo|7"}}, {ID: "ben", Name: "Ben", Counts: true, Accounts: []string{"plex-demo|u2", "seerr-demo|8"}}}
+	s.Roots = append(s.Roots, fsx.Root{ID: "dl2", Host: "demo", Label: "Show downloads", Path: "/demo/b/downloads", Purpose: "downloads", Ident: "demo"}, fsx.Root{ID: "lib2", Host: "demo", Label: "Shows", Path: "/demo/b/library", Purpose: "library", Ident: "demo"}, fsx.Root{ID: "music", Host: "demo", Label: "Music", Path: music, Purpose: "library", Ident: "demo"}, fsx.Root{ID: "books", Host: "demo", Label: "Books", Path: books, Purpose: "library", Ident: "demo"})
+	s.People = []core.Person{{ID: "ada", Name: "Ada", Counts: true, Accounts: []string{"plex-demo|u1", "books-demo|b1", "seerr-demo|7"}}, {ID: "ben", Name: "Ben", Counts: true, Accounts: []string{"plex-demo|u2", "books-demo|b2", "seerr-demo|8"}}}
 	s.Automatic = core.Automation{Mode: "suggest", Rules: []core.AutoRule{{ID: "r1", Name: "When the films drive gets tight", Pool: "demo/A", LowPct: 5, TargetPct: 6, MaxItems: 4, MaxBytes: 400 * GiB, WaitHours: 72, CoolHours: 24, Manager: "unmonitor"}}}
 	e.SaveSettings(s)
 	e.SaveConn(adapter.Conn{ID: "sonarr-demo", Kind: "sonarr", Name: "Sonarr (demo)", Host: "demo", URL: "http://demo.invalid"})
+	e.SaveConn(adapter.Conn{ID: "books-demo", Kind: "audiobookshelf", Name: "Audiobookshelf (demo)", Host: "demo", URL: "http://demo.invalid"})
 	e.SaveConn(adapter.Conn{ID: "seerr-demo", Kind: "seerr", Name: "Seerr (demo)", Host: "demo", URL: "http://demo.invalid"})
+	for i, u := range []string{"you", "ben"} {
+		e.DB.Put("light", u, core.Light{ID: u, Accts: []string{fmt.Sprint("plex-demo|u", i+1), fmt.Sprint("books-demo|b", i+1)}, To: []string{"*"}})
+	}
 	past(e, w)
 	e.SyncAll(context.Background())
 	e.Automate(context.Background())

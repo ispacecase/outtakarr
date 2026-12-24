@@ -37,6 +37,7 @@ type Stone struct {
 	Name  string `json:"name"`
 	Year  int    `json:"year,omitempty"`
 	Kind  string `json:"kind,omitempty"`
+	Form  string `json:"form,omitempty"`  // of a book: audiobook or comic
 	Look  string `json:"look,omitempty"`  // what to draw for something without a cover: cassette, record, book, ticket…
 	When  string `json:"when,omitempty"`  // in their words: summer of 1987
 	Note  string `json:"note,omitempty"`  // in their words
@@ -145,7 +146,7 @@ func (e *Engine) SaveTrail(login string, x Trail) (*Trail, error) {
 			if w == nil {
 				return nil, errors.New("one of those is not here to be put on a trail")
 			}
-			s.Work, s.Name, s.Year, s.Kind, s.Look = w.ID, w.Name, w.Year, w.Kind, ""
+			s.Work, s.Name, s.Year, s.Kind, s.Form, s.Look = w.ID, w.Name, w.Year, w.Kind, w.Form, ""
 			seen[w.ID] = true
 		} else if s.Name = strings.TrimSpace(s.Name); s.Name == "" && s.Note == "" {
 			continue
@@ -259,7 +260,7 @@ func (e *Engine) lore(login string) map[string]lore {
 		} else if first[w.ID].IsZero() {
 			continue // somebody else's evening, and nothing on the drive: not for these eyes
 		}
-		x := lore{Stone: Stone{Work: w.ID, Name: w.Name, Year: w.Year, Kind: w.Kind, Color: arts[w.Art]}, ties: w.ties(), at: first[w.ID]}
+		x := lore{Stone: Stone{Work: w.ID, Name: w.Name, Year: w.Year, Kind: w.Kind, Form: w.Form, Color: arts[w.Art]}, ties: w.ties(), at: first[w.ID]}
 		if x.id = w.ID; first[w.ID].IsZero() {
 			x.Work = "t:" + w.Key // or it would say that somebody else played it
 		}
@@ -279,7 +280,7 @@ func (e *Engine) lore(login string) map[string]lore {
 			continue
 		}
 		w := t.work()
-		x := lore{Stone: Stone{Work: "t:" + t.Key, Name: t.Name, Year: t.Year, Kind: t.Kind, Row: "t:" + t.Key, Color: arts[artID(t.Key)]}, ties: w.ties()}
+		x := lore{Stone: Stone{Work: "t:" + t.Key, Name: t.Name, Year: t.Year, Kind: t.Kind, Form: t.form(), Row: "t:" + t.Key, Color: arts[artID(t.Key)]}, ties: w.ties()}
 		if a := added["t:"+t.Key]; a != nil {
 			x.at = *a
 		}

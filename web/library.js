@@ -1,5 +1,5 @@
 // The library as a list: everything known, to sort, narrow, group and choose from.
-import { h, put, api, bytes, many, ago, saved, sheet, cover, up, oops, say } from './lib.js';
+import { h, put, api, bytes, many, ago, saved, sheet, cover, did, up, oops, say } from './lib.js';
 import { openTitle } from './title.js';
 import { review } from './review.js';
 import { cols, filters, another } from './filters.js';
@@ -14,7 +14,7 @@ const show = {
   protected: r => r.reasons?.length ? 'Yes' : 'No', protectedBy: r => r.reasons?.map(x => x.text).join('; ') || 'Nothing', pool: r => r.pools?.join(', '), client: r => r.clients?.join(', ') || 'None', category: r => r.category?.join(', ') || 'None', state: r => r.state?.join(', ') || 'No download', audio: r => r.audio?.join(', '), episodes: r => r.episodes || null, year: r => r.year || null, score: r => Math.round(r.score), ready: r => yn(r.ready), freeleech: r => yn(r.freeleech),
 };
 // On a phone a row is one plain sentence instead of a line of unlabelled numbers.
-const line = r => [r.watchedAll ? 'Everyone has played it' : r.watchedAny ? 'Some have played it' : r.watchedAny === false ? 'Nobody has played it' : 'Not known who played it', r.ratio == null ? null : `ratio ${r.ratio.toFixed(2)}`, r.done ? `${ago(r.done).replace(' ago', '')} old` : null, r.back != null && r.back < r.size * .95 ? `${bytes(r.back)} would come back` : null].filter(Boolean).join(', ') + '. ' + (r.ready ? 'Can go.' : r.ready === false ? 'Stays: ' + (r.reasons?.[0]?.text || 'it still has to be shared for a while') : 'Not sure it can go.');
+const line = r => [r.watchedAll ? `Everyone has ${did(r)} it` : r.watchedAny ? `Some have ${did(r)} it` : r.watchedAny === false ? `Nobody has ${did(r)} it` : `Not known who ${did(r)} it`, r.ratio == null ? null : `ratio ${r.ratio.toFixed(2)}`, r.done ? `${ago(r.done).replace(' ago', '')} old` : null, r.back != null && r.back < r.size * .95 ? `${bytes(r.back)} would come back` : null].filter(Boolean).join(', ') + '. ' + (r.ready ? 'Can go.' : r.ready === false ? 'Stays: ' + (r.reasons?.[0]?.text || 'it still has to be shared for a while') : 'Not sure it can go.');
 const right = new Set(['size', 'back', 'ratio', 'uploaded', 'percent', 'score', 'seeders', 'links', 'copies', 'episodes', 'year', 'resolution']);
 
 let open = false, q = { level: 'title', sort: 'size', desc: true, q: '', group: '', filter: null }, columns = saved.get('cols', plain), chosen = new Map(), view = 'all', views = [];
@@ -71,7 +71,7 @@ export async function library(main, ctx) {
       columns.map(k => h('th', { class: right.has(k) ? 'r' : '', 'aria-sort': q.sort === k ? (q.desc ? 'descending' : 'ascending') : null }, h('button', { onclick: () => set({ sort: k, desc: q.sort === k ? !q.desc : true }) }, cols[k], q.sort === k ? (q.desc ? ' ↓' : ' ↑') : ''))))),
       h('tbody', {}, rows.map((r, i) => [starts.has(i) ? h('tr', { class: 'grouprow' }, h('td', { colspan: columns.length + 1 }, `${starts.get(i).name} `, h('span', { class: 'soft' }, `${many(starts.get(i).count, 'row')}, ${bytes(starts.get(i).size)}`))) : null,
         h('tr', { class: chosen.has(r.key) ? 'on' : '' }, op ? h('td', { class: 'sel' }, h('input', { type: 'checkbox', 'aria-label': 'Choose ' + r.name, checked: chosen.has(r.key), onchange: e => { e.target.checked ? chosen.set(r.key, r) : chosen.delete(r.key); table(); } })) : null,
-          columns.map((k, n) => k === 'title' ? h('td', { class: 'ttl' }, h('button', { class: 'thumb', tabindex: -1, 'aria-hidden': 'true', onclick: () => openTitle(r.key, ctx) }, cover(r.key, r.title)), h('div', { class: 'name film' }, h('button', { onclick: () => openTitle(r.key, ctx) }, r.level === 'title' ? r.title : r.name)), h('div', { class: 'soft small' }, [r.level !== 'title' && r.title !== r.name ? r.title : null, r.year || null, r.sub].filter(Boolean).join(', '))) : cell(r, k, n)), h('td', { class: 'line' }, line(r)))]))),
+          columns.map((k, n) => k === 'title' ? h('td', { class: 'ttl' }, h('button', { class: 'thumb', tabindex: -1, 'aria-hidden': 'true', onclick: () => openTitle(r.key, ctx) }, cover(r.key, r.title, false, r)), h('div', { class: 'name film' }, h('button', { onclick: () => openTitle(r.key, ctx) }, r.level === 'title' ? r.title : r.name)), h('div', { class: 'soft small' }, [r.level !== 'title' && r.title !== r.name ? r.title : null, r.year || null, r.sub].filter(Boolean).join(', '))) : cell(r, k, n)), h('td', { class: 'line' }, line(r)))]))),
       rows.length < total ? h('p', { class: 'bar' }, h('button', { class: 'btn', onclick: () => load(true) }, `Show more (${rows.length} of ${total.toLocaleString()})`)) : null);
     if (!op) return;
     ctx.tray(chosen.size ? [h('div', {}, h('b', {}, many(chosen.size, 'chosen', 'chosen')), h('div', { class: 'soft small' }, `${bytes([...chosen.values()].reduce((n, r) => n + (r.size || 0), 0))} on paper`)),

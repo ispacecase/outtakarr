@@ -50,7 +50,7 @@ export async function shelf(main, ctx) {
 
   function card(s, ready) {
     const reasons = why(s), c = h('div', { class: 'card', style: { '--c': s.art || null, '--d': Math.max(2, Math.min(15, Math.sqrt(s.bytes / G) * 1.7)) + 'px' } },
-      h('button', { class: 'case', 'aria-label': `${s.name}${s.year ? ', ' + s.year : ''}, ${bytes(s.bytes)}. Look closer`, onclick: () => openTitle(id(s), ctx) }, cover(id(s), s.name, true)),
+      h('button', { class: 'case', 'aria-label': `${s.name}${s.year ? ', ' + s.year : ''}, ${bytes(s.bytes)}. Look closer`, onclick: () => openTitle(id(s), ctx) }, cover(id(s), s.name, true, s)),
       ready ? h('button', { class: 'take', onclick: () => { said.set(id(s), !taken().includes(s)); paint(); } }) : null,
       h('p', { class: 'film' }, s.name, s.more ? h('span', { class: 'soft' }, ` and ${many(s.more, 'other')} sharing its files`) : null),
       h('p', { class: 'cap' }, h('b', {}, bytes(s.bytes)), up(reasons.slice(0, ready ? 2 : 1).join(', ')).replace(/\.$/, '')));

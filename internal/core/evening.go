@@ -23,6 +23,7 @@ import (
 type Work struct {
 	ID     string            `json:"id"`
 	Kind   string            `json:"kind"`
+	Form   string            `json:"form,omitempty"` // of a book: audiobook or comic
 	Name   string            `json:"name"`
 	Year   int               `json:"year,omitempty"`
 	IDs    map[string]string `json:"ids,omitempty"`
@@ -246,7 +247,7 @@ func (t *T) work() Work {
 			ids[s] = id
 		}
 	}
-	return Work{Kind: t.Kind, Name: t.Name, Year: t.Year, IDs: ids, Key: t.Key, Motifs: t.about(), Ties: t.ties()}
+	return Work{Kind: t.Kind, Form: t.form(), Name: t.Name, Year: t.Year, IDs: ids, Key: t.Key, Motifs: t.about(), Ties: t.ties()}
 }
 
 // part is what an evening with one item is about: an episode, an album, or the whole thing.
@@ -455,6 +456,7 @@ type Dare struct {
 	Name  string    `json:"name"`
 	Year  int       `json:"year,omitempty"`
 	Kind  string    `json:"kind"`
+	Form  string    `json:"form,omitempty"` // of a book: audiobook or comic
 	Row   string    `json:"row"`
 	In    string    `json:"in"`
 	From  time.Time `json:"-"`
@@ -521,11 +523,14 @@ func (e *Engine) Dare(login, acct string) (*Dare, error) {
 	m.Unlock()
 	var ts []*T
 	for _, t := range l.Ts {
-		if t.Priv || now.Sub(last[t.Key]) < 7*24*time.Hour || taken[t.Key] || len(t.Objs) == 0 || t.Kind == model.Book {
+		if t.Priv || now.Sub(last[t.Key]) < 7*24*time.Hour || taken[t.Key] || len(t.Objs) == 0 {
 			continue
 		}
 		for _, i := range t.Items {
 			if i.Conn == us[at].Conn {
+				if _, seen := i.Watch[us[at].ID]; t.Kind == model.Book && !seen {
+					break // that program only says what the owner of its key is reading, so this could never be noticed
+				}
 				ts = append(ts, t)
 				break
 			}
@@ -540,7 +545,7 @@ func (e *Engine) Dare(login, acct string) (*Dare, error) {
 		n++
 	}
 	t := ts[rand.IntN(max(1, n))]
-	d := &Dare{Key: t.Key, Name: t.Name, Year: t.Year, Kind: t.Kind, Row: "t:" + t.Key, Acct: acct, Who: us[at].Name, In: l.W.name(us[at].Conn), From: now, Until: now.Add(dareFor)}
+	d := &Dare{Key: t.Key, Name: t.Name, Year: t.Year, Kind: t.Kind, Form: t.form(), Row: "t:" + t.Key, Acct: acct, Who: us[at].Name, In: l.W.name(us[at].Conn), From: now, Until: now.Add(dareFor)}
 	m.Lock()
 	m.dares[login] = d
 	m.Unlock()
