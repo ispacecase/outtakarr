@@ -68,6 +68,8 @@ func serve(args []string) error {
 	}
 	ctx, end := context.WithCancel(context.Background())
 	defer end()
+	s := &server.Server{E: e, Web: page(), Base: h.Base, Version: version, Was: isLink(share(oldName)), Used: func() { os.Remove(h.at("setup-code")) }}
+	s.Belong()
 	if err := e.Start(ctx); err != nil {
 		return err
 	}
@@ -75,7 +77,6 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
-	s := &server.Server{E: e, Web: page(), Base: h.Base, Version: version, Was: isLink(share(oldName)), Used: func() { os.Remove(h.at("setup-code")) }}
 	if us, err := store.All[server.User](db, "user"); err == nil && len(us) == 0 {
 		if s.Code, err = h.newCode(); err != nil {
 			return err
@@ -85,6 +86,7 @@ func serve(args []string) error {
 		os.Remove(h.at("setup-code"))
 	}
 	go e.Live(ctx)
+	go s.Stay(ctx)
 	os.Remove(h.at(unproven))
 	log.Printf("version %s is at %s", version, h.url())
 	return listen(l, s.Handler())

@@ -172,6 +172,61 @@ func (s *DB) Get(kind, id string, v any) error {
 	return unpack(b, v)
 }
 
+// Doc is a document as it is, and when it was last written.
+type Doc struct {
+	At   time.Time
+	Body json.RawMessage
+}
+
+func plain(b []byte) (json.RawMessage, error) { var r json.RawMessage; return r, unpack(b, &r) }
+
+// One reads a document as it is. One that is not there has no body.
+func (s *DB) One(kind, id string) (d Doc, err error) {
+	var b []byte
+	var at int64
+	if err = s.db.QueryRow("select body, at from docs where kind=? and id=?", kind, id).Scan(&b, &at); errors.Is(err, sql.ErrNoRows) {
+		return d, nil
+	} else if err != nil {
+		return d, err
+	}
+	d.At = time.UnixMilli(at).UTC()
+	d.Body, err = plain(b)
+	return d, err
+}
+
+// Raw reads every document of a kind as it is.
+func (s *DB) Raw(kind string) (map[string]Doc, error) {
+	rows, err := s.db.Query("select id, body, at from docs where kind=?", kind)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]Doc{}
+	for rows.Next() {
+		var id string
+		var b []byte
+		var at int64
+		if err := rows.Scan(&id, &b, &at); err != nil {
+			return nil, err
+		}
+		p, err := plain(b)
+		if err != nil {
+			return nil, err
+		}
+		out[id] = Doc{time.UnixMilli(at).UTC(), p}
+	}
+	return out, rows.Err()
+}
+
+// PutAt writes a document that was made at another moment, on another copy.
+func (s *DB) PutAt(kind, id string, v any, at time.Time) error {
+	if err := s.Put(kind, id, v); err != nil || at.IsZero() || at.After(time.Now()) {
+		return err
+	}
+	_, err := s.db.Exec("update docs set at=? where kind=? and id=?", at.UnixMilli(), kind, id)
+	return err
+}
+
 func (s *DB) Del(kind, id string) error {
 	_, err := s.db.Exec("delete from docs where kind=? and id=?", kind, id)
 	return err

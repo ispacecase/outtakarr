@@ -425,6 +425,9 @@ func (s *Server) saveSettings(c *call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if c.Who.Copy { // what it may touch, and who it writes to, is only decided at home
+		x.Roots, x.Notify = old.Roots, old.Notify
+	}
 	if err := x.Protect.Check(); err != nil {
 		return nil, bad("%s", err)
 	}

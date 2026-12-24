@@ -40,6 +40,7 @@ type Server struct {
 	hashing chan struct{}
 	easel   chan struct{}
 	plexing slips
+	copies  copies
 }
 
 type call struct {
@@ -80,7 +81,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	for k, r := range rs {
 		m, p, _ := strings.Cut(k, " ")
-		mux.HandleFunc(m+" /api/"+p, s.serve(m, r))
+		mux.HandleFunc(m+" /api/"+p, s.serve(m, s.across(m, p, r)))
 	}
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		send(w, 404, map[string]string{"error": "there is nothing at that address"})
@@ -147,12 +148,18 @@ func (s *Server) serve(method string, rt route) http.HandlerFunc {
 				send(w, 500, map[string]string{"error": "something went wrong inside Outtakarr; the log has more"})
 			}
 		}()
+		if strings.HasPrefix(r.Header.Get("Authorization"), "Copy ") {
+			w.Header().Set("X-Outtakarr-Home", s.homeID()) // so the other copy knows who answers
+		}
 		switch {
 		case method != "GET" && !ownPage(r):
 			send(w, 403, map[string]string{"error": "this must come from Outtakarr's own page, or use a token"})
 			return
 		case rt.min > 0 && c.Who == nil:
 			send(w, 401, map[string]string{"error": "sign in first"})
+			return
+		case c.Who != nil && c.Who.Copy && !forCopies[method+" "+strings.TrimPrefix(r.URL.Path, "/api/")]:
+			send(w, 403, map[string]string{"error": "that can only be done at home, on the copy next to your files"})
 			return
 		case rt.min > 0 && c.Who.Level < rt.min:
 			send(w, 403, map[string]string{"error": "your account is not allowed to do that"})
@@ -540,7 +547,7 @@ func (s *Server) routes() map[string]route {
 				key = x.T.Key
 			}
 			s.easel <- struct{}{} // a wall of covers must not flood the programs they come from
-			b, err := s.E.Cover(c.Context(), key)
+			b, err := s.cover(c, key)
 			<-s.easel
 			if err != nil {
 				return nil, fail{404, err.Error(), nil}
@@ -756,6 +763,7 @@ func (s *Server) routes() map[string]route {
 	maps.Copy(m, s.plexRoutes())
 	maps.Copy(m, s.gameRoutes())
 	maps.Copy(m, s.tellerRoutes())
+	maps.Copy(m, s.linkRoutes())
 	return m
 }
 
@@ -805,7 +813,7 @@ func (s *Server) me(c *call) (any, error) {
 	o := map[string]any{"version": s.Version, "demo": s.Open, "was": s.Was, "fresh": !s.Open && len(s.users()) == 0}
 	if c.Who != nil {
 		set := s.E.Settings()
-		o["name"], o["role"], o["setup"] = c.Who.Name, c.Who.Role, !set.SetupDone
+		o["name"], o["role"], o["setup"], o["away"] = c.Who.Name, c.Who.Role, !set.SetupDone, s.E.IsAway()
 		if c.Who.Level >= Operator { // what a cleanup starts from
 			o["how"], o["binDays"] = set.How, set.BinDays
 		}

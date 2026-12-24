@@ -29,7 +29,13 @@ func (s *Server) world(ctx context.Context, me string, h *town.House, hands bool
 		}
 	}
 	w.Can = func(key, what string) bool {
-		if key == "" || what == "clip" && reel.Tool() == "" && !s.Open {
+		if key == "" {
+			return false
+		}
+		if b := s.bond(); b != nil {
+			return !b.Gone && !s.homeDown() && (what != "clip" || b.Tool) && len(s.E.Reals(me, key, what)) > 0
+		}
+		if what == "clip" && reel.Tool() == "" && !s.Open {
 			return false
 		}
 		for _, r := range s.E.Reals(me, key, what) {
@@ -40,26 +46,45 @@ func (s *Server) world(ctx context.Context, me string, h *town.House, hands bool
 		return false
 	}
 	w.Page = func(key, seed string) string {
+		if b := s.bond(); b != nil {
+			return s.wordsFromHome(ctx, b, "page", key, seed)
+		}
 		l, err := s.leaf(ctx, me, key, seed)
 		if err != nil || len(l.Text) == 0 {
 			return ""
 		}
 		return strings.Join(l.Text, "\n")
 	}
-	w.Line = func(key, seed string) string { return s.line(ctx, me, key, seed) }
-	if s.game(me).F["signed"] != "" {
-		mates := s.housemates(me)
-		for _, k := range slices.Sorted(maps.Keys(mates)) {
-			if o := tale.Signed(mates[k], s.game(k), h.Now); o != nil {
-				w.Others = append(w.Others, *o)
-			}
+	w.Line = func(key, seed string) string {
+		if b := s.bond(); b != nil {
+			return s.wordsFromHome(ctx, b, "line", key, seed)
 		}
+		return s.line(ctx, me, key, seed)
 	}
+	w.Others = s.others(me, h.Now)
 	w.Harbour = s.E.Harbour(me, hands)
 	w.Harbour.Leave(h.Hides)
 	w.Fits = func(n int) []town.Bill { return h.Fit(n, nil) }
 	w.Fortune = func(q string) *town.Fortune { return h.Fortune(q, nil) }
 	return w
+}
+
+// others are those who signed the guest book, for somebody who did.
+func (s *Server) others(me string, now time.Time) (out []tale.Other) {
+	if s.game(me).F["signed"] == "" {
+		return nil
+	}
+	if s.E.IsAway() {
+		s.E.DB.Get("here", "others", &out)
+		return out
+	}
+	mates := s.housemates(me)
+	for _, k := range slices.Sorted(maps.Keys(mates)) {
+		if o := tale.Signed(mates[k], s.game(k), now); o != nil {
+			out = append(out, *o)
+		}
+	}
+	return out
 }
 
 func (s *Server) leaf(ctx context.Context, me, key, seed string) (*reel.Leaf, error) {
@@ -157,12 +182,8 @@ func (s *Server) visit(c *call, zone string) *town.House {
 // about is who else is out for a walk. Only those who signed the guest book, and only told to those who did.
 func (s *Server) about(me string, now time.Time) []map[string]string {
 	out := []map[string]string{}
-	if s.game(me).F["signed"] == "" {
-		return out
-	}
-	mates := s.housemates(me)
-	for _, k := range slices.Sorted(maps.Keys(mates)) {
-		if o := tale.Signed(mates[k], s.game(k), now); o != nil && o.Place != "" {
+	for _, o := range s.others(me, now) {
+		if o.Place != "" {
 			out = append(out, map[string]string{"name": o.Name, "at": o.Place})
 		}
 	}
@@ -346,6 +367,9 @@ func (s *Server) media(c *call) (any, error) {
 	}
 	if t == nil {
 		return nil, fail{404, "that is not here", nil}
+	}
+	if b := s.bond(); b != nil {
+		return nil, s.fromHome(c, b, kind, key, seed)
 	}
 	if kind == "page" {
 		l, err := s.leaf(c.Context(), me, key, seed)

@@ -40,6 +40,8 @@ type Session struct {
 	User  string    `json:"user"`
 	Name  string    `json:"name,omitempty"` // tokens only
 	Role  string    `json:"role,omitempty"` // tokens only
+	Seen  time.Time `json:"seen,omitzero"`  // links only: when the other copy was last here
+	Look  bool      `json:"look,omitempty"` // links only: it may look, and not clean up
 	Until time.Time `json:"until"`
 	Made  time.Time `json:"made"`
 }
@@ -87,6 +89,7 @@ type who struct {
 	Level              int
 	Session            string
 	hash               string // of the password that let them in
+	Copy               bool   // it is their other copy that asks
 }
 
 func (s *Server) users() []User { us, _ := store.All[User](s.E.DB, "user"); return us }
@@ -145,7 +148,9 @@ func (s *Server) who(r *http.Request) *who {
 	}
 	tok, bearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	kind := "token"
-	if !bearer {
+	if t, copy := strings.CutPrefix(r.Header.Get("Authorization"), "Copy "); copy {
+		tok, kind = t, "link"
+	} else if !bearer {
 		c, err := r.Cookie(s.cookie(r))
 		if err != nil { // signed in before the app was renamed
 			c, err = r.Cookie("reclaimarr")
@@ -162,6 +167,9 @@ func (s *Server) who(r *http.Request) *who {
 	u, ok := s.user(x.User)
 	if !ok {
 		return nil
+	}
+	if kind == "link" {
+		return s.linked(r, x, u)
 	}
 	w := &who{Name: u.Name, Role: u.Role, Person: u.Person, Level: roles[u.Role], Session: x.ID, hash: u.Hash}
 	if kind == "session" {
@@ -193,7 +201,7 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request, u User) error {
 }
 
 func (s *Server) dropSessions(user, except string) {
-	for _, k := range []string{"session", "token"} {
+	for _, k := range []string{"session", "token", "link"} {
 		xs, _ := store.All[Session](s.E.DB, k)
 		for _, x := range xs {
 			if x.User == strings.ToLower(user) && x.ID != except {
@@ -214,7 +222,7 @@ func addr(r *http.Request) string {
 // ownPage says whether a change came from our own page. Other sites cannot add this header, and the origin is
 // checked as well. Tools using a token do not carry cookies, so nobody can borrow them.
 func ownPage(r *http.Request) bool {
-	if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+	if a := r.Header.Get("Authorization"); strings.HasPrefix(a, "Bearer ") || strings.HasPrefix(a, "Copy ") {
 		return true
 	}
 	if r.Header.Get("X-Outtakarr") == "" && r.Header.Get("X-Reclaimarr") == "" { // the second is from before the app was renamed

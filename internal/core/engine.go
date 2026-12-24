@@ -52,6 +52,7 @@ type Engine struct {
 	streamX  map[string]string
 	lib      *Library
 	busy     map[string]bool
+	doubts   map[string]int  // how often
 	unsure   map[string]bool // connections of which it is not certain that the people in them are who they were; also in the database
 	building sync.Mutex
 	taking   sync.Mutex // one answer is taken in at a time, and never while its connection is being changed
@@ -64,13 +65,16 @@ type Engine struct {
 
 	mem memory // the evenings
 
+	away    atomic.Bool // see Hold
+	wishing sync.Mutex
+
 	tasting   sync.Mutex // one try at a time
 	shrinking sync.Mutex // the record of something being made smaller is being changed
 	watched   time.Time  // when it was last asked whether somebody is watching
 }
 
 func NewEngine(db *store.DB) (*Engine, error) {
-	e := &Engine{DB: db, Clock: func() time.Time { return time.Now().UTC() }, Make: adapter.New, ads: map[string]adapter.Adapter{}, hosts: map[string]fsx.FS{}, snaps: map[string]*model.Snapshot{}, trouble: map[string]string{}, hold: map[string]*model.Snapshot{}, ours: map[string]int{}, inv: map[string][]fsx.Entry{}, invAt: map[string]time.Time{}, streams: map[string][]model.Stream{}, streamX: map[string]string{}, busy: map[string]bool{}, unsure: map[string]bool{}}
+	e := &Engine{DB: db, Clock: func() time.Time { return time.Now().UTC() }, Make: adapter.New, ads: map[string]adapter.Adapter{}, hosts: map[string]fsx.FS{}, snaps: map[string]*model.Snapshot{}, trouble: map[string]string{}, hold: map[string]*model.Snapshot{}, ours: map[string]int{}, inv: map[string][]fsx.Entry{}, invAt: map[string]time.Time{}, streams: map[string][]model.Stream{}, streamX: map[string]string{}, busy: map[string]bool{}, unsure: map[string]bool{}, doubts: map[string]int{}}
 	e.Tell = func(k, t, x, who string, p bool) { e.tell(k, t, x, who, p, "") }
 	e.set = Defaults()
 	views := e.set.Views
@@ -96,6 +100,9 @@ func NewEngine(db *store.DB) (*Engine, error) {
 
 // Start loads the last good information and settles anything that was cut off.
 func (e *Engine) Start(ctx context.Context) error {
+	if e.IsAway() {
+		return e.LookAgain()
+	}
 	e.mu.Lock()
 	e.hosts["local"] = &fsx.Local{Roots: func() []fsx.Root { return e.rootsOf("local") }}
 	e.mu.Unlock()
@@ -103,6 +110,9 @@ func (e *Engine) Start(ctx context.Context) error {
 }
 
 func (e *Engine) Load(ctx context.Context) error {
+	if e.IsAway() {
+		return e.LookAgain()
+	}
 	cs, err := store.All[adapter.Conn](e.DB, "conn")
 	if err != nil {
 		return err
@@ -188,6 +198,9 @@ func (e *Engine) SaveSettings(x Settings) error {
 
 // Change is the only way settings change: one at a time, each starting from what the last one left.
 func (e *Engine) Change(f func(s *Settings) error) error {
+	if e.IsAway() {
+		return ErrAway
+	}
 	e.setting.Lock()
 	defer e.setting.Unlock()
 	s := e.Settings()
@@ -229,6 +242,9 @@ func (e *Engine) Conn(id string) (adapter.Conn, bool) {
 }
 
 func (e *Engine) SaveConn(c adapter.Conn) error {
+	if e.IsAway() {
+		return ErrAway
+	}
 	e.taking.Lock()
 	defer e.taking.Unlock()
 	if err := e.doubt(c.ID); err != nil { // until its next answer nobody knows whether it is still the same server
@@ -274,6 +290,9 @@ func (e *Engine) Lib() *Library { e.mu.RLock(); defer e.mu.RUnlock(); return e.l
 
 // look reads folder health and free space from every machine.
 func (e *Engine) look(ctx context.Context) []fsx.RootInfo {
+	if e.IsAway() {
+		return e.oldRoots()
+	}
 	e.looking.Lock()
 	defer e.looking.Unlock()
 	e.mu.RLock()
@@ -519,6 +538,7 @@ func (e *Engine) doubt(id string) error {
 	}
 	e.mu.Lock()
 	e.unsure[id] = true
+	e.doubts[id]++
 	e.streams[id] = faceless(e.streams[id])
 	e.mu.Unlock()
 	return nil
@@ -779,6 +799,9 @@ func (e *Engine) Scan(ctx context.Context, root fsx.Root) error {
 
 // SyncAll refreshes everything and takes the storage samples trends are built from.
 func (e *Engine) SyncAll(ctx context.Context) {
+	if e.IsAway() {
+		return
+	}
 	var wg sync.WaitGroup
 	for _, c := range e.Conns() {
 		wg.Add(1)
@@ -804,7 +827,9 @@ func (e *Engine) SyncAll(ctx context.Context) {
 
 func (e *Engine) liveStreams(ctx context.Context) {
 	for _, c := range e.Conns() {
-		a := e.Adapter(c.ID)
+		e.mu.RLock()
+		a, then := e.ads[c.ID], e.doubts[c.ID]
+		e.mu.RUnlock()
 		p, ok := a.(adapter.Player)
 		if !ok || c.Off {
 			continue
@@ -817,7 +842,7 @@ func (e *Engine) liveStreams(ctx context.Context) {
 		if err != nil {
 			e.streamX[c.ID] = adapter.Redact(err.Error())
 		} else {
-			if e.unsure[c.ID] || e.ads[c.ID] != a {
+			if e.unsure[c.ID] || e.doubts[c.ID] != then { // asked of one server, and by now it may be another
 				ss = faceless(ss)
 			}
 			e.streams[c.ID] = ss
@@ -857,6 +882,9 @@ func (e *Engine) sample() {
 // fresh asks again about everything a selection touches, right before it is previewed or run.
 func (e *Engine) fresh(ctx context.Context, rows []string) *Library {
 	l := e.Lib()
+	if e.IsAway() {
+		return l
+	}
 	jobs, items, titles := map[string][]string{}, map[string][]string{}, map[string][]string{}
 	stat := map[string][]string{}
 	for _, r := range rows {
@@ -1063,6 +1091,9 @@ func (e *Engine) Preview(ctx context.Context, user string, c Choice) (*Plan, err
 }
 
 func (e *Engine) freeze(user string, p *Plan) (*Plan, error) {
+	if e.IsAway() {
+		return nil, ErrAway
+	}
 	p.ID, p.By, p.At = NewID(), user, e.Clock()
 	p.Expires = p.At.Add(planLife)
 	return p, e.DB.Put("plan", p.ID, p)
@@ -1076,6 +1107,9 @@ func (c Changed) Error() string {
 
 // Run carries out a frozen plan. It returns once the plan is accepted; the work continues in the background.
 func (e *Engine) Run(ctx context.Context, user, id string) (*Op, error) {
+	if e.IsAway() {
+		return nil, ErrAway
+	}
 	e.run.Lock()
 	ok := false
 	defer func() {

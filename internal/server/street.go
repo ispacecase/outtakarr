@@ -1,7 +1,10 @@
 package server
 
 import (
+	"maps"
+	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -18,6 +21,9 @@ func (c *call) mine() (string, error) {
 
 // alone saves the ceremony where only one account watches and only one person signs in.
 func (s *Server) alone(c *call) {
+	if s.E.IsAway() { // who watches with what is known at home
+		return
+	}
 	if a := s.E.Alone(); a != "" && c.Who.Level == Admin && c.Who.Login != "" && !s.Open && len(s.users()) == 1 {
 		if l := s.E.LightOf(c.Who.Login); len(l.Accts) == 0 {
 			s.E.Alight(c.Who.Login, a)
@@ -28,6 +34,10 @@ func (s *Server) alone(c *call) {
 // housemates are the others who sign in here, by the name their evenings go under.
 func (s *Server) housemates(login string) map[string]string {
 	out := map[string]string{}
+	if b := s.bond(); b != nil {
+		maps.Copy(out, b.Mates)
+		return out
+	}
 	for _, u := range s.users() {
 		if k := strings.ToLower(u.Name); k != login {
 			out[k] = u.Name
@@ -57,7 +67,7 @@ func (s *Server) streetRoutes() map[string]route {
 				n, _ := s.E.Conn(u.Conn)
 				free = append(free, acct{u.Key(), u.Name, n.Name})
 			}
-			return map[string]any{"unlit": free, "street": s.E.Street(me, core.Zone(c.URL.Query().Get("zone"))), "house": s.housemates(me), "now": s.E.Clock(), "ver": s.E.Ver.Load(), "one": s.E.Alone() != ""}, nil
+			return map[string]any{"unlit": free, "street": s.E.Street(me, core.Zone(c.URL.Query().Get("zone"))), "house": s.housemates(me), "now": s.E.Clock(), "ver": s.E.Ver.Load(), "one": s.E.Alone() != "", "away": s.E.IsAway()}, nil
 		}},
 		"GET street/art": {Viewer, func(c *call) (any, error) {
 			me, err := c.mine()
@@ -66,6 +76,9 @@ func (s *Server) streetRoutes() map[string]route {
 			}
 			f := s.E.WorkArt(me, c.URL.Query().Get("work"))
 			b, err := os.ReadFile(f)
+			if at := s.bond(); at != nil && f != "" && err != nil {
+				b, err = s.picture(c.Context(), at, "street/art?work="+url.QueryEscape(c.URL.Query().Get("work")), strings.TrimSuffix(filepath.Base(f), ".jpg"))
+			}
 			if f == "" || err != nil {
 				return nil, fail{404, "no cover is known for this", nil}
 			}

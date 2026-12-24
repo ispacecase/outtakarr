@@ -8,11 +8,11 @@ import (
 // Live keeps everything going until the context ends: refreshing, expiring, automation and posters on one beat, so
 // they never trip over each other, and the post on its own, so a slow mail server holds up nothing.
 func (e *Engine) Live(ctx context.Context) {
-	go beat(ctx, 5*time.Second, e.Post)
-	go beat(ctx, 3*time.Second, e.Shrink)
-	go beat(ctx, 20*time.Second, e.Listen)
+	go beat(ctx, 5*time.Second, e.here(e.Post))
+	go beat(ctx, 3*time.Second, e.here(e.Shrink))
+	go beat(ctx, 20*time.Second, e.here(e.Listen))
 	var last time.Time
-	beat(ctx, 10*time.Second, func(ctx context.Context) {
+	beat(ctx, 10*time.Second, e.here(func(ctx context.Context) {
 		if e.Clock().Sub(last) >= time.Duration(max(1, e.Settings().SyncMins))*time.Minute {
 			e.SyncAll(ctx)
 			last = e.Clock() // from the end, so a slow library is not refreshed without pause
@@ -26,7 +26,16 @@ func (e *Engine) Live(ctx context.Context) {
 		}
 		e.Follow(ctx)
 		e.Automate(ctx)
-	})
+	}))
+}
+
+// at home only: a copy that is away has nothing to look after
+func (e *Engine) here(f func(context.Context)) func(context.Context) {
+	return func(ctx context.Context) {
+		if !e.IsAway() {
+			f(ctx)
+		}
+	}
 }
 
 func beat(ctx context.Context, every time.Duration, f func(context.Context)) {
