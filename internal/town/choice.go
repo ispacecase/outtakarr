@@ -23,6 +23,7 @@ type Place struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	In   string `json:"in,omitempty"` // the program a library belongs to
+	Of   string `json:"of,omitempty"` // what a folder mostly holds; two of them are often called the same
 	N    int    `json:"n"`
 }
 
@@ -131,6 +132,7 @@ func (h *House) Places() []Place {
 		n["kind:"+x.Kind]++
 		for _, f := range x.From {
 			n[f]++
+			n[f+"|of|"+x.Kind]++
 		}
 	}
 	out := []Place{}
@@ -152,7 +154,7 @@ func (h *House) Places() []Place {
 	}
 	for _, r := range h.E.Lib().W.Roots {
 		if k := "root|" + r.ID; n[k] > 0 { // everybody may see this list, so not where on the machine it is
-			out = append(out, Place{ID: k, Name: path.Base(r.Path), In: "folder", N: n[k]})
+			out = append(out, Place{ID: k, Name: path.Base(r.Path), In: "folder", Of: plural(slices.MaxFunc([]string{model.Movie, model.Show, model.Music, model.Book}, func(a, b string) int { return n[k+"|of|"+a] - n[k+"|of|"+b] })), N: n[k]})
 		}
 	}
 	return out

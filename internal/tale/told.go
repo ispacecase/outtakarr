@@ -244,7 +244,7 @@ func (w *World) Tell(g *Game, in string, t *Told) Line {
 		x.parse(words(try), try)
 		if !x.mute {
 			r.out = append(r.out, x.out...)
-			r.cue = x.cue
+			r.cue, r.own = x.cue, x.own
 		}
 	}
 	made := 0
@@ -292,7 +292,7 @@ func (w *World) Tell(g *Game, in string, t *Told) Line {
 		r.say("The town thinks about that.")
 	}
 	g.Prev = before
-	l := Line{ID: core.NewID(), At: w.Now.UTC(), In: in, Out: r.out, AI: true, Cue: r.cue, Exit: r.exits()}
+	l := Line{ID: core.NewID(), At: w.Now.UTC(), In: in, Out: r.out, Own: r.own, AI: true, Cue: r.cue, Exit: r.exits()}
 	g.Keep(l)
 	return l
 }

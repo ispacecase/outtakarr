@@ -1,6 +1,7 @@
 package tale
 
 import (
+	"encoding/json"
 	"fmt"
 	"go/parser"
 	"go/token"
@@ -496,6 +497,14 @@ func TestTheBarAndTheRegister(t *testing.T) {
 	has(do("look in window"), "burned the rice")
 	if b := w.Brief(g, "x"); strings.Contains(b, "burned the rice") {
 		t.Error("what they wrote for themselves is sent to a model")
+	}
+	for at, try := range map[string]string{"street": "look in window", "room:" + w.Things[2].Key: "read pencil writing"} { // and not when it was the model that looked
+		g.F["at"] = at
+		l := w.Tell(g, "peek", &Told{Say: json.RawMessage(`"You look."`), Try: try})
+		has(strings.Join(l.Out, "\n"), "burned the rice")
+		if strings.Contains(w.Brief(g, "x"), "burned the rice") {
+			t.Error("a model can ask for what they wrote for themselves")
+		}
 	}
 	has(w.Brief(g, "x"), "It begins like this")
 	if s := hides("The keepers of the Lantern Road find a lantern.", "Lantern Road"); strings.Contains(strings.ToLower(s), "lantern") || !strings.Contains(s, "keepers") {

@@ -239,6 +239,9 @@ func (r *Run) maze(d string) {
 
 var near = map[string]string{"cinema": "foyer", "theater": "foyer", "movies": "foyer", "station": "platform", "bookshop": "books", "library": "books", "bookstore": "books", "record shop": "records", "hotel": "lobby", "sea": "beach", "post office": "post", "home": "flat", "flat": "flat", "lighthouse": "lighthouse", "laundrette": "laundrette", "laundry": "laundrette", "shop": "shut", "hill": "hill", "tree": "hill", "pier": "pier", "square": "square", "street": "street", "shelter": "shelter", "passage": "passage", "auditorium": "house", "booth": "booth", "corridor": "corridor", "lobby": "lobby", "bar": "bar", "beach": "beach", "promenade": "promenade", "lost property": "lost", "stacks": "stacks", "fortune machine": "end", "boathouse": "boathouse", "harbour": "boathouse", "harbor": "boathouse", "boat": "boathouse", "end of the pier": "end", "town": "square"}
 
+// open is what anybody can see from anywhere in town, and so walk to without knowing the way.
+var open = []string{"street", "lobby", "square", "foyer", "books", "records", "post", "laundrette", "platform", "passage", "promenade", "shelter", "boathouse", "pier", "end", "beach", "hill"}
+
 // walk goes to a place by name, if somebody has been there before or it is next door.
 func (r *Run) walk(to string) {
 	if strings.HasPrefix(r.at(), "room:") || r.at() == "corridor" {
@@ -285,7 +288,20 @@ func (r *Run) walk(to string) {
 		r.say("The tide is in. Nobody is walking that way until it goes out.")
 		return
 	}
-	if !r.is("seen:"+id) || id == "shut" && !r.is("open") {
+	if id == "shut" && !r.is("open") {
+		id = "passage" // as near as anybody gets
+	}
+	if r.at() == id {
+		r.look(true)
+		return
+	}
+	if !r.is("seen:"+id) && slices.Contains(open, id) {
+		r.say("You can see it from here. It is a small town.")
+		r.set("maze", "")
+		r.go_(id)
+		return
+	}
+	if !r.is("seen:" + id) {
 		r.say("You have an idea of where that might be, but not of the way. It is a small town. Try a direction.")
 		return
 	}
