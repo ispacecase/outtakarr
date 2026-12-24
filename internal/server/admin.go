@@ -1,7 +1,9 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"net"
 	"net/url"
 	"os"
@@ -320,18 +322,54 @@ func (s *Server) trackers() []string {
 	return out
 }
 
+// over lays what a page sent on top of what there was. Parts it does not mention stay. Lists are replaced whole:
+// reading a list straight into the old one would leave pieces of the old entries behind in the new.
+func over[T any](old T, c *call) (x T, err error) {
+	var was, sent map[string]any
+	b, err := json.Marshal(old)
+	if err != nil {
+		return x, err
+	}
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.UseNumber()
+	d.Decode(&was)
+	if err := c.into(&sent); err != nil {
+		return x, err
+	}
+	b, _ = json.Marshal(lay(was, sent))
+	if json.Unmarshal(b, &x) != nil {
+		return x, bad("that request could not be read")
+	}
+	return x, nil
+}
+
+func lay(was, sent map[string]any) map[string]any {
+	for k, v := range sent {
+		for w := range was { // big and small letters are the same to the settings, so they are here
+			if strings.EqualFold(w, k) {
+				k = w
+			}
+		}
+		a, ok := was[k].(map[string]any)
+		b, also := v.(map[string]any)
+		if ok && also && k != "weights" { // a weight that is gone from the list is meant to be gone
+			v = lay(a, b)
+		}
+		was[k] = v
+	}
+	return was
+}
+
 func (s *Server) saveSettings(c *call) (any, error) {
 	old := s.E.Settings()
-	x := old
-	x.Rev, x.Weights = -1, nil // so a removed weight is really gone, and a page that says no version is told apart
-	if err := c.into(&x); err != nil {
+	base := old
+	base.Rev = -1 // a page that does not say which version it read is told apart
+	x, err := over(base, c)
+	if err != nil {
 		return nil, err
 	}
 	if err := x.Protect.Check(); err != nil {
 		return nil, bad("%s", err)
-	}
-	if x.Weights == nil {
-		x.Weights = old.Weights
 	}
 	byID := map[string]core.Destination{}
 	for _, d := range old.Notify {
@@ -397,7 +435,7 @@ func (s *Server) saveSettings(c *call) (any, error) {
 	if x.BinDays < 0 || x.BinDays > 3650 || x.SyncMins < 1 || x.SyncMins > 1440 {
 		return nil, bad("days in the recycle bin must be 0 to 3650, and minutes between refreshes 1 to 1440")
 	}
-	err := s.E.Change(func(now *core.Settings) error {
+	err = s.E.Change(func(now *core.Settings) error {
 		if now.Rev != old.Rev || x.Rev >= 0 && x.Rev != now.Rev {
 			return fail{409, "these settings were changed somewhere else a moment ago, so this page was reading old ones; look again and repeat your change", nil}
 		}

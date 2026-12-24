@@ -23,13 +23,14 @@ import (
 )
 
 type Engine struct {
-	DB    *store.DB
-	Clock func() time.Time
-	Hook  func(point string, s *Step) error // tests use this to simulate a crash
-	Make  func(adapter.Conn) (adapter.Adapter, error)
-	Demo  bool
-	Seek  []string     // where to look for folders the programs know by another name
-	Ver   atomic.Int64 // goes up whenever the picture changes
+	looking sync.Mutex // one look at the drives at a time, so an older one never lands on top of a newer one
+	DB      *store.DB
+	Clock   func() time.Time
+	Hook    func(point string, s *Step) error // tests use this to simulate a crash
+	Make    func(adapter.Conn) (adapter.Adapter, error)
+	Demo    bool
+	Seek    []string     // where to look for folders the programs know by another name
+	Ver     atomic.Int64 // goes up whenever the picture changes
 
 	Covers  string      // where posters are kept; empty means they are not
 	Hanging atomic.Bool // posters are being fetched right now
@@ -62,11 +63,16 @@ func NewEngine(db *store.DB) (*Engine, error) {
 	e := &Engine{DB: db, Clock: func() time.Time { return time.Now().UTC() }, Make: adapter.New, ads: map[string]adapter.Adapter{}, hosts: map[string]fsx.FS{}, snaps: map[string]*model.Snapshot{}, trouble: map[string]string{}, hold: map[string]*model.Snapshot{}, ours: map[string]int{}, inv: map[string][]fsx.Entry{}, invAt: map[string]time.Time{}, streams: map[string][]model.Stream{}, streamX: map[string]string{}, busy: map[string]bool{}}
 	e.Tell = func(k, t, x, who string, p bool) { e.tell(k, t, x, who, p, "") }
 	e.set = Defaults()
+	views := e.set.Views
+	e.set.Views = nil // a saved list never lands on top of the one that comes with the program
 	if db.Dir != "" {
 		e.Covers = filepath.Join(db.Dir, "covers")
 	}
 	if err := db.Get("settings", "main", &e.set); err != nil && !errors.Is(err, store.ErrNone) {
 		return nil, err
+	}
+	if e.set.Views == nil {
+		e.set.Views = views
 	}
 	for i := range e.set.Notify {
 		sec, err := db.Unseal(e.set.Notify[i].Secret["sealed"])
@@ -247,7 +253,9 @@ func (e *Engine) FS(host string) fsx.FS { e.mu.RLock(); defer e.mu.RUnlock(); re
 func (e *Engine) Lib() *Library { e.mu.RLock(); defer e.mu.RUnlock(); return e.lib }
 
 // look reads folder health and free space from every machine.
-func (e *Engine) look(ctx context.Context) {
+func (e *Engine) look(ctx context.Context) []fsx.RootInfo {
+	e.looking.Lock()
+	defer e.looking.Unlock()
 	e.mu.RLock()
 	hosts := map[string]fsx.FS{}
 	for k, v := range e.hosts {
@@ -293,6 +301,7 @@ func (e *Engine) look(ctx context.Context) {
 	e.mu.Lock()
 	e.roots = all
 	e.mu.Unlock()
+	return all
 }
 
 func (e *Engine) oldRoots() []fsx.RootInfo { e.mu.RLock(); defer e.mu.RUnlock(); return e.roots }

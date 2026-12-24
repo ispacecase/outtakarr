@@ -214,10 +214,10 @@ func under(d string, ds []string) bool {
 
 // Approve remembers exactly which folder the owner agreed to, so an empty mount in its place is noticed later.
 func (e *Engine) Approve(ctx context.Context, id string) {
-	e.look(ctx)
+	seen := e.look(ctx)
 	e.Change(func(s *Settings) error {
 		for i := range s.Roots {
-			for _, r := range e.oldRoots() {
+			for _, r := range seen {
 				if r.ID == id && s.Roots[i].ID == id && r.Now != "" {
 					s.Roots[i].Ident = r.Now
 				}

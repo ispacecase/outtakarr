@@ -277,3 +277,34 @@ func TestGuess(t *testing.T) {
 		}
 	}
 }
+
+// A list that is saved is exactly the list that was sent, whatever stood in its place before.
+func TestNothingOfAnOldListStaysBehind(t *testing.T) {
+	r := open(t)
+	save := func(v any) core.Settings {
+		t.Helper()
+		if w := r.do("admin", "POST", "settings", v); w.Code != 200 {
+			t.Fatal(w.Code, w.Body)
+		}
+		return r.settings()
+	}
+	type m = map[string]any
+	save(m{"seeding": []m{{"tracker": "", "none": true}}, "roots": []m{{"host": "demo", "path": "/demo/downloads", "purpose": "downloads", "protected": []string{"family"}, "lookOnly": true}}})
+	was := r.settings()
+	if was.Roots[0].Ident == "" {
+		t.Error("the first folder is not approved")
+	}
+	now := save(m{"seeding": []m{{"tracker": "", "minRatio": 2}}, "roots": []m{{"host": "demo", "path": "/demo/library", "purpose": "library"}}})
+	if s := now.Seeding[0]; s.None || s.MinRatio == nil || *s.MinRatio != 2 {
+		t.Errorf("a rule still says there is no rule: %+v", s)
+	}
+	if q := now.Roots[0]; q.ID == was.Roots[0].ID || q.LookOnly || len(q.Protected) > 0 || q.Ident == "" {
+		t.Errorf("the new folder carries pieces of the old one, or was never approved: %+v", q)
+	}
+	if now.BinDays != was.BinDays || now.Protect != was.Protect || len(now.Weights) != len(was.Weights) {
+		t.Error("parts that were not sent changed")
+	}
+	if now = save(m{"protect": m{"rareSeeders": 3}}); now.Protect.Favorites != was.Protect.Favorites || len(now.Roots) != 1 {
+		t.Error("the rest of a part that was sent changed")
+	}
+}

@@ -139,6 +139,11 @@ func (s *Server) setup() map[string]route {
 			if x.Name = strings.TrimSpace(x.Name); x.Name == "" {
 				return nil, bad("give the machine a name")
 			}
+			for _, h := range s.E.Hosts() { // the same machine again is that machine, perhaps with a new key
+				if x.ID == "" && h.URL == strings.TrimSpace(x.URL) {
+					x.ID = h.ID
+				}
+			}
 			if x.ID == "" {
 				x.ID = strings.Trim(slug.ReplaceAllString(strings.ToLower(x.Name), "-"), "-") + "-" + core.NewID()[16:20]
 			}
