@@ -110,20 +110,31 @@ Add --stay to keep it running in the background, also after a restart. “reclai
 	if err != nil {
 		return err
 	}
-	fmt.Printf("The helper is ready at %s.\n\n", *at)
+	fmt.Printf(ready+" at %s.\n\n", *at)
 	for _, a := range s.Allowed {
 		fmt.Printf("  %-12s %s\n", map[bool]string{true: "may look in", false: "may clean"}[a.Look], a.Path)
 	}
-	fmt.Printf("\n  Key   %s\n\nIn Reclaimarr, open Settings, Folders, Add a machine, and enter the address and this key.\n", s.Key)
+	if !*quiet { // quiet writes to a file, and the key does not belong in one
+		tellKey(s.Key)
+	}
 	mux := http.NewServeMux()
 	mux.Handle("/", s)
 	return listen(l, mux)
+}
+
+const ready = "The helper is ready"
+
+func tellKey(k string) {
+	fmt.Printf("\n  Key   %s\n\nIn Reclaimarr, open Settings, Folders, Add a machine, and enter the address and this key.\n", k)
 }
 
 // stayHelper starts the same helper without a terminal, and has cron look after it.
 func (h *home) stayHelper() error {
 	me, err := os.Executable()
 	if err != nil {
+		return err
+	}
+	if err := h.oneLine(); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(h.dir, 0o700); err != nil {
@@ -134,7 +145,8 @@ func (h *home) stayHelper() error {
 		return err
 	}
 	c := exec.Command(me, append([]string{"helper"}, h.args...)...)
-	log, err := os.Create(h.at("helper.log"))
+	os.Remove(h.at("helper.log")) // an older one may be readable by others
+	log, err := os.OpenFile(h.at("helper.log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
@@ -147,8 +159,14 @@ func (h *home) stayHelper() error {
 	go func() { c.Wait(); close(ended) }()
 	for i := 0; i < 50; i++ {
 		b, _ := os.ReadFile(h.at("helper.log"))
-		if strings.Contains(string(b), "Key   ") {
-			fmt.Print(string(b), "\n")
+		if strings.Contains(string(b), ready) {
+			fmt.Print(string(b))
+			k, err := os.ReadFile(h.at("helper.key"))
+			if err != nil {
+				return err
+			}
+			tellKey(strings.TrimSpace(string(k)))
+			fmt.Println()
 			ls, err := cron()
 			if err == nil && cronAlive() && setCron(append(h.others(ls), h.line())) == nil {
 				fmt.Println("It keeps running, also after a restart.")

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
 
 	"github.com/ispacecase/reclaimarr/internal/core"
 	"github.com/ispacecase/reclaimarr/internal/server"
@@ -120,6 +121,9 @@ func start(args []string) error {
 	}
 	if quiet {
 		return h.launch()
+	}
+	if err := h.oneLine(); err != nil {
+		return err
 	}
 	after := h.stay()
 	if err := h.launch(); err != nil {
@@ -303,6 +307,18 @@ func password(args []string) error {
 // that restarted and a program that crashed. Where there is no cron, the user's own systemd does the same.
 func (h *home) mark() string {
 	return "# reclaimarr" + h.role + ": keep running " + strings.ReplaceAll(h.dir, "%", `\%`)
+}
+
+// oneLine refuses names that would not stay on one line there: a line break in a folder's name would start a line
+// of its own, and with it another command.
+func (h *home) oneLine() error {
+	me, _ := os.Executable()
+	for _, s := range append([]string{me, h.dir}, h.args...) {
+		if strings.ContainsFunc(s, unicode.IsControl) {
+			return fmt.Errorf("%q has a line break or another hidden character in it, so it cannot be used here", s)
+		}
+	}
+	return nil
 }
 
 func (h *home) line() string {
