@@ -2,6 +2,7 @@
 package core
 
 import (
+	"errors"
 	"time"
 
 	"github.com/ispacecase/reclaimarr/internal/fsx"
@@ -48,6 +49,14 @@ type Protect struct {
 	WatchingDays int  `json:"watchingDays"` // started this recently
 	Requests     bool `json:"requests"`     // requested, and the requester has not seen it
 	RareSeeders  int  `json:"rareSeeders"`  // 0 is off
+}
+
+// Check refuses numbers that would turn a protection into nothing.
+func (p Protect) Check() error {
+	if p.WatchingDays < 0 || p.WatchingDays > 3650 || p.RareSeeders < 0 || p.RareSeeders > 100000 {
+		return errors.New("the days and numbers for what stays are out of range")
+	}
+	return nil
 }
 
 type Settings struct {

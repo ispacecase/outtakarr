@@ -160,6 +160,7 @@ func (r *rig) settings() core.Settings {
 func TestOldPageCannotUndo(t *testing.T) {
 	r := open(t)
 	old := r.settings()
+	old.Rev = 0 // as a page that was opened before anything had ever been saved
 	if w := r.do("operator", "POST", "stop", map[string]any{"On": true}); w.Code != 200 {
 		t.Fatal(w.Body)
 	}
@@ -182,9 +183,13 @@ func TestOldPageCannotUndo(t *testing.T) {
 func TestSharedSetupOnlyAddsCare(t *testing.T) {
 	r := open(t)
 	before := r.settings()
-	x := map[string]any{"reclaimarr": 1, "protect": core.Protect{RareSeeders: 9}, "binDays": 0, "seeding": []core.SeedRule{{None: true}}, "automatic": []core.AutoRule{{Name: "theirs", Pool: "x"}}}
+	x := map[string]any{"reclaimarr": 1, "protect": core.Protect{RareSeeders: 9}, "binDays": 0, "seeding": []core.SeedRule{{None: true}, {MinRatio: new(float64)}}, "automatic": []core.AutoRule{{Name: "theirs", Pool: "x"}}}
 	if w := r.do("admin", "POST", "share", x); w.Code != 200 {
 		t.Fatal(w.Body)
+	}
+	x["protect"] = core.Protect{WatchingDays: 1 << 60}
+	if w := r.do("admin", "POST", "share", x); w.Code < 400 {
+		t.Error("a number too big to count with was accepted")
 	}
 	now := r.settings()
 	p, q := before.Protect, now.Protect
@@ -261,6 +266,9 @@ func TestGuess(t *testing.T) {
 		{"radarr", "192.168.1.4:7878/radarr", "http://192.168.1.4:7878/radarr"},
 		{"radarr", "box.example.com/radarr", "https://box.example.com/radarr"},
 		{"rtorrent", "127.0.0.1:5000", "scgi://127.0.0.1:5000"},
+		{"radarr", "8.8.8.8:7878", "https://8.8.8.8:7878"},
+		{"radarr", "[::1]:7878", "http://[::1]:7878"},
+		{"radarr", "[2001:db8::1]:7878", "https://[2001:db8::1]:7878"},
 		{"rtorrent", "localhost/RPC2", "http://localhost/RPC2"},
 		{"rutorrent", "me.seedbox.example/rutorrent", "https://me.seedbox.example/rutorrent"},
 	} {

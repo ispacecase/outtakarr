@@ -342,6 +342,9 @@ func (s *Server) adopt(c *call) (any, error) {
 	if err := d.Decode(&x); err != nil || x.Reclaimarr != 1 {
 		return nil, bad("that is not a shared Reclaimarr setup")
 	}
+	if err := x.Protect.Check(); err != nil {
+		return nil, bad("%s", err)
+	}
 	if x.BinDays < 0 || x.BinDays > 3650 {
 		return nil, bad("that setup has a strange number of days for the recycle bin")
 	}
@@ -364,11 +367,7 @@ func (s *Server) merge(set *core.Settings, x Shared) error {
 		r.ID = core.NewID()
 		set.Keep = append(set.Keep, r)
 	}
-	for _, r := range x.Seeding { // a rule somebody else made never replaces one the owner chose
-		if r.Tracker == "" && !r.None && !slices.ContainsFunc(set.Seeding, func(q core.SeedRule) bool { return q.Tracker == "" }) {
-			set.Seeding = append(set.Seeding, r)
-		}
-	}
+	// Their sharing rule is not taken over: having none is the most careful state, so only the owner can write one.
 	for _, v := range x.Views {
 		if err := v.Filter.Check(); err != nil {
 			return err

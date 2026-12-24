@@ -321,9 +321,12 @@ func (s *Server) trackers() []string {
 func (s *Server) saveSettings(c *call) (any, error) {
 	old := s.E.Settings()
 	x := old
-	x.Rev, x.Weights = 0, nil // so a removed weight is really gone
+	x.Rev, x.Weights = -1, nil // so a removed weight is really gone, and a page that says no version is told apart
 	if err := c.into(&x); err != nil {
 		return nil, err
+	}
+	if err := x.Protect.Check(); err != nil {
+		return nil, bad("%s", err)
 	}
 	if x.Weights == nil {
 		x.Weights = old.Weights
@@ -393,7 +396,7 @@ func (s *Server) saveSettings(c *call) (any, error) {
 		return nil, bad("days in the recycle bin must be 0 to 3650, and minutes between refreshes 1 to 1440")
 	}
 	err := s.E.Change(func(now *core.Settings) error {
-		if now.Rev != old.Rev || x.Rev != 0 && x.Rev != now.Rev {
+		if now.Rev != old.Rev || x.Rev >= 0 && x.Rev != now.Rev {
 			return fail{409, "these settings were changed somewhere else a moment ago, so this page was reading old ones; look again and repeat your change", nil}
 		}
 		x.Automatic.Stop, x.Views = now.Automatic.Stop, now.Views // these have their own doors, so saving anything else never touches them
@@ -424,11 +427,17 @@ func (s *Server) match(k adapter.Conn, sample []string) []core.FolderMatch {
 // guess fills in how to speak to an address typed without it. A name out on the internet gets https, so that a
 // password never travels in the open just because somebody left out the first part.
 func guess(kind, addr string) string {
-	host, port, _ := strings.Cut(addr, ":")
-	host, _, _ = strings.Cut(host, "/")
-	near := !strings.Contains(host, ".") || net.ParseIP(host) != nil || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".lan")
+	u, err := url.Parse("//" + addr)
+	if err != nil {
+		return "https://" + addr
+	}
+	host := u.Hostname()
+	near := !strings.ContainsAny(host, ".:") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".lan")
+	if ip := net.ParseIP(host); ip != nil {
+		near = ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()
+	}
 	switch {
-	case kind == "rtorrent" && near && port != "" && !strings.Contains(port, "/"):
+	case kind == "rtorrent" && near && u.Port() != "" && u.Path == "":
 		return "scgi://" + addr
 	case near:
 		return "http://" + addr
