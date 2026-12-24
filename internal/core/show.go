@@ -37,8 +37,9 @@ type Shelf struct {
 }
 
 // Shelves lays out every pool. The end of each shelf holds what would be missed the least.
-func (e *Engine) Shelves() []Shelf {
-	l := e.Lib()
+func (e *Engine) Shelves() []Shelf { return e.ShelvesFor(e.Lib()) }
+
+func (e *Engine) ShelvesFor(l *Library) []Shelf {
 	var out []Shelf
 	seen := map[string]int{}
 	for _, r := range l.W.Roots {
@@ -220,7 +221,7 @@ type Asked struct {
 
 func (l *Library) asked(s *Scope, r *Row) (out []Asked) {
 	for _, q := range s.T.Reqs {
-		a := Asked{Key: q.Key(), Name: q.Name, Status: q.Status, At: q.At, Is4K: q.Is4K, Groups: q.Groups, Seen: l.reqSeen(q, r).ptr()}
+		a := Asked{Key: q.Key(), Name: q.Name, Status: q.Status, At: q.At, Is4K: q.Is4K, Groups: q.Groups, Seen: l.reqSeen(q, r.Viewers).ptr()}
 		if e, ok := l.W.Ends[a.Key]; ok {
 			a.End = &e
 		}
@@ -239,7 +240,12 @@ func (l *Library) Detail(row string) *Detail {
 	if s == nil {
 		return nil
 	}
-	d := &Detail{Row: l.row(levelOf(row), s), Files: []FileShow{}, Lone: []Thread{}, Parts: []*Row{}, Why: []string{}, Marks: []Mark{}}
+	y := l.W.House
+	if l.eyes != nil {
+		y = *l.eyes
+	}
+	mine := func(r *Row) *Row { return l.through([]*Row{r}, y)[0] }
+	d := &Detail{Row: mine(l.row(levelOf(row), s)), Files: []FileShow{}, Lone: []Thread{}, Parts: []*Row{}, Why: []string{}, Marks: []Mark{}}
 	for _, o := range s.Objs {
 		f := FileShow{Key: "f:" + o.Key, Size: o.Size, Alloc: o.Alloc, Known: o.Known, Links: o.Nlink, Names: []Name{}}
 		if n := int(o.Nlink) - o.names(func(p *Path) bool { return p.E != nil }); o.Known && n > 0 {
@@ -315,7 +321,7 @@ func (l *Library) Detail(row string) *Detail {
 					gs[u.Group] = true
 					k := "g:" + t.Key + sep + u.Group
 					if g := l.Scope(k); g != nil {
-						d.Parts = append(d.Parts, l.row("group", g))
+						d.Parts = append(d.Parts, mine(l.row("group", g)))
 					}
 				}
 			}
@@ -323,7 +329,7 @@ func (l *Library) Detail(row string) *Detail {
 			for _, u := range s.Units {
 				if len(u.Objs) > 0 {
 					if g := l.Scope("u:" + t.Key + sep + u.Group + sep + u.Key); g != nil {
-						d.Parts = append(d.Parts, l.row("unit", g))
+						d.Parts = append(d.Parts, mine(l.row("unit", g)))
 					}
 				}
 			}

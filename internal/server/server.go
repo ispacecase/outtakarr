@@ -240,7 +240,7 @@ func (s *Server) opShow(o *core.Op) *OpShow {
 }
 
 // neutral says why something stays without naming anybody.
-var neutral = map[string]string{"favorite": "a favorite", "watching": "someone is part way through it", "playing": "it is being played right now", "request": "it was asked for and not played yet", "keep": "it was marked to keep", "seeding": "it still has to be shared for a while", "rare": "few others share it", "busy": "it is still being worked on", "rule": "a rule keeps it"}
+var neutral = map[string]string{"favorite": "a favorite", "watching": "someone is part way through it", "playing": "it is being played right now", "request": "it was asked for and not played yet", "keep": "it was marked to keep", "seeding": "it still has to be shared for a while", "rare": "few others share it", "busy": "it is still being worked on", "rule": "a rule keeps it", "returns": "it comes back", "someone": "somebody here still needs it"}
 
 // private columns say something about a person, so people who only look cannot search, sort or group by them:
 // an answer that depends on a hidden value gives the value away.
@@ -268,9 +268,7 @@ func hide(w *who, rs []*core.Row) []*core.Row {
 		x := *r
 		x.Viewers = nil
 		for _, v := range r.Viewers {
-			if w.Person != "" && v.ID == w.Person {
-				x.Viewers = append(x.Viewers, v)
-			}
+			x.Viewers = append(x.Viewers, v) // already only those who share it with this person
 		}
 		if w.Person == "" || !contains(r.Requester, w.Person) {
 			x.Requester = nil
@@ -317,6 +315,9 @@ type Group struct {
 	Start int    `json:"start"`
 }
 
+// lib is the library as this person may see it.
+func (s *Server) lib(c *call) *core.Library { return s.E.Lib().See(s.E.Eyes(c.Who.Login)) }
+
 func (s *Server) list(c *call) (any, error) {
 	var a Ask
 	if err := c.into(&a); err != nil {
@@ -333,7 +334,7 @@ func (s *Server) list(c *call) (any, error) {
 	if c.Who.Level < Operator && (private[a.Sort] || private[a.Group] || asksPrivate(a.Filter)) {
 		return nil, fail{403, "that column is about other people, so your account cannot use it", nil}
 	}
-	all := s.E.Lib().Rows(a.Level)
+	all := s.lib(c).Rows(a.Level)
 	words := strings.Fields(strings.ToLower(a.Q))
 	only := map[string]bool{}
 	for _, k := range a.Only {
@@ -475,7 +476,7 @@ func (s *Server) home(c *call) (any, error) {
 			rs = append(rs, root{r.Label, r.Problem})
 		}
 	}
-	sh := s.E.Shelves()
+	sh := s.E.ShelvesFor(s.lib(c))
 	for i := range sh {
 		if c.Who.Level >= Operator && sh[i].Waiting > 0 {
 			sh[i].Early = s.E.Early(c.Context(), sh[i].Pool)
@@ -511,7 +512,7 @@ func (s *Server) routes() map[string]route {
 		"POST rows":  {Viewer, s.list},
 		"GET fields": {Viewer, func(c *call) (any, error) { return core.Fields, nil }},
 		"GET detail": {Viewer, func(c *call) (any, error) {
-			d := s.E.Lib().Detail(c.URL.Query().Get("row"))
+			d := s.lib(c).Detail(c.URL.Query().Get("row"))
 			if d == nil {
 				return nil, fail{404, "that is not in the library any more", nil}
 			}
@@ -554,7 +555,7 @@ func (s *Server) routes() map[string]route {
 			if err := g.Filter.Check(); err != nil {
 				return nil, err
 			}
-			return s.E.Suggest(g), nil
+			return s.E.SuggestTo(s.lib(c), g), nil
 		}},
 		"POST preview": {Operator, func(c *call) (any, error) {
 			var x core.Choice

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ispacecase/outtakarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/motif"
 )
 
 // The managers share one ancestry. What differs is written down here, per program.
@@ -140,13 +141,14 @@ func (f *arrFile) model() model.MFile {
 
 func (a *arr) title(raw json.RawMessage) (model.Title, *arrFile, error) {
 	var t struct {
-		ID                            num
-		Title, ArtistName, AuthorName string
-		Year                          int
-		Monitored                     *bool
-		Path                          string
-		QualityProfileID              int
-		MovieFile                     *arrFile
+		ID                                      num
+		Title, ArtistName, AuthorName, Overview string
+		Genres                                  []string
+		Year                                    int
+		Monitored                               *bool
+		Path                                    string
+		QualityProfileID                        int
+		MovieFile                               *arrFile
 	}
 	var m map[string]json.RawMessage
 	if err := decode(raw, &t); err != nil {
@@ -157,6 +159,9 @@ func (a *arr) title(raw json.RawMessage) (model.Title, *arrFile, error) {
 		return model.Title{}, nil, errors.New("a title came back without its id")
 	}
 	out := model.Title{Conn: a.c.ID, ID: string(t.ID), Kind: a.f.kind, Name: t.Title + t.ArtistName + t.AuthorName, Year: t.Year, Monitored: t.Monitored, Folder: t.Path, ProfileID: t.QualityProfileID, IDs: map[string]string{}, Private: a.f.private}
+	if !a.f.private {
+		out.Motifs = motif.Of(out.Name, t.Overview, t.Genres...)
+	}
 	for i := 0; i < len(a.f.foreign); i += 2 {
 		var n num
 		if json.Unmarshal(m[a.f.foreign[i+1]], &n); n != "" {

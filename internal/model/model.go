@@ -105,6 +105,7 @@ type Title struct {
 	Files     []MFile           `json:"files,omitempty"`
 	ProfileID int               `json:"profileId,omitempty"`
 	Private   bool              `json:"private,omitempty"` // sensitive catalogue
+	Motifs    []string          `json:"motifs,omitempty"`  // small things it is about, see package motif
 }
 
 func (t *Title) Key() string { return t.Conn + "|" + t.ID }
@@ -137,6 +138,7 @@ type Item struct {
 	AddedAt    *time.Time        `json:"addedAt,omitempty"`
 	Watch      map[string]Watch  `json:"watch,omitempty"` // by user id; a missing user is unknown
 	Fav        []string          `json:"fav,omitempty"`   // user ids
+	Motifs     []string          `json:"motifs,omitempty"`
 }
 
 type User struct {
@@ -149,10 +151,12 @@ type User struct {
 func (u User) Key() string { return u.Conn + "|" + u.ID }
 
 type Stream struct {
-	Conn   string `json:"conn"`
-	ItemID string `json:"itemId"`
-	Path   string `json:"path,omitempty"`
-	User   string `json:"user,omitempty"`
+	Conn    string  `json:"conn"`
+	ItemID  string  `json:"itemId"`
+	Path    string  `json:"path,omitempty"`
+	User    string  `json:"user,omitempty"`
+	UserID  string  `json:"userId,omitempty"`
+	Percent float64 `json:"percent,omitempty"`
 }
 
 type Request struct {
@@ -173,16 +177,22 @@ func (r *Request) Key() string { return r.Conn + "|" + r.ID }
 
 // Play is one viewing reported by an optional history service.
 type Play struct {
-	Conn    string            `json:"conn"`
-	ID      string            `json:"id"`
-	Server  string            `json:"server,omitempty"` // Snapshot.Machine of the media server whose item ids and users these are
-	ItemID  string            `json:"itemId"`
-	User    string            `json:"user"`
-	Name    string            `json:"name"`
-	IDs     map[string]string `json:"ids,omitempty"`
-	At      time.Time         `json:"at"`
-	Percent *float64          `json:"percent,omitempty"`
-	Secs    float64           `json:"secs,omitempty"` // how long it was played, from a service that does not say how far
+	Conn     string            `json:"conn"`
+	ID       string            `json:"id"`
+	Server   string            `json:"server,omitempty"` // Snapshot.Machine of the media server whose item ids and users these are
+	ItemID   string            `json:"itemId"`
+	User     string            `json:"user"`
+	Name     string            `json:"name"`
+	IDs      map[string]string `json:"ids,omitempty"`
+	At       time.Time         `json:"at"`
+	Percent  *float64          `json:"percent,omitempty"`
+	Start    *time.Time        `json:"start,omitempty"`
+	Title    string            `json:"title,omitempty"` // of the film, show or artist, for what is no longer in the library
+	Kind     string            `json:"kind,omitempty"`
+	Year     int               `json:"year,omitempty"`
+	Unit     string            `json:"unit,omitempty"`
+	UnitName string            `json:"unitName,omitempty"`
+	Secs     float64           `json:"secs,omitempty"` // how long it was played, from a service that does not say how far
 }
 
 type QueueItem struct {
@@ -245,6 +255,7 @@ type Snapshot struct {
 	Users    []User      `json:"users,omitempty"`
 	Requests []Request   `json:"requests,omitempty"`
 	Plays    []Play      `json:"plays,omitempty"`
+	Past     []Play      `json:"past,omitempty"` // what a media server remembers of its own; tells of evenings, decides nothing
 	Queue    []QueueItem `json:"queue,omitempty"`
 	Events   []Event     `json:"events,omitempty"`
 	Profiles []Profile   `json:"profiles,omitempty"`

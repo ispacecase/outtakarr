@@ -821,7 +821,7 @@ func (e *Engine) somebody() string {
 	defer e.mu.RUnlock()
 	for _, c := range e.conns {
 		if ss := e.streams[c.ID]; len(ss) > 0 && !c.Off {
-			return or(ss[0].User, "Someone") + " is watching something on " + c.Name
+			return "Someone is watching something on " + c.Name
 		}
 	}
 	return ""

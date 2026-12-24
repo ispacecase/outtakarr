@@ -82,7 +82,9 @@ func CleanAll() Choice {
 }
 
 // Suggest finds safe things to remove until the goal is met. Protections are never relaxed to reach it.
-func (e *Engine) Suggest(g Goal) *Suggestion { return e.Lib().Suggest(g, e.binWaiting(g.Pool)) }
+func (e *Engine) Suggest(g Goal) *Suggestion { return e.SuggestTo(e.Lib(), g) }
+
+func (e *Engine) SuggestTo(l *Library, g Goal) *Suggestion { return l.Suggest(g, e.binWaiting(g.Pool)) }
 
 func (e *Engine) binWaiting(pool string) (n int64) {
 	w := &World{Roots: e.oldRoots()}

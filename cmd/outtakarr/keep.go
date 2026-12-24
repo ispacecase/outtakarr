@@ -322,10 +322,15 @@ func uninstall(args []string) error {
 			}
 			up := filepath.Dir(h.dir) // the copies a restore put aside hold the same passwords
 			es, _ := os.ReadDir(up)
+			var left error
 			for _, e := range es {
-				if strings.HasPrefix(e.Name(), filepath.Base(h.dir)+".before-") {
-					os.RemoveAll(filepath.Join(up, e.Name()))
+				n, was := e.Name(), h.dir == share(name) && strings.HasPrefix(e.Name(), oldName+".before-")
+				if was || strings.HasPrefix(n, filepath.Base(h.dir)+".before-") {
+					left = errors.Join(left, os.RemoveAll(filepath.Join(up, n)))
 				}
+			}
+			if left != nil {
+				return fmt.Errorf("an older copy of your settings, with its passwords, could not be removed: %w", left)
 			}
 			if isLink(share(oldName)) && h.dir == share(name) {
 				os.Remove(share(oldName))

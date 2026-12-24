@@ -147,7 +147,7 @@ func (e *Engine) Trouble() []Finding {
 			s := l.Scope(row)
 			r := l.row(levelOf(row), s)
 			f := Finding{ID: "ended:" + q.Key(), Kind: "ended", Title: r.Title, At: end, Size: r.Size, Rows: []string{row}, Text: or(q.Name, "Someone") + " asked for this until " + end.Format("2 January 2006") + "."}
-			switch l.reqSeen(q, r) {
+			switch l.reqSeen(q, r.Viewers) {
 			case Yes:
 				f.Detail = append(f.Detail, or(q.Name, "Someone")+" has played it.")
 			case No:

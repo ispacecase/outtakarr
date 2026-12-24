@@ -46,6 +46,7 @@ type View struct {
 type Protect struct {
 	Favorites    bool `json:"favorites"`
 	Watching     bool `json:"watching"`
+	Returns      bool `json:"returns"`      // what somebody plays every year, or again and again
 	WatchingDays int  `json:"watchingDays"` // started this recently
 	Requests     bool `json:"requests"`     // requested, and the requester has not seen it
 	RareSeeders  int  `json:"rareSeeders"`  // 0 is off
@@ -116,7 +117,7 @@ type Destination struct {
 
 func Defaults() Settings {
 	return Settings{
-		Protect: Protect{Favorites: true, Watching: true, WatchingDays: 30, Requests: true},
+		Protect: Protect{Favorites: true, Returns: true, Watching: true, WatchingDays: 30, Requests: true},
 		Weights: map[string]float64{"watched": 45, "idle": 15, "size": 15, "age": 10, "ratio": 10, "seeders": 5, "elsewhere": 10},
 		How:     CleanAll().How, BinDays: 14, SyncMins: 15, SaveJobs: true, Automatic: Automation{Mode: "manual"},
 		Views: []View{

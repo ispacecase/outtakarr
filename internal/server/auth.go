@@ -82,6 +82,7 @@ func (g *gate) forget(k string) { g.mu.Lock(); delete(g.m, k); g.mu.Unlock() }
 
 type who struct {
 	Name, Role, Person string
+	Login              string // whose evenings are theirs; empty for a tool with a token
 	Level              int
 	Session            string
 }
@@ -119,7 +120,7 @@ func (s *Server) saveUser(u User, password string) error {
 
 func (s *Server) who(r *http.Request) *who {
 	if s.Open {
-		return &who{Name: "you", Role: "admin", Level: Admin}
+		return &who{Name: "you", Role: "admin", Level: Admin, Login: "you"}
 	}
 	tok, bearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	kind := "token"
@@ -142,6 +143,9 @@ func (s *Server) who(r *http.Request) *who {
 		return nil
 	}
 	w := &who{Name: u.Name, Role: u.Role, Person: u.Person, Level: roles[u.Role], Session: x.ID}
+	if kind == "session" {
+		w.Login = strings.ToLower(u.Name)
+	}
 	if kind == "token" { // never more than the person who made it
 		w.Name = u.Name + " (" + x.Name + ")"
 		if n := roles[x.Role]; n < w.Level {

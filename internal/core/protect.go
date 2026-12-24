@@ -88,6 +88,9 @@ func (l *Library) freeleech(j *JobN) Tri {
 	return triP(j.Freeleech)
 }
 
+// someone is all that is said when the one who needs it has not chosen to share what they watch.
+var someone = Reason{"someone", "somebody here still needs it"}
+
 // protections lists every reason this must not be cleaned up. Any one is enough.
 func (l *Library) protections(s *Scope, r *Row) []Reason {
 	var out []Reason
@@ -102,7 +105,10 @@ func (l *Library) protections(s *Scope, r *Row) []Reason {
 		}
 		out = append(out, Reason{"keep", t})
 	}
-	seen := map[string]bool{}
+	seen, key := map[string]bool{}, ""
+	if s.T != nil {
+		key = s.T.Key
+	}
 	items := []*model.Item{}
 	for _, g := range l.itemsOf(s) {
 		items = append(items, g...)
@@ -119,24 +125,43 @@ func (l *Library) protections(s *Scope, r *Row) []Reason {
 		}
 		seen[it.Conn+it.ID] = true
 		if p.Favorites && len(it.Fav) > 0 {
-			out = one(out, Reason{"favorite", "a favorite of " + l.userNames(it.Conn, it.Fav)})
+			for _, u := range it.Fav {
+				if l.W.House.sees(it.Conn+"|"+u, key) {
+					out = one(out, Reason{"favorite", "a favorite of " + l.userNames(it.Conn, []string{u})})
+				} else {
+					out = one(out, someone)
+				}
+			}
 		}
 		if p.Watching {
 			for uid, w := range it.Watch {
 				if w.Percent != nil && *w.Percent > 2 && *w.Percent < 90 && triP(w.Played) != Yes && (w.Last == nil || w.Last.After(cut)) {
+					if !l.W.House.sees(it.Conn+"|"+uid, key) {
+						out = one(out, someone)
+						continue
+					}
 					out = one(out, Reason{"watching", fmt.Sprintf("%s is part way through (%.0f%%)", l.userNames(it.Conn, []string{uid}), *w.Percent)})
 				}
+			}
+		}
+	}
+	if p.Returns {
+		for _, a := range sortedKeys(l.W.Back[key]) {
+			if l.W.House.sees(a, key) {
+				out = one(out, Reason{"returns", "it comes back " + l.W.Back[key][a]})
+			} else {
+				out = one(out, someone)
 			}
 		}
 	}
 	for conn, ss := range l.W.Streams {
 		for _, st := range ss {
 			if l.streaming(conn, st, s) {
-				who := st.User
-				if who == "" {
-					who = "someone"
+				if st.User != "" && l.W.House.sees(conn+"|"+st.UserID, key) {
+					out = one(out, Reason{"playing", st.User + " is playing it right now"})
+				} else {
+					out = one(out, Reason{"playing", "it is being played right now"})
 				}
-				out = one(out, Reason{"playing", who + " is playing it right now"})
 			}
 		}
 	}
@@ -159,8 +184,12 @@ func (l *Library) protections(s *Scope, r *Row) []Reason {
 					continue
 				}
 				e, ok := l.W.Ends[q.Key()]
-				if p.Requests && r != nil && l.reqSeen(q, r) == No && !(ok && !e.After(l.W.Now)) {
-					out = one(out, Reason{"request", q.Name + " asked for it and has not played it yet"})
+				if p.Requests && r != nil && l.reqSeen(q, r.full) == No && !(ok && !e.After(l.W.Now)) {
+					t := q.Name + " asked for it and has not played it yet"
+					if l.reqSeen(q, r.Viewers) != No {
+						t = "it was asked for, and somebody here still needs it"
+					}
+					out = one(out, Reason{"request", t})
 				}
 			}
 		}

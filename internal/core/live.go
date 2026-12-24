@@ -10,6 +10,7 @@ import (
 func (e *Engine) Live(ctx context.Context) {
 	go beat(ctx, 5*time.Second, e.Post)
 	go beat(ctx, 3*time.Second, e.Shrink)
+	go beat(ctx, 20*time.Second, e.Listen)
 	var last time.Time
 	beat(ctx, 10*time.Second, func(ctx context.Context) {
 		if e.Clock().Sub(last) >= time.Duration(max(1, e.Settings().SyncMins))*time.Minute {

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ispacecase/outtakarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/motif"
 )
 
 func init() {
@@ -40,10 +41,16 @@ type plexMeta struct {
 	Year, ViewCount                                                             int
 	Index, ParentIndex                                                          *int
 	ViewOffset, Duration, AddedAt, LastViewedAt, ViewedAt, AccountID            int64
+	Summary                                                                     string
+	Genre                                                                       []struct{ Tag string }
+	LibrarySectionID                                                            any
 	Plain                                                                       string                `json:"guid"` // told apart from the next by its capital
 	Guid                                                                        []struct{ ID string } `json:"Guid"`
-	User                                                                        struct{ Title string }
-	Media                                                                       []struct {
+	User                                                                        struct {
+		ID    num
+		Title string
+	}
+	Media []struct {
 		Height int
 		Part   []struct {
 			File   string
@@ -185,10 +192,14 @@ func (p *plex) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snapshot
 		return nil, err
 	}
 	s.Sections = ss
-	seen, err := p.seen(ctx, alone)
+	seen, past, err := p.seen(ctx, alone)
 	if err != nil {
 		return nil, err
 	}
+	for i := range past {
+		past[i].Server = s.Machine
+	}
+	s.Past = past
 	var mu sync.Mutex
 	err = each(ctx, len(ss), 2, func(i int) error {
 		k := kinds[ss[i].ID]
@@ -197,14 +208,14 @@ func (p *plex) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snapshot
 			return nil
 		}
 		at := "/library/sections/" + url.PathEscape(ss[i].ID) + "/all"
-		ids := map[string]map[string]string{}
+		ids, about := map[string]map[string]string{}, map[string][]string{}
 		if k == "show" {
 			shows, err := p.all(ctx, at, url.Values{"type": {"2"}, "includeGuids": {"1"}})
 			if err != nil {
 				return err
 			}
 			for _, m := range shows {
-				ids[m.RatingKey] = guids(m)
+				ids[m.RatingKey], about[m.RatingKey] = guids(m), m.motifs()
 			}
 		}
 		ms, err := p.all(ctx, at, url.Values{"type": {t}, "includeGuids": {"1"}})
@@ -216,6 +227,9 @@ func (p *plex) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snapshot
 		for _, m := range ms {
 			it := p.item(m, seen)
 			it.Section, it.ShowIDs = ss[i].ID, ids[m.GrandparentRatingKey]
+			if it.Motifs = about[m.GrandparentRatingKey]; m.Type == "movie" {
+				it.Motifs = m.motifs()
+			}
 			if k == "home" {
 				it.Kind = model.Other
 			}
@@ -224,6 +238,29 @@ func (p *plex) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snapshot
 		return nil
 	})
 	return s, err
+}
+
+func (m plexMeta) motifs() []string {
+	var gs []string
+	for _, g := range m.Genre {
+		gs = append(gs, g.Tag)
+	}
+	return motif.Of(m.Title, m.Summary, gs...)
+}
+
+// play is one line of Plex's own history. It writes one when something was played to the end.
+func (m plexMeta) play(conn, user string, at time.Time) model.Play {
+	p := model.Play{Conn: conn, ItemID: m.RatingKey, User: user, At: at, Percent: model.P(100.0), Title: m.Title, Year: m.Year, Kind: model.Movie}
+	switch m.Type {
+	case "episode":
+		p.Kind, p.Title, p.Year, p.UnitName = model.Show, m.GrandparentTitle, 0, m.Title
+		if m.ParentIndex != nil && m.Index != nil {
+			p.Unit = fmt.Sprintf("S%02dE%02d", *m.ParentIndex, *m.Index)
+		}
+	case "track":
+		p.Kind, p.Title, p.Year, p.Unit, p.UnitName, p.Percent = model.Music, m.GrandparentTitle, 0, m.ParentTitle, m.ParentTitle, nil
+	}
+	return p
 }
 
 func guids(m plexMeta) map[string]string {
@@ -275,14 +312,14 @@ func (p *plex) item(m plexMeta, seen map[string]map[string]time.Time) model.Item
 }
 
 // seen is who finished what, from the server's own history: item, account, last time.
-func (p *plex) seen(ctx context.Context, alone bool) (map[string]map[string]time.Time, error) {
-	out := map[string]map[string]time.Time{}
+func (p *plex) seen(ctx context.Context, alone bool) (map[string]map[string]time.Time, []model.Play, error) {
+	out, past := map[string]map[string]time.Time{}, []model.Play{}
 	if alone {
-		return out, nil
+		return out, nil, nil
 	}
 	ms, err := p.all(ctx, "/status/sessions/history/all", url.Values{"sort": {"viewedAt:desc"}})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, m := range ms {
 		u := strconv.FormatInt(m.AccountID, 10)
@@ -292,8 +329,11 @@ func (p *plex) seen(ctx context.Context, alone bool) (map[string]map[string]time
 		if t := unix(m.ViewedAt); t != nil && t.After(out[m.RatingKey][u]) {
 			out[m.RatingKey][u] = *t
 		}
+		if t := unix(m.ViewedAt); t != nil {
+			past = append(past, m.play(p.c.ID, u, *t))
+		}
 	}
-	return out, nil
+	return out, past, nil
 }
 
 func (p *plex) Recheck(ctx context.Context, ids []string) ([]model.Item, error) {
@@ -301,7 +341,7 @@ func (p *plex) Recheck(ctx context.Context, ids []string) ([]model.Item, error) 
 	if err != nil {
 		return nil, err
 	}
-	seen, err := p.seen(ctx, alone)
+	seen, _, err := p.seen(ctx, alone)
 	if err != nil {
 		return nil, err
 	}
@@ -324,7 +364,10 @@ func (p *plex) Streams(ctx context.Context) ([]model.Stream, error) {
 	b, err := p.box(ctx, "/status/sessions", nil)
 	var out []model.Stream
 	for _, m := range b.MediaContainer.Metadata {
-		s := model.Stream{Conn: p.c.ID, ItemID: m.RatingKey, User: m.User.Title}
+		s := model.Stream{Conn: p.c.ID, ItemID: m.RatingKey, User: m.User.Title, UserID: string(m.User.ID)}
+		if m.Duration > 0 {
+			s.Percent = 100 * float64(m.ViewOffset) / float64(m.Duration)
+		}
 		for _, x := range m.Media {
 			for _, f := range x.Part {
 				s.Path = f.File

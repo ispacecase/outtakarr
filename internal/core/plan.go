@@ -484,7 +484,7 @@ func (x *planner) guard(s *Scope, h How) {
 	}
 	for _, q := range r.Reasons {
 		switch q.Code {
-		case "favorite", "watching", "playing":
+		case "favorite", "watching", "playing", "someone", "returns":
 			if !files {
 				continue
 			}
@@ -497,7 +497,7 @@ func (x *planner) guard(s *Scope, h How) {
 				continue
 			}
 		}
-		fix := map[string]string{"keep": "Remove the keep first if you changed your mind.", "favorite": "Favorites can be turned off as a protection in Settings.", "playing": "Try again when it has finished.", "busy": "Try again when it has finished.", "rule": "Change the rule in Settings."}[q.Code]
+		fix := map[string]string{"keep": "Remove the keep first if you changed your mind.", "favorite": "Favorites can be turned off as a protection in Settings.", "playing": "Try again when it has finished.", "someone": "They may be part way through it, or have marked it as a favorite. Outtakarr does not say who, because they have not shared that.", "returns": "This can be turned off in Settings, under What stays.", "busy": "Try again when it has finished.", "rule": "Change the rule in Settings."}[q.Code]
 		switch text := name + " is protected: " + q.Text + "."; {
 		case x.put != nil && (q.Code == "watching" || q.Code == "request"): // it stays, only smaller
 		case q.Code == "playing" || q.Code == "busy":

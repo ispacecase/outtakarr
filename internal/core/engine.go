@@ -58,6 +58,8 @@ type Engine struct {
 	setting sync.Mutex                                             // held while settings change
 	sought  sought
 
+	mem memory // the evenings
+
 	tasting   sync.Mutex // one try at a time
 	shrinking sync.Mutex // the record of something being made smaller is being changed
 	watched   time.Time  // when it was last asked whether somebody is watching
@@ -330,8 +332,11 @@ func (e *Engine) world() *World {
 	for _, x := range es {
 		ends[x.Request] = x.At
 	}
-	locks := e.locks()
-	paid := e.paid()
+	locks, house := e.locks(), e.Eyes("")
+	if a := e.Alone(); a != "" {
+		house.See[a] = "*"
+	}
+	paid, back := e.paid(), e.returns()
 	pins := map[string]uint64{}
 	for _, b := range e.Bin() {
 		if b.Pin {
@@ -354,7 +359,7 @@ func (e *Engine) world() *World {
 	}
 	e.mu.RLock()
 	defer e.mu.RUnlock()
-	w := &World{Swapping: swapping, Pressing: pressing, Now: e.Clock(), Set: e.set, Roots: e.roots, Inv: map[string][]fsx.Entry{}, InvAt: e.invAt, Streams: map[string][]model.Stream{}, StreamX: map[string]string{}, Marks: marks, Ends: ends, Locks: locks, Pins: pins, Paid: paid}
+	w := &World{Swapping: swapping, Pressing: pressing, Now: e.Clock(), Set: e.set, Roots: e.roots, Inv: map[string][]fsx.Entry{}, InvAt: e.invAt, Streams: map[string][]model.Stream{}, StreamX: map[string]string{}, Marks: marks, Ends: ends, Locks: locks, Pins: pins, Paid: paid, House: house, Back: back}
 	for k, v := range e.inv {
 		w.Inv[k] = v
 	}
@@ -566,6 +571,8 @@ func (e *Engine) SyncAll(ctx context.Context) {
 	wg.Wait()
 	e.liveStreams(ctx)
 	e.rebuild()
+	e.Remember()
+	e.rebuild() // what comes back every year is known only now
 	e.sample()
 }
 

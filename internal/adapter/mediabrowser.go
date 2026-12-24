@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/ispacecase/outtakarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/motif"
 )
 
 func init() {
@@ -71,6 +72,8 @@ func (m *mb) sections(ctx context.Context) ([]model.Section, error) {
 type mbItem struct {
 	Id, Name, Type, Path, DateCreated                          string
 	ProductionYear                                             int
+	Overview                                                   string
+	Genres                                                     []string
 	SeriesName, SeriesId, SeasonId, SeasonName, Album, AlbumId string
 	AlbumArtist                                                string
 	ParentIndexNumber, IndexNumber                             *int
@@ -112,6 +115,9 @@ func (m *mb) items(ctx context.Context, user, types string, ids ...string) ([]mb
 			TotalRecordCount int
 		}
 		q := url.Values{"userId": {user}, "Recursive": {"true"}, "IncludeItemTypes": {types}, "EnableUserData": {"true"}, "Fields": {"Path,ProviderIds,MediaSources,DateCreated,UserDataLastPlayedDate,UserDataPlayCount,ProductionYear"}, "StartIndex": {strconv.Itoa(len(all))}, "Limit": {"500"}, "SortBy": {"DateCreated,SortName"}, "EnableTotalRecordCount": {"true"}, "IsMissing": {"false"}}
+		if types == described {
+			q.Set("Fields", "Overview,Genres")
+		}
 		if len(ids) > 0 {
 			q.Set("Ids", strings.Join(ids, ","))
 		}
@@ -145,6 +151,33 @@ func (m *mb) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snapshot, 
 	return s, m.read(ctx, s, nil)
 }
 
+const described = "Movie,Series,Book,AudioBook"
+
+// about reads what films, shows and books are about. Not everybody may see every library, so it goes on asking until
+// somebody adds nothing new.
+func (m *mb) about(ctx context.Context, us []struct{ Id, Name string }, only []string) (map[string][]string, error) {
+	out := map[string][]string{}
+	if only != nil {
+		return out, nil
+	}
+	for _, u := range us {
+		had := len(out)
+		is, err := m.items(ctx, u.Id, described)
+		if err != nil {
+			return nil, err
+		}
+		for _, x := range is {
+			if out[x.Id] == nil {
+				out[x.Id] = append([]string{}, motif.Of(x.Name, x.Overview, x.Genres...)...)
+			}
+		}
+		if had > 0 && len(out) == had {
+			break
+		}
+	}
+	return out, nil
+}
+
 func (m *mb) Recheck(ctx context.Context, ids []string) ([]model.Item, error) {
 	s := &model.Snapshot{}
 	for len(ids) > 0 { // long addresses are refused, so ask in parts
@@ -171,7 +204,11 @@ func (m *mb) read(ctx context.Context, s *model.Snapshot, only []string) error {
 		}
 		s.Users = append(s.Users, model.User{Conn: m.c.ID, ID: u.Id, Name: u.Name})
 	}
-	err := each(ctx, len(us), 3, func(i int) error {
+	about, err := m.about(ctx, us, only)
+	if err != nil {
+		return err
+	}
+	err = each(ctx, len(us), 3, func(i int) error {
 		uid := us[i].Id
 		// favourites and ids of the parents, so a favourite show protects its episodes
 		ps, err := m.items(ctx, uid, "Series,Season,MusicAlbum,MusicArtist")
@@ -206,6 +243,9 @@ func (m *mb) read(ctx context.Context, s *model.Snapshot, only []string) error {
 					it.Kind, it.Show, it.Group, it.ShowID = model.Music, x.AlbumArtist, x.Album, x.AlbumId
 				case "Book", "AudioBook":
 					it.Kind = model.Book
+				}
+				if it.Motifs = about[x.SeriesId]; it.Kind != model.Show {
+					it.Motifs = about[x.Id]
 				}
 				for _, ms := range x.MediaSources {
 					it.Paths = append(it.Paths, ms.Path)
@@ -264,8 +304,12 @@ func stdRes(h int) int {
 
 func (m *mb) Streams(ctx context.Context) ([]model.Stream, error) {
 	var ss []struct {
-		UserName       string
-		NowPlayingItem *struct{ Id, Path string }
+		UserName, UserId string
+		NowPlayingItem   *struct {
+			Id, Path     string
+			RunTimeTicks int64
+		}
+		PlayState struct{ PositionTicks int64 }
 	}
 	if err := m.get(ctx, "/Sessions", nil, &ss); err != nil {
 		return nil, err
@@ -273,7 +317,11 @@ func (m *mb) Streams(ctx context.Context) ([]model.Stream, error) {
 	var out []model.Stream
 	for _, s := range ss {
 		if s.NowPlayingItem != nil {
-			out = append(out, model.Stream{Conn: m.c.ID, ItemID: s.NowPlayingItem.Id, Path: s.NowPlayingItem.Path, User: s.UserName})
+			x := model.Stream{Conn: m.c.ID, ItemID: s.NowPlayingItem.Id, Path: s.NowPlayingItem.Path, User: s.UserName, UserID: s.UserId}
+			if t := s.NowPlayingItem.RunTimeTicks; t > 0 {
+				x.Percent = 100 * float64(s.PlayState.PositionTicks) / float64(t)
+			}
+			out = append(out, x)
 		}
 	}
 	return out, nil

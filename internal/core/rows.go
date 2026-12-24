@@ -65,6 +65,8 @@ type Row struct {
 	Ready     *bool      `json:"ready"`               // nothing protects it and its seeding rules are met
 	now       time.Time
 	s         *Scope
+	full      []Viewer // everyone, whoever is looking
+	played    bool     // a media server has it, so it can be played
 }
 
 type Viewer struct {
@@ -73,6 +75,8 @@ type Viewer struct {
 	Watched *bool      `json:"watched"`
 	Percent *float64   `json:"percent,omitempty"`
 	Last    *time.Time `json:"last,omitempty"`
+	accts   []string
+	some    Tri // played at least part of it
 }
 
 func (r *Row) Field(f string) (any, bool) {
@@ -204,16 +208,18 @@ func (r *Row) Field(f string) (any, bool) {
 }
 
 // watch answers, per person, whether everything in the scope was watched. Unknown stays unknown.
-func (l *Library) watch(items [][]*model.Item) (vs []Viewer, all, any Tri, last *time.Time, pct *float64) {
-	all, any = Yes, No
-	counted := 0
-	var best *float64
+func (l *Library) watch(items [][]*model.Item) (vs []Viewer) {
 	for _, p := range l.people {
 		if !p.Counts {
 			continue
 		}
-		counted++
-		v := Viewer{ID: p.ID, Name: p.Name}
+		v := Viewer{ID: p.ID, Name: p.Name, some: No}
+		for _, a := range p.Accounts {
+			conn, _, _ := strings.Cut(a, "|")
+			if s := l.W.source(conn); s != nil && s.Family == "player" {
+				v.accts = append(v.accts, a)
+			}
+		}
 		st := Yes
 		sum, n := 0.0, 0
 		for _, group := range items { // each group is one episode, seen on any server
@@ -259,11 +265,7 @@ func (l *Library) watch(items [][]*model.Item) (vs []Viewer, all, any Tri, last 
 				g = Unknown
 			}
 			st = min(st, g)
-			if g == Yes {
-				any = Yes
-			} else if g == Unknown && any != Yes {
-				any = Unknown
-			}
+			v.some = max(v.some, g)
 			if hasPct {
 				sum += top
 				n++
@@ -275,20 +277,10 @@ func (l *Library) watch(items [][]*model.Item) (vs []Viewer, all, any Tri, last 
 		v.Watched = st.ptr()
 		if n > 0 {
 			v.Percent = model.P(sum / float64(n))
-			if best == nil || *v.Percent > *best {
-				best = v.Percent
-			}
 		}
-		if v.Last != nil && (last == nil || v.Last.After(*last)) {
-			last = v.Last
-		}
-		all = min(all, st)
 		vs = append(vs, v)
 	}
-	if counted == 0 || len(items) == 0 { // nobody to ask is not "everyone"
-		return vs, Unknown, Unknown, last, best
-	}
-	return vs, all, any, last, best
+	return vs
 }
 
 func (l *Library) itemsOf(s *Scope) [][]*model.Item {
@@ -502,10 +494,9 @@ func (l *Library) row(level string, s *Scope) *Row {
 			}
 		}
 	}
-	var all, any Tri
-	r.Viewers, all, any, r.LastSeen, r.Percent = l.watch(l.itemsOf(s))
-	r.All, r.Any = all.ptr(), any.ptr()
-	l.reqs(r, s)
+	items := l.itemsOf(s)
+	r.s, r.full, r.played = s, l.watch(items), len(items) > 0
+	l.look(r, l.W.House)
 	r.Reasons = l.protections(s, r)
 	seed := Yes
 	for _, j := range s.Jobs {
@@ -516,7 +507,6 @@ func (l *Library) row(level string, s *Scope) *Row {
 		seed = No
 	}
 	r.Ready = seed.ptr()
-	l.score(r)
 	return r
 }
 
@@ -654,6 +644,7 @@ func (l *Library) reqs(r *Row, s *Scope) {
 	if s.T == nil {
 		return
 	}
+	r.Requester = nil
 	seen, ended := Yes, Unknown
 	for _, q := range s.T.Reqs {
 		if !l.reqFits(q, s) || q.Status == "declined" {
@@ -663,7 +654,7 @@ func (l *Library) reqs(r *Row, s *Scope) {
 			continue
 		}
 		r.Requester = append(r.Requester, q.Name)
-		seen = min(seen, l.reqSeen(q, r))
+		seen = min(seen, l.reqSeen(q, r.Viewers))
 		if e, ok := l.W.Ends[q.Key()]; ok {
 			ended = tri(!e.After(l.W.Now))
 		}
@@ -676,11 +667,11 @@ func (l *Library) reqs(r *Row, s *Scope) {
 }
 
 // reqSeen needs the owner to have tied the requesting account to a viewer; names are not proof.
-func (l *Library) reqSeen(q *model.Request, r *Row) Tri {
+func (l *Library) reqSeen(q *model.Request, vs []Viewer) Tri {
 	for _, p := range l.people {
 		for _, a := range p.Accounts {
 			if a == q.Conn+"|"+q.User {
-				for _, v := range r.Viewers {
+				for _, v := range vs {
 					if v.ID == p.ID {
 						return triP(v.Watched)
 					}
@@ -727,6 +718,11 @@ func (l *Library) score(r *Row) {
 
 // Rows lists one level of the library, worked out once per build.
 func (l *Library) Rows(level string) []*Row {
+	if l.eyes != nil {
+		c := *l
+		c.eyes = nil
+		return l.through(c.Rows(level), *l.eyes)
+	}
 	if r, ok := l.rows[level]; ok {
 		return r
 	}

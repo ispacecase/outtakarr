@@ -630,7 +630,7 @@ func New(raw []byte) (*core.Engine, *World, error) {
 		}
 		w.ItemsL = append(w.ItemsL, item)
 		if it.ActivePlayback {
-			w.StreamsL = append(w.StreamsL, model.Stream{Conn: "plex-demo", ItemID: it.ID, User: "Ben"})
+			w.StreamsL = append(w.StreamsL, model.Stream{Conn: "plex-demo", ItemID: it.ID, User: "Ben", UserID: "u2"})
 		}
 		for _, j := range it.Jobs {
 			conns[j.Client] = "downloads"
@@ -685,6 +685,9 @@ func New(raw []byte) (*core.Engine, *World, error) {
 		if err := e.SaveConn(adapter.Conn{ID: id, Kind: kind, Name: name, Host: "demo", URL: "http://demo.invalid"}); err != nil {
 			return nil, nil, err
 		}
+	}
+	for i, u := range d.Policy.Viewers { // in the sample house nobody minds
+		e.DB.Put("light", []string{"you", "ben", "cleo", "dev"}[i%4], core.Light{ID: []string{"you", "ben", "cleo", "dev"}[i%4], Accts: []string{"plex-demo|" + u}, To: []string{"*"}})
 	}
 	e.SyncAll(context.Background())
 	return e, w, nil

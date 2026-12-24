@@ -81,6 +81,14 @@ type tautulliPage struct {
 		Date      int64       `json:"date"`
 		Percent   float64     `json:"percent_complete"`
 		Watched   float64     `json:"watched_status"`
+		Started   int64       `json:"started"`
+		Type      string      `json:"media_type"`
+		Title     string      `json:"title"`
+		Parent    string      `json:"parent_title"`
+		Grand     string      `json:"grandparent_title"`
+		Year      num         `json:"year"`
+		Season    num         `json:"parent_media_index"`
+		Episode   num         `json:"media_index"`
 	}
 }
 
@@ -134,7 +142,16 @@ func (t *tautulli) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snap
 			if at == nil {
 				continue
 			}
-			s.Plays = append(s.Plays, model.Play{Conn: t.c.ID, ID: r.RowID.String(), Server: id, ItemID: r.RatingKey.String(), User: u, Name: r.User, At: *at, Percent: &pct})
+			p := model.Play{Conn: t.c.ID, ID: r.RowID.String(), Server: id, ItemID: r.RatingKey.String(), User: u, Name: r.User, At: *at, Percent: &pct, Start: unix(max(r.Started, r.Date)), Title: r.Title, Kind: model.Movie}
+			p.Year, _ = strconv.Atoi(string(r.Year))
+			switch r.Type {
+			case "episode":
+				p.Kind, p.Title, p.UnitName, p.Year = model.Show, r.Grand, r.Title, 0
+				p.Unit = unitKey(string(r.Season), string(r.Episode))
+			case "track":
+				p.Kind, p.Title, p.Unit, p.UnitName, p.Year = model.Music, r.Grand, r.Parent, r.Parent, 0
+			}
+			s.Plays = append(s.Plays, p)
 		}
 		if start += len(p.Data); start >= p.RecordsFiltered {
 			return s, nil
@@ -144,10 +161,22 @@ func (t *tautulli) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snap
 	}
 }
 
+func unitKey(season, episode string) string {
+	s, err := strconv.Atoi("0" + season)
+	n, err2 := strconv.Atoi(episode)
+	if err != nil || err2 != nil {
+		return ""
+	}
+	return fmt.Sprintf("S%02dE%02d", s, n)
+}
+
 type jellystat struct{ *client }
 
 type jellystatRow struct {
 	ID, UserID, UserName, NowPlayingItemID, ServerID, ActivityDateInserted string
+	NowPlayingItemName                                                     string
+	SeriesName                                                             *string
+	SeasonNumber, EpisodeNumber                                            num
 	EpisodeID                                                              *string
 	PlaybackDuration                                                       json.Number // seconds
 	Results                                                                []jellystatRow
@@ -192,6 +221,10 @@ func (j *jellystat) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Sna
 				p.Secs, _ = x.PlaybackDuration.Float64()
 				if x.EpisodeID != nil && *x.EpisodeID != "" {
 					p.ItemID = *x.EpisodeID
+				}
+				p.Title, p.Kind = x.NowPlayingItemName, model.Movie // whether its date is the beginning or the end is not certain
+				if x.SeriesName != nil && *x.SeriesName != "" {
+					p.Title, p.UnitName, p.Kind, p.Unit = *x.SeriesName, x.NowPlayingItemName, model.Show, unitKey(string(x.SeasonNumber), string(x.EpisodeNumber))
 				}
 				s.Plays = append(s.Plays, p)
 			}

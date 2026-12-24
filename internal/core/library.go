@@ -34,10 +34,12 @@ type World struct {
 	Streams  map[string][]model.Stream // by source, only when just asked
 	StreamX  map[string]string         // sources whose streams could not be read
 	Marks    []Mark
-	Pins     map[string]uint64    // object key -> extra names we ourselves are holding it by
-	Ends     map[string]time.Time // request key -> end date
-	Locks    map[string]string    // resource -> operation
-	Paid     map[string][]string  // title -> streaming services the owner pays for that also have it
+	Pins     map[string]uint64            // object key -> extra names we ourselves are holding it by
+	Ends     map[string]time.Time         // request key -> end date
+	Locks    map[string]string            // resource -> operation
+	Back     map[string]map[string]string // title and account -> how it comes back
+	House    Eyes                         // what is shared with everyone here
+	Paid     map[string][]string          // title -> streaming services the owner pays for that also have it
 }
 
 func (w *World) source(id string) *Source {
@@ -144,6 +146,7 @@ type T struct {
 
 type Library struct {
 	W      *World
+	eyes   *Eyes // whose; without, those of the house
 	Ts     []*T
 	Objs   map[string]*Obj
 	Paths  map[string]*Path
