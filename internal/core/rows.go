@@ -523,13 +523,25 @@ func allMissing(o *Obj) bool {
 func base(p string) string { return p[strings.LastIndex(p, "/")+1:] }
 
 func (l *Library) poolName(p string) string {
-	var ls []string
+	var ls, dl []string // a drive is known by what is kept on it; the downloads next to it go without saying
 	for _, r := range l.W.Roots {
-		if r.Host+"/"+r.Pool == p {
+		if r.Host+"/"+r.Pool != p {
+			continue
+		}
+		if r.Purpose == "downloads" {
+			dl = append(dl, r.Label)
+		} else {
 			ls = append(ls, r.Label)
 		}
 	}
-	return strings.Join(model.Uniq(ls), " + ")
+	if len(ls) == 0 {
+		ls = dl
+	}
+	ls = model.Uniq(ls)
+	if n := len(ls); n > 1 {
+		return strings.Join(ls[:n-1], ", ") + " and " + ls[n-1]
+	}
+	return strings.Join(ls, "")
 }
 
 // role says what a place on disk is for.

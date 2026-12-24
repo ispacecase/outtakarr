@@ -452,6 +452,21 @@ func (e *Engine) accept(c adapter.Conn, s *model.Snapshot, sure bool) error {
 	if prev != nil {
 		e.vanished(c, prev, s)
 	}
+	if s.Machine != "" {
+		if was := e.Machine(c.ID); was != "" && was != s.Machine { // the same numbers mean other people there
+			for _, l := range e.Lights() {
+				if n := len(l.Accts); n > 0 {
+					l.Accts = slices.DeleteFunc(l.Accts, func(a string) bool { return strings.HasPrefix(a, c.ID+"|") })
+					if len(l.Accts) != n {
+						e.SaveLight(l)
+					}
+				}
+			}
+		}
+		if err := e.DB.Put("machine", c.ID, s.Machine); err != nil {
+			return err
+		}
+	}
 	if err := e.DB.Put("snap", c.ID, s); err != nil {
 		return err
 	}
@@ -462,6 +477,18 @@ func (e *Engine) accept(c adapter.Conn, s *model.Snapshot, sure bool) error {
 	delete(e.ours, c.ID)
 	e.mu.Unlock()
 	return nil
+}
+
+// Machine is which server a connection has been speaking to, also after it was forgotten and made again.
+func (e *Engine) Machine(id string) (m string) {
+	if e.DB.Get("machine", id, &m) != nil || m == "" {
+		e.mu.RLock()
+		defer e.mu.RUnlock()
+		if s := e.snaps[id]; s != nil {
+			return s.Machine
+		}
+	}
+	return m
 }
 
 // Believe accepts a held answer after the owner confirms it.

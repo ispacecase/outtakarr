@@ -103,23 +103,6 @@ func PlexToken(ctx context.Context, me string, p PlexPin) (string, error) {
 	return *r.AuthToken, nil
 }
 
-// PlexWho is the number plex.tv knows somebody by. Servers know everybody but their owner by the same one.
-func PlexWho(ctx context.Context, me, token string) (string, error) {
-	var r struct{ ID int64 }
-	if err := plexTV(ctx, "GET", "/user", me, token, &r); err != nil {
-		return "", err
-	}
-	if r.ID == 0 {
-		return "", errors.New("plex.tv did not say who that is")
-	}
-	return strconv.FormatInt(r.ID, 10), nil
-}
-
-// PlexForget makes a token worthless once it is no longer needed.
-func PlexForget(ctx context.Context, me, token string) error {
-	return plexTV(ctx, "DELETE", "/users/signout", me, token, nil)
-}
-
 // PlexServers lists the servers of an account. It asks plex.tv and none of the servers.
 func PlexServers(ctx context.Context, me, token string) ([]PlexServer, error) {
 	var rs []struct {

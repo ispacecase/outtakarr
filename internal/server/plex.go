@@ -6,10 +6,12 @@ import (
 	"time"
 
 	"github.com/ispacecase/outtakarr/internal/adapter"
-	"github.com/ispacecase/outtakarr/internal/core"
 )
 
-// slip is one sign-in with Plex that is under way. It is only ever in memory, and belongs to the login that began it.
+// slip is one sign-in with Plex that is under way. It is only ever in memory, and belongs to the session that began it.
+//
+// It is for connecting a server and nothing else. It must never prove which viewer somebody is: whoever starts a sign-in can
+// send its address to another person, and would be taken for them once they agree.
 type slip struct {
 	pin     adapter.PlexPin
 	token   string
@@ -22,7 +24,7 @@ type slips struct {
 	m map[string]*slip
 }
 
-func (s *slips) of(login string) *slip {
+func (s *slips) of(session string) *slip {
 	s.Lock()
 	defer s.Unlock()
 	for k, x := range s.m {
@@ -30,19 +32,19 @@ func (s *slips) of(login string) *slip {
 			delete(s.m, k)
 		}
 	}
-	return s.m[login]
+	return s.m[session]
 }
 
-func (s *slips) put(login string, x *slip) {
+func (s *slips) put(session string, x *slip) {
 	s.Lock()
 	defer s.Unlock()
 	if s.m == nil {
 		s.m = map[string]*slip{}
 	}
 	if x == nil {
-		delete(s.m, login)
+		delete(s.m, session)
 	} else {
-		s.m[login] = x
+		s.m[session] = x
 	}
 }
 
@@ -59,10 +61,7 @@ func (s *Server) plexName() string {
 func (s *Server) plexRoutes() map[string]route {
 	// the token, once they have signed in on Plex's page
 	token := func(c *call) (*slip, error) {
-		if _, err := c.mine(); err != nil {
-			return nil, err
-		}
-		x := s.plexing.of(c.Who.Login)
+		x := s.plexing.of(c.Who.Session)
 		if x == nil {
 			return nil, bad("%s", adapter.ErrSlip)
 		}
@@ -76,18 +75,18 @@ func (s *Server) plexRoutes() map[string]route {
 		return x, nil
 	}
 	return map[string]route{
-		"POST plex/start": {Viewer, func(c *call) (any, error) {
+		"POST plex/start": {Admin, func(c *call) (any, error) {
 			if s.Open {
 				return nil, bad("the demo connects to nothing real")
 			}
-			if _, err := c.mine(); err != nil {
-				return nil, err
+			if c.Who.Session == "" {
+				return nil, bad("sign in here in a browser first")
 			}
 			p, page, err := adapter.PlexAsk(c.Context(), s.plexName())
 			if err != nil {
 				return nil, bad("%s", err)
 			}
-			s.plexing.put(c.Who.Login, &slip{pin: p, until: time.Now().Add(20 * time.Minute)})
+			s.plexing.put(c.Who.Session, &slip{pin: p, until: time.Now().Add(20 * time.Minute)})
 			return map[string]string{"page": page}, nil
 		}},
 		// which servers that account has. Nothing is asked of any of them until one is chosen
@@ -108,7 +107,7 @@ func (s *Server) plexRoutes() map[string]route {
 			if err := c.into(&q); err != nil {
 				return nil, err
 			}
-			x := s.plexing.of(c.Who.Login)
+			x := s.plexing.of(c.Who.Session)
 			if x == nil {
 				return nil, bad("%s", adapter.ErrSlip)
 			}
@@ -124,7 +123,16 @@ func (s *Server) plexRoutes() map[string]route {
 				}
 				k := adapter.Conn{Kind: "plex", Name: p.Name, URL: at, Secret: map[string]string{"token": p.Token}}
 				if old, had := s.E.Conn(q.ID); had && old.Kind == "plex" { // signing in again keeps what was set up
-					old.URL, old.Secret = at, map[string]string{"token": p.Token, "proxyPassword": old.Secret["proxyPassword"]}
+					if was := s.E.Machine(old.ID); was != "" && was != p.Machine {
+						return nil, bad("%s is another server than %s was. Add it as a new one, so nobody's evenings get mixed up", p.Name, old.Name)
+					}
+					secret := map[string]string{"token": p.Token}
+					if place(old.URL) == place(at) { // a password for something in front of it goes nowhere else
+						secret["proxyPassword"] = old.Secret["proxyPassword"]
+					} else {
+						delete(old.Options, "proxyUser")
+					}
+					old.URL, old.Secret = at, secret
 					k = old
 				}
 				if err := s.tidy(&k); err != nil {
@@ -141,48 +149,12 @@ func (s *Server) plexRoutes() map[string]route {
 				if err := s.E.SaveConn(k); err != nil {
 					return nil, err
 				}
-				s.plexing.put(c.Who.Login, nil)
+				s.plexing.put(c.Who.Session, nil)
 				go s.syncOne(k.ID)
 				k.Secret = masked(k.Secret)
 				return map[string]any{"conn": k, "probe": r}, nil
 			}
 			return nil, bad("that server is not on the list any more")
-		}},
-		// a person shows which account is theirs. The token is only used for that, and thrown away
-		"POST plex/me": {Viewer, func(c *call) (any, error) {
-			me, err := c.mine()
-			if err != nil {
-				return nil, err
-			}
-			x, err := token(c)
-			if err != nil || x.token == "" {
-				return map[string]bool{"waiting": true}, err
-			}
-			s.plexing.put(c.Who.Login, nil)
-			defer func(t string) {
-				go func() {
-					ctx, stop := context.WithTimeout(context.Background(), 20*time.Second)
-					defer stop()
-					adapter.PlexForget(ctx, s.plexName(), t)
-				}()
-			}(x.token)
-			who, err := adapter.PlexWho(c.Context(), s.plexName(), x.token)
-			if err != nil {
-				return nil, bad("%s", err)
-			}
-			ps, err := adapter.PlexServers(c.Context(), s.plexName(), x.token)
-			if err != nil {
-				return nil, bad("%s", err)
-			}
-			known := []core.Proof{}
-			for _, p := range ps {
-				known = append(known, core.Proof{Machine: p.Machine, Acct: who, Owner: p.Owned})
-			}
-			n, err := s.E.Proven(me, known)
-			if err != nil {
-				return nil, bad("%s", err)
-			}
-			return map[string]int{"lit": n}, nil
 		}},
 	}
 }

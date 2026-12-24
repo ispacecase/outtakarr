@@ -11,7 +11,7 @@ export function family(kinds, on) {
 }
 
 // Signing in happens on Plex's own page, in its own tab. The tab is opened at once, because browsers only allow that on a click.
-export async function plexSign(out, ask, done) {
+async function plexSign(out, done) {
   const tab = window.open('', '_blank'); if (tab) tab.opener = null;
   put(out, h('p', { class: 'soft' }, 'Asking Plex…'));
   let page; try { ({ page } = await api('plex/start', {})); } catch (e) { tab?.close(); put(out, h('p', { class: 'bad' }, e.message)); return; }
@@ -20,7 +20,7 @@ export async function plexSign(out, ask, done) {
   const mark = out.firstChild;
   for (let n = 0; n < 500 && mark.isConnected; n++) {
     await new Promise(r => setTimeout(r, 2000)); if (!mark.isConnected) return;
-    let r; try { r = await api(ask, {}); } catch (e) { put(out, h('p', { class: 'bad' }, e.message)); return; }
+    let r; try { r = await api('plex/servers', {}); } catch (e) { put(out, h('p', { class: 'bad' }, e.message)); return; }
     if (!r.waiting) return done(r);
   }
   if (mark.isConnected) put(out, h('p', { class: 'soft' }, 'Nobody signed in. Press the button to start again.'));
@@ -58,7 +58,7 @@ export async function connect(c, kinds, saved) {
     if (r.probe.choices && !mine.size) { out.querySelector('.sect')?.scrollIntoView({ block: 'nearest' }); return null; }
     return true;
   };
-  const plexOut = h('div', { 'aria-live': 'polite' }), plex = k.id === 'plex' ? h('div', { class: 'form plexin' }, h('div', {}, h('button', { class: 'btn main', type: 'button', onclick: () => plexSign(plexOut, 'plex/servers', r => {
+  const plexOut = h('div', { 'aria-live': 'polite' }), plex = k.id === 'plex' ? h('div', { class: 'form plexin' }, h('div', {}, h('button', { class: 'btn main', type: 'button', onclick: () => plexSign(plexOut, r => {
     const take = m => busy(null, async () => { try { const x = await api('plex/take', { Machine: m, ID: c.id || '' }); say(`${x.conn.name} is connected.`); s.close(); await saved(); } catch (e) { note.className = 'bad'; note.textContent = e.message; } }), note = h('p');
     put(plexOut, r.servers.length ? [h('h3', {}, 'Which server?'), h('p', { class: 'soft small' }, 'Outtakarr has not spoken to any of these. It only ever connects to the one you choose.'), h('ul', { class: 'picks' }, r.servers.map(x => h('li', {}, h('div', {}, h('b', { class: 'big' }, x.name), h('div', { class: 'soft small' }, x.owned ? 'Yours' : 'Shared with you, so only your own evenings can be seen')), h('div', { class: 'acts' }, h('button', { class: 'btn', type: 'button', onclick: take(x.machine) }, c.id ? 'Use this one' : 'Connect')))))] : h('p', {}, 'That account has no Plex server. Sign in with the account the server belongs to.'), note);
   }) }, 'Sign in with Plex')), plexOut) : null;

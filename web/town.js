@@ -11,20 +11,26 @@ let playing;
 
 export async function town(main, ctx, arg) {
   const [t, st, g] = await Promise.all([api('town?zone=' + zone()), api('street?zone=' + zone()), api('game')]);
-  const s = { ...t, street: st.street, unlit: st.unlit, plex: st.plex, one: st.one, ai: g.ai, ctx, go: cmd => line(cmd), again: () => ctx.again() };
+  const s = { ...t, street: st.street, unlit: st.unlit, one: st.one, ai: g.ai, ctx, go: cmd => line(cmd), again: () => ctx.again() };
   if (ctx.demo) { const n = new Date(s.now), r = new Date(); n.setHours(saved.get('hour') ?? r.getHours(), r.getMinutes()); s.now = n; } // the demo stands still, but it gets dark there when it does here
   const scene = h('div', { class: 'scene', tabindex: 0, 'aria-label': 'The town. Arrow keys walk along it, Enter goes in.' }), log = h('div', { class: 'log', role: 'log', 'aria-live': 'polite', tabindex: 0, 'aria-label': 'The story so far' }), card = h('section', { class: 'inside', 'aria-live': 'off' });
   const ask = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', maxlength: 400, 'aria-label': 'What do you do?', placeholder: 'What do you do?' });
   const ways = h('div', { class: 'ways' }), stage = h('div', { class: 'stage' });
-  const past = []; let back = 0, busy = false, d, here = 'station', left = false;
+  const past = []; let back = 0, busy = false, d, here = 'station', left = false, telling = false;
 
   const quiet = h('button', { class: 'quiet', onclick: () => { saved.set('sound', !saved.get('sound')); hushNow(); ears(); say(saved.get('sound') ? 'Sound is on. Escape stops it at any time.' : 'Quiet.'); } });
   const ears = () => { const on = saved.get('sound'); quiet.setAttribute('aria-pressed', String(!!on)); put(quiet, on ? 'Sound on' : 'Sound off'); };
   const tv = h('button', { class: 'quiet', onclick: () => leaveOn(s, main) }, 'Leave it on the TV');
   const form = h('form', { class: 'prompt', onsubmit: e => { e.preventDefault(); const v = ask.value; ask.value = ''; line(v); } }, h('span', { 'aria-hidden': 'true' }, '>'), ask, h('button', { class: 'btn', 'aria-label': 'Do it' }, 'Go'));
   ask.addEventListener('keydown', e => { if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown' || !past.length) return; e.preventDefault(); back = Math.max(0, Math.min(past.length, back + (e.key === 'ArrowUp' ? 1 : -1))); ask.value = back ? past[past.length - back] : ''; });
-  put(main, h('h1', { class: 'away' }, 'The town'), h('div', { class: 'view' }, scene, h('div', { class: 'over' }, h('p', {}, weather(s)), h('div', {}, quiet, tv))), h('div', { class: 'below' }, h('section', { class: 'story', 'aria-label': 'The story' }, log, stage, ways, form), card));
+  const story = h('section', { class: 'story', 'aria-label': 'The story', hidden: true }, log, stage, ways, form, h('button', { class: 'link small', type: 'button', onclick: () => { hushNow(); put(stage); tell(false); } }, 'Put the story away')), below = h('div', { class: 'below' }, story, card), invite = h('div', { class: 'invite' });
+  put(main, h('h1', { class: 'away' }, 'The town'), h('div', { class: 'view' }, scene, h('div', { class: 'over' }, h('p', {}, weather(s)), h('div', {}, quiet, tv))), below, invite);
   ears();
+  // The story keeps out of the way until somebody wants it. Then it stands next to wherever they are.
+  function tell(on) {
+    telling = on; below.classList.toggle('telling', on); story.hidden = !on;
+    if (on) put(invite); else put(invite, h('p', {}, s.game.at ? 'The story is where you left it.' : 'You can also walk around in it, and it will tell you what happens.'), h('button', { class: 'btn main', type: 'button', onclick: async () => { tell(true); if (!s.game.at) await line(''); else { walk(spot(s.game.at)); show(spot(s.game.at)); top(log.lastElementChild); } below.scrollIntoView({ block: 'start', behavior: 'smooth' }); } }, s.game.at ? 'Go on with it' : 'Get off the train'));
+  }
 
   function paint() {
     d = draw({ town: s.town, panes: { list: s.street.panes.filter(p => !p.by), today: s.street.today }, tonight: s.street.tonight, game: s.game, now: s.now, about: s.about });
@@ -40,7 +46,7 @@ export async function town(main, ctx, arg) {
     const eve = e.target.closest('.eve,.tonight'); if (eve) { show('street', eve.dataset.day); return; }
     const p = e.target.closest('[data-go]'); if (!p) return; const id = p.dataset.go;
     if (id === 'cat') { show('cat'); return; }
-    show(id); if (!s.game.at) return; // the story starts when somebody wants it to
+    show(id); if (!s.game.at || !telling) return; // the story starts when somebody wants it to
     if (spot(s.game.at) !== id) line('go to ' + (goes[id] || id), true);
   });
   scene.addEventListener('keydown', e => {
@@ -68,7 +74,7 @@ export async function town(main, ctx, arg) {
   const words = p => p.split(/(\*[^*]+\*)/).map(w => w.length > 2 && w[0] === '*' && w.at(-1) === '*' ? h('button', { class: 'word', type: 'button', onclick: () => line(verbs.test(w.slice(1, -1)) ? w.slice(1, -1).toLowerCase() : 'look at ' + w.slice(1, -1)) }, w.slice(1, -1)) : w);
 
   async function line(text, clicked) {
-    if (busy) return; text = String(text).trim();
+    if (busy) return; text = String(text).trim(); if (!telling) tell(true);
     if (/^quiet$/i.test(text)) { saved.set('sound', false); ears(); }
     busy = true; form.classList.add('busy'); if (text) past.push(text); back = 0; hushNow(); put(stage);
     const wait = h('p', { class: 'said' }, text ? '> ' + text : '…'); log.append(wait); foot();
@@ -103,7 +109,7 @@ export async function town(main, ctx, arg) {
 
   paint();
   if (g.log.length) { for (const l of g.log.slice(-12)) log.append(written(l)); exits(g.log.at(-1).exit); requestAnimationFrame(() => top(log.lastElementChild)); }
-  else put(log, h('div', { class: 'turn first' }, h('p', {}, 'This is your town. It is made of what you have, and it is as old as the evenings you spent with it.'), h('p', {}, 'You can look around by clicking on things. Or you can get off the train.'), h('p', { class: 'bar' }, h('button', { class: 'btn main', type: 'button', onclick: () => { put(log); line(''); } }, 'Get off the train'))));
+  tell(false);
   const to = arg && d.where[arg] != null ? arg : s.game.at ? spot(s.game.at) : s.street.lit ? 'cinema' : 'street';
   show(to); requestAnimationFrame(() => walk(to, false)); if (arg === 'tv') leaveOn(s, main);
 }
@@ -112,7 +118,7 @@ function hushNow() { if (playing) { playing.pause(); playing.removeAttribute('sr
 
 function weather(s) {
   const n = new Date(s.now), t = s.town.tide;
-  return [n.toLocaleDateString(undefined, { weekday: 'long' }), ' ', { night: 'night', dawn: 'morning', day: n.getHours() < 12 ? 'morning' : 'afternoon', dusk: 'evening' }[hourName(n)], t.known ? `. The tide is at ${t.level}.` : '.'].join('');
+  return [n.toLocaleDateString(undefined, { weekday: 'long' }), ' ', { night: 'night', dawn: 'morning', day: n.getHours() < 12 ? 'morning' : 'afternoon', dusk: 'evening' }[hourName(n)], t.known ? `. The drive is ${t.level}% full, and so is the sea.` : '.'].join('');
 }
 
 // The town left on the television: no controls, and nothing to do about it. It goes along the water and back.

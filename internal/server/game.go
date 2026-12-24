@@ -79,7 +79,7 @@ func (s *Server) leaf(ctx context.Context, me, key, seed string) (*reel.Leaf, er
 		}
 	}
 	if r.Path == "" {
-		return demoLeaf(r.Name, seed)
+		return demoLeaf(r.Name)
 	}
 	return reel.Page(ctx, r.Path, seed, upto)
 }

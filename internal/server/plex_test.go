@@ -10,18 +10,14 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/ispacecase/outtakarr/internal/adapter"
-	"github.com/ispacecase/outtakarr/internal/core"
 )
 
 // plexTV stands in for plex.tv: nobody is signed in until in is true.
 type plexTV struct {
-	in     bool
-	who    int64
-	list   []map[string]any
-	forgot bool
+	in   bool
+	list []map[string]any
 }
 
 func (p *plexTV) start(t *testing.T) {
@@ -39,13 +35,8 @@ func (p *plexTV) start(t *testing.T) {
 			say(map[string]any{"id": 7, "code": "slip", "authToken": nil})
 		case q.URL.Path == "/pins/7":
 			say(map[string]any{"id": 7, "code": "slip", "authToken": "account-secret"})
-		case q.URL.Path == "/user" && signed:
-			say(map[string]any{"id": p.who})
 		case q.URL.Path == "/resources" && signed:
 			say(p.list)
-		case q.Method == "DELETE" && q.URL.Path == "/users/signout" && signed:
-			p.forgot = true
-			w.WriteHeader(204)
 		default:
 			w.WriteHeader(404)
 		}
@@ -71,7 +62,7 @@ func TestPlexSignIn(t *testing.T) {
 	}
 	den, other, liar := server("den"), server("other"), server("somebody-else")
 	way := func(s *httptest.Server) map[string]any { return map[string]any{"uri": s.URL, "local": true} }
-	tv := &plexTV{who: 5, list: []map[string]any{
+	tv := &plexTV{list: []map[string]any{
 		{"name": "Phone", "provides": "client,player", "clientIdentifier": "phone", "accessToken": "x"},
 		{"name": "Den", "provides": "server", "clientIdentifier": "den", "owned": true, "accessToken": "den-secret", "connections": []any{way(liar), map[string]any{"uri": "http://192.0.2.1:32400", "local": false}, way(den)}},
 		{"name": "Other", "provides": "server", "clientIdentifier": "other", "owned": true, "accessToken": "other-secret", "connections": []any{way(other)}},
@@ -97,6 +88,10 @@ func TestPlexSignIn(t *testing.T) {
 	if w = r.do("viewer", "POST", "plex/take", map[string]any{"Machine": "den"}); w.Code != 403 {
 		t.Fatal(w.Code)
 	}
+	// an existing connection is not quietly pointed at another server, and what was typed for its address stays with it
+	if w = r.do("admin", "POST", "plex/take", map[string]any{"Machine": "den", "ID": "plex-demo"}); w.Code < 400 || !strings.Contains(w.Body.String(), "another server") {
+		t.Fatal(w.Code, w.Body)
+	}
 	w = r.do("admin", "POST", "plex/take", map[string]any{"Machine": "den"})
 	if w.Code != 200 || strings.Contains(w.Body.String(), "den-secret") {
 		t.Fatal(w.Code, w.Body)
@@ -111,60 +106,6 @@ func TestPlexSignIn(t *testing.T) {
 	}
 	if w = r.do("admin", "POST", "plex/take", map[string]any{"Machine": "den"}); w.Code < 400 {
 		t.Fatal("one sign-in worked twice")
-	}
-}
-
-// Somebody signs in to show which account is theirs, and gets that one and no other.
-func TestPlexProof(t *testing.T) {
-	r := open(t)
-	var conn, machine, id string
-	for _, s := range r.s.E.Lib().W.Sources {
-		if s.Kind == "plex" && s.Snap != nil {
-			for _, u := range s.Snap.Users {
-				if u.ID != "1" {
-					conn, machine, id = s.ID, s.Snap.Machine, u.ID
-				}
-			}
-		}
-	}
-	t.Log(conn, machine, id)
-	tv := &plexTV{in: true, who: 5, list: []map[string]any{{"name": "x", "provides": "server", "clientIdentifier": "elsewhere", "owned": true, "accessToken": "x"}}}
-	tv.start(t)
-	r.do("viewer", "POST", "plex/start", nil)
-	if w := r.do("viewer", "POST", "plex/me", nil); w.Code < 400 {
-		t.Fatal("a server nobody here knows proved something", w.Body)
-	}
-	if w := r.do("viewer", "POST", "plex/me", nil); w.Code < 400 {
-		t.Fatal("one sign-in was used twice")
-	}
-	// what follows from what Plex says; the demo's accounts have names no real Plex would use
-	e := r.s.E
-	if _, err := e.Proven("vic", []core.Proof{{Machine: machine, Acct: "nobody"}}); err == nil {
-		t.Fatal("an account nobody here has was given out")
-	}
-	for _, x := range e.Lights() { // the demo gave it to somebody
-		x.Accts = nil
-		e.SaveLight(x)
-	}
-	l := e.LightOf("vic")
-	l.Given = true // an admin set the password
-	e.SaveLight(l)
-	if _, err := e.Proven("vic", []core.Proof{{Machine: machine, Acct: id}}); err == nil {
-		t.Fatal("whoever set the password could take the account")
-	}
-	l.Given = false
-	e.SaveLight(l)
-	if n, err := e.Proven("vic", []core.Proof{{Machine: machine, Acct: id}}); n != 1 || err != nil || e.LightOf("vic").Accts[0] != conn+"|"+id {
-		t.Fatal(n, err, e.LightOf("vic"))
-	}
-	if n, err := e.Proven("ole", []core.Proof{{Machine: machine, Acct: id}}); n != 0 || err == nil {
-		t.Fatal("somebody else's account was given out", n)
-	}
-	for i := 0; i < 50 && !tv.forgot; i++ {
-		time.Sleep(20 * time.Millisecond)
-	}
-	if !tv.forgot {
-		t.Error("the token was kept")
 	}
 }
 

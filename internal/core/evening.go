@@ -586,55 +586,6 @@ func (e *Engine) dared(s model.Stream, t *T) {
 	}
 }
 
-// Proof is what Plex says about somebody who just signed in there: a server they may use, and who they are on it.
-type Proof struct {
-	Machine, Acct string
-	Owner         bool
-}
-
-// Proven gives somebody the Plex accounts Plex itself says are theirs, and says how many are new.
-func (e *Engine) Proven(login string, ps []Proof) (n int, err error) {
-	login = strings.ToLower(login)
-	if e.LightOf(login).Given {
-		return 0, fmt.Errorf("choose a password of your own first, in Settings; somebody else set the one you have")
-	}
-	free := map[string]bool{}
-	for _, u := range e.Unlit() {
-		free[u.Key()] = true
-	}
-	known, taken := false, false
-	for _, s := range e.Lib().players(true) {
-		if s.Kind != "plex" || s.Snap.Machine == "" {
-			continue
-		}
-		for _, p := range ps {
-			id := p.Acct
-			if p.Owner {
-				id = "1" // what a server calls the one it belongs to
-			}
-			if p.Machine != s.Snap.Machine || !slices.ContainsFunc(s.Snap.Users, func(u model.User) bool { return u.ID == id }) {
-				continue
-			}
-			known = true
-			if a := s.ID + "|" + id; free[a] {
-				e.lit(e.LightOf(login), a)
-				n++
-			} else if !slices.Contains(e.LightOf(login).Accts, a) {
-				taken = true
-			}
-		}
-	}
-	switch {
-	case n > 0:
-		return n, nil
-	case taken:
-		return 0, fmt.Errorf("that Plex account already belongs to somebody else here")
-	case !known:
-		return 0, fmt.Errorf("that Plex account has nothing to do with the Plex server here")
-	}
-	return 0, nil
-}
-
 // Night changes one evening of somebody's own.
 func (e *Engine) Night(login, id string, f func(*Night)) error {
 	own := e.Eyes(login).Own

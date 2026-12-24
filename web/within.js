@@ -3,7 +3,6 @@ import { h, put, api, cover, clothOf, day, when, many, bytes, oops, say, pick, s
 import { openTitle } from './title.js';
 import { storyteller } from './teller.js';
 import { choose } from './choose.js';
-import { plexSign } from './connect.js';
 
 const zone = () => 'zone=' + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
 const noon = d => new Date(d + 'T12:00'), long = d => noon(d).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -22,6 +21,9 @@ function poster(s, x, note, more) {
 }
 const posters = (s, xs, f) => h('ul', { class: 'posters' }, xs.map(x => poster(s, x, f ? f(x) : x.why || x.note)));
 
+// What is on tonight, big enough to want it.
+const bill = (s, xs) => h('ul', { class: 'bill3' }, xs.map(x => h('li', {}, h('button', { class: 'case', type: 'button', 'aria-label': 'Look closer at ' + x.name, onclick: () => openTitle(x.row, s.ctx) }, workCover(x)), h('div', {}, h('p', { class: 'film' }, x.name), x.why ? h('p', {}, x.why) : null))));
+
 export function within(card, id, s, more) {
   const f = inside[id] || inside.square; put(card, h('div', { class: 'room', 'data-in': id }, f(s, more, card)));
 }
@@ -32,7 +34,7 @@ const inside = {
     const tell = () => { const m = +time.value; much.textContent = (m >= 60 ? many(Math.floor(m / 60), 'hour') : '') + (m % 60 ? ' ' + many(m % 60, 'minute') : ''); }; tell();
     const fit = async () => { const bs = await api('town/fit?' + zone(), { Minutes: +time.value }).catch(oops); if (!bs) return; put(out, bs.length ? bs.slice(0, 3).map(b => h('div', { class: 'bill' }, h('p', { class: 'say' }, b.say), posters(s, b.films, x => x.note))) : h('p', { class: 'soft' }, 'Nothing here is that short. You could look at the sea.')); };
     const f = s.town.festival;
-    return [h('h2', {}, 'Tonight'), s.street.tonight.length ? posters(s, s.street.tonight.slice(0, 6)) : h('p', { class: 'soft' }, 'The board is empty. It fills up once there are films here.'),
+    return [h('h2', {}, 'Tonight'), s.street.tonight.length ? [bill(s, s.street.tonight.slice(0, 3)), s.street.tonight.length > 3 ? posters(s, s.street.tonight.slice(3, 9)) : null] : h('p', { class: 'soft' }, 'The board is empty. It fills up once there are films here.'),
       h('h3', {}, 'How long have you got?'), h('div', { class: 'howlong' }, time, much), out,
       f ? [h('h3', {}, (f.nth > 1 ? `The ${f.nth}${['th', 'st', 'nd', 'rd'][f.nth % 100 > 10 && f.nth % 100 < 14 ? 0 : f.nth % 10] || 'th'} ` : '') + f.name), h('p', { class: 'soft' }, `${f.open ? 'On now, until' : 'From Friday to'} ${noon(f.to).toLocaleDateString(undefined, { weekday: 'long' })}. ${f.say}`), posters(s, f.films, x => x.year), f.slip?.length ? h('p', { class: 'slip' }, 'Also, too late for the printer: ' + list(f.slip.map(x => x.name)) + '.') : null, f.went?.length ? h('p', { class: 'soft' }, `You saw ${list(f.went)}.`) : null, keep(s, { kind: 'programme', name: f.name, text: f.films.map(x => x.name).join('\n') })] : null,
       s.town.programmes.length ? h('details', {}, h('summary', {}, 'Programmes of festivals that are over'), h('ul', { class: 'plainlist' }, s.town.programmes.map(p => h('li', {}, h('b', {}, p.name), ` ${day(noon(p.from))}. ${p.went?.length ? 'You saw ' + list(p.went) + '.' : ''}`)))) : null];
@@ -99,7 +101,20 @@ const inside = {
 function shelfOf(s, kind, name, none) {
   const n = s.town.counts.find(c => c.kind === kind)?.n, t = s.street.tonight.filter(x => x.kind === kind);
   const stand = h('div', { class: 'stand' }); if (n) api('town/shop?id=' + kind + '&' + zone()).then(vs => put(stand, kind === 'book' ? cases(s, vs) : crate(s, vs))).catch(oops);
-  return [h('h2', {}, name), n ? h('p', { class: 'soft' }, kind === 'book' ? `${many(n, 'book')}, and a chair.` : `${many(n, 'artist')}, in an order known to one person.`) : h('p', { class: 'soft' }, none, s.ctx.level >= 3 ? [' ', h('a', { href: '#/settings/programs' }, 'Connect where they are kept')] : null), stand, t.length ? [h('h3', {}, 'One for tonight, perhaps'), posters(s, t)] : null];
+  const chair = h('div', { 'aria-live': 'polite' });
+  return [h('h2', {}, name), n ? h('p', { class: 'soft' }, kind === 'book' ? [`${many(n, 'book')}, and `, h('button', { class: 'link', type: 'button', onclick: () => sit(s, chair) }, 'a chair'), '.'] : `${many(n, 'artist')}, in an order known to one person.`) : h('p', { class: 'soft' }, none, s.ctx.level >= 3 ? [' ', h('a', { href: '#/settings/programs' }, 'Connect where they are kept')] : null), chair, stand, t.length ? [h('h3', {}, 'One for tonight, perhaps'), posters(s, t)] : null];
+}
+
+// Sit down, and there is a book open at a page. One they are in the middle of, if there is one, and never further than they have got.
+async function sit(s, chair, not) {
+  const vs = (await api('town/shop?id=book&' + zone()).catch(oops) || []).filter(v => v.form !== 'audiobook' && v.row !== not), begun = vs.filter(v => v.part > 0 && !v.done);
+  const from = begun.length && Math.random() < .7 ? begun : vs, order = from.toSorted(() => Math.random() - .5).concat(vs).slice(0, 6);
+  for (const v of order) {
+    const p = await api(`game/media?kind=page&row=${encodeURIComponent(v.row)}&seed=${Math.random().toString(36).slice(2)}`).catch(() => null); if (!p) continue;
+    return put(chair, h('div', { class: 'sitting' }, p.pic ? h('img', { class: 'leaf', alt: `A page of ${v.name}`, src: `data:${p.mime};base64,${p.pic}` }) : h('blockquote', { class: 'leaf' }, (p.text || []).map(x => h('p', {}, x))),
+      h('p', {}, h('button', { class: 'film asname', type: 'button', onclick: () => openTitle(v.row, s.ctx) }, v.name), v.by ? `, ${v.by}` : ''), h('p', { class: 'bar small' }, h('button', { class: 'link small', type: 'button', onclick: () => sit(s, chair, v.row) }, 'Another book'), h('button', { class: 'link small', type: 'button', onclick: () => put(chair) }, 'Get up'))));
+  }
+  put(chair, h('p', { class: 'soft' }, 'It is a good chair, but none of these books can be opened from here.'));
 }
 
 // Books stand by who wrote them. One that was read has a creased back, one that was left has a ribbon where they left it,
@@ -149,7 +164,7 @@ function firstLight(s) {
   const dare = async k => { const d = await api('street/dare', { Account: k }).catch(oops); if (!d) return; put(out, h('div', { class: 'dare' }, cover(d.row, d.name, true, d), h('div', {}, h('p', {}, d.kind === 'book' ? 'Open ' : 'Put on ', h('b', { class: 'film' }, d.name), ` in ${d.in} for a moment. That is how the town knows it is you.`), h('p', { class: 'soft small' }, `Any time before ${time(d.until)}. You can stop it as soon as a window lights up here.`))));
     const t = setInterval(async () => { if (!out.isConnected) return clearInterval(t); const x = await api('street?' + zone()).catch(() => null); if (x?.street.lit) { clearInterval(t); s.again(); } }, 5000); };
   return [h('h2', {}, 'The windows are dark'), h('p', {}, 'Pick something and play it for a moment on your TV. That first light will start your street.'), h('p', { class: 'soft' }, 'Your evenings are yours to share, or to keep to yourself.'),
-    s.unlit.length ? h('p', { class: 'bar' }, s.unlit.map(u => h('button', { class: 'chip', type: 'button', onclick: () => dare(u.key) }, `I watch as ${u.name}`, u.in ? h('span', { class: 'soft' }, ' ' + u.in) : null))) : h('p', { class: 'soft' }, s.ctx.level >= 3 ? ['No program here knows who watches what yet. ', h('a', { href: '#/settings/programs' }, 'Connect Plex, Jellyfin or Emby')] : 'No program here knows who watches what yet.'), s.plex ? h('p', {}, h('button', { class: 'btn', type: 'button', onclick: () => plexSign(out, 'plex/me', () => s.again()) }, 'Or sign in with Plex'), h('span', { class: 'soft small' }, ' That shows which account is yours, and nothing is kept from it.')) : null, out];
+    s.unlit.length ? h('p', { class: 'bar' }, s.unlit.map(u => h('button', { class: 'chip', type: 'button', onclick: () => dare(u.key) }, `I watch as ${u.name}`, u.in ? h('span', { class: 'soft' }, ' ' + u.in) : null))) : h('p', { class: 'soft' }, s.ctx.level >= 3 ? ['No program here knows who watches what yet. ', h('a', { href: '#/settings/programs' }, 'Connect Plex, Jellyfin or Emby')] : 'No program here knows who watches what yet.'), out];
 }
 
 function flat(s) {
