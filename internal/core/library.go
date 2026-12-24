@@ -195,21 +195,28 @@ func Build(w *World) *Library {
 		}
 	}
 	machine := map[string]string{}
-	for _, s := range append(l.players(true), l.players(false)...) { // extras may add to a title, but not invent one
-		if s.Snap.Machine != "" && s.Family == "player" {
-			machine[s.Snap.Machine] = s.ID
-		}
-		for i := range s.Snap.Items {
-			if it := &s.Snap.Items[i]; s.Family == "extra" && len(it.Paths) == 0 && !b.knows(it) {
-				continue
-			}
-			if it := &s.Snap.Items[i]; l.allGone(s, it) {
-				l.Stale = append(l.Stale, it) // servers take a while to notice; the disk is the truth
-			} else {
-				b.item(s, it)
+	add := func(ss []*Source, take func(*model.Item) bool) {
+		for _, s := range ss {
+			for i := range s.Snap.Items {
+				if it := &s.Snap.Items[i]; !take(it) {
+					continue
+				} else if l.allGone(s, it) {
+					l.Stale = append(l.Stale, it) // servers take a while to notice; the disk is the truth
+				} else {
+					b.item(s, it)
+				}
 			}
 		}
 	}
+	players, extras := l.players(true), l.players(false)
+	for _, s := range players {
+		if s.Snap.Machine != "" {
+			machine[s.Snap.Machine] = s.ID
+		}
+	}
+	add(players, func(*model.Item) bool { return true })
+	add(extras, func(i *model.Item) bool { return len(i.Paths) > 0 })
+	add(extras, func(i *model.Item) bool { return len(i.Paths) == 0 && b.knows(i) }) // may add to a title, not invent one
 	for _, s := range w.Sources {
 		if s.Snap == nil {
 			continue

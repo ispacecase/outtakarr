@@ -8,7 +8,7 @@ case "$1" in
   test) shift; gorun go vet ./... && gorun go test -timeout ${T:-120s} "${@:-./...}" ;;
   release) # static binaries for the machines seedboxes run on
     mkdir -p dist; rm -f dist/*
-    for a in amd64 arm64 arm; do GOENV="-e GOARCH=$a -e GOOS=linux" gorun go build -trimpath -ldflags "-s -w -X main.version=$2" -o "dist/reclaimarr-linux-$a" ./cmd/reclaimarr; gzip -9 -k -f "dist/reclaimarr-linux-$a"; rm "dist/reclaimarr-linux-$a"; done
-    (cd dist && sha256sum *.gz > SHA256SUMS && cat SHA256SUMS) ;;
+    for a in amd64 arm64 arm; do GOENV="-e GOARCH=$a -e GOARM=6 -e GOOS=linux" gorun go build -trimpath -ldflags "-s -w -X main.version=$2" -o "dist/reclaimarr-linux-$a" ./cmd/reclaimarr; gzip -9 -k -f "dist/reclaimarr-linux-$a"; rm "dist/reclaimarr-linux-$a"; done
+    cp install.sh dist/; (cd dist && sha256sum *.gz > SHA256SUMS && cat SHA256SUMS) ;;
   *) gorun "$@" ;;
 esac

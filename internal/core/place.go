@@ -93,6 +93,16 @@ func (e *Engine) Places() []Place {
 				}
 			}
 		}
+		if len(s.Snap.Sections) == 0 { // a bridge only names files; a library is what holds the titles' own folders
+			for i := range s.Snap.Items {
+				for _, p := range s.Snap.Items[i].Paths {
+					see(p)
+					if d, ok := model.Translate(s.Mappings, path.Dir(path.Dir(p))); ok && d != "/" {
+						lib = append(lib, d)
+					}
+				}
+			}
+		}
 		for _, d := range tops(lib) {
 			add(d, "library", s)
 		}
