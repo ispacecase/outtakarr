@@ -267,3 +267,23 @@ func past(e *core.Engine, w *World) {
 }
 
 func yes(b *bool) bool { return b != nil && *b }
+
+// Many puts n more films in the world, each with a download, for measuring how it holds up.
+func Many(w *World, n int) {
+	w.Lock(func() {
+		at := w.Now.AddDate(-1, 0, 0)
+		w.Disk.Total["A"], w.Disk.Free["A"] = 1<<50, 1<<49
+		for i := range n {
+			id, name := fmt.Sprint(10000+i), fmt.Sprintf("Reel %d", i)
+			lib, down := "/demo/library/"+name+"/"+name+".mkv", "/demo/downloads/"+name+".mkv"
+			size := int64(1+i%40)*GiB + int64(i)
+			w.Disk.next++
+			f := &inode{id: fsx.Ident{Dev: 65, Ino: w.Disk.next, Size: size, Mtime: 1}, alloc: size, nlink: 2, pool: "A", body: name}
+			w.Disk.Files[lib], w.Disk.Files[down] = f, f
+			ids := map[string]string{"tmdb": id}
+			w.TitlesL = append(w.TitlesL, model.Title{Conn: "radarr-demo", ID: id, Kind: model.Movie, Name: name, Year: 1950 + i%75, IDs: ids, Monitored: model.P(true), Folder: path.Dir(lib), Files: []model.MFile{{ID: id, Path: lib, Size: size, Resolution: 1080}}})
+			w.JobsL = append(w.JobsL, model.Job{Conn: "rtorrent-demo", ID: "M" + id, Name: name, State: "seeding", Complete: true, FilesKnown: true, Files: []model.JobFile{{Path: down, Size: size}}, Size: size, Dir: "/demo/downloads", Ratio: model.P(float64(i%50) / 10), DoneAt: &at, AddedAt: &at, Trackers: []string{"tracker.example"}})
+			w.ItemsL = append(w.ItemsL, model.Item{Conn: "plex-demo", ID: "M" + id, Kind: model.Movie, Name: name, IDs: ids, Paths: []string{lib}, Sizes: []int64{size}, AddedAt: &at, Watch: map[string]model.Watch{"u1": {Played: model.P(i%2 == 0)}}})
+		}
+	})
+}

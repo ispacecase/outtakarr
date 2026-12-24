@@ -349,9 +349,11 @@ func (l *Library) row(level string, s *Scope) *Row {
 	case "group":
 		r.Name = s.Group
 	case "unit":
-		r.Name, r.Sub = s.Unit.Name, s.Unit.Key
-		if s.T.Kind == model.Book {
-			r.Sub = ""
+		if s.Unit == nil { // a film is its own only part
+			break
+		}
+		if r.Name = s.Unit.Name; s.T.Kind != model.Book {
+			r.Sub = s.Unit.Key
 		}
 	case "file":
 		r.Name = base(s.Obj.Paths[0].Path)

@@ -75,6 +75,7 @@ type World struct {
 	Coming   []model.QueueItem
 	Offers   map[string]model.Release // by download
 	For      map[string][]string      // the units each was looked up for
+	Asked    int                      // how many times anything was read from a program
 	Poor     bool                     // what arrives lacks a language
 }
 
@@ -346,6 +347,7 @@ func (s svc) Fetch(context.Context, *model.Snapshot) (*model.Snapshot, error) {
 	if err := s.up(); err != nil {
 		return nil, err
 	}
+	s.w.Asked++
 	o := &model.Snapshot{}
 	switch s.part {
 	case "downloads":
@@ -643,17 +645,19 @@ func New(raw []byte) (*core.Engine, *World, error) {
 	e.Demo = true
 	e.Clock = func() time.Time { return w.Now }
 	e.Make = func(c adapter.Conn) (adapter.Adapter, error) {
-		s := svc{w, c.ID, conns[c.ID]}
-		if c.ID == "seerr-demo" {
-			return rq{svc{w, c.ID, "requests"}}, nil
+		k := adapter.Find(c.Kind)
+		if k == nil {
+			return nil, adapter.ErrUnsupported
 		}
-		switch s.part {
+		switch s := (svc{w, c.ID, k.Family}); k.Family {
 		case "downloads":
 			return dl{s}, nil
 		case "manager":
 			return mg{s}, nil
 		case "player":
 			return pl{s}, nil
+		case "requests":
+			return rq{s}, nil
 		}
 		return nil, errors.New("the demo cannot connect to real programs")
 	}

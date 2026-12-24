@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/ispacecase/reclaimarr/internal/adapter"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -145,12 +146,22 @@ func (x *planner) block(code, row, title, text, fix string) {
 	x.p.Blocks = append(x.p.Blocks, b)
 }
 
+// word refuses an instruction nobody taught us, rather than guessing or leaving it out.
+func (x *planner) word(what, got string, known ...string) {
+	if !slices.Contains(known, got) {
+		x.block("unclear", "", "", fmt.Sprintf("“%s” is not something that can be done with a %s.", got, what), "")
+	}
+}
+
 func (x *planner) build() {
 	l, c, p := x.l, x.c, x.p
 	copies := map[string]bool{}
 	for _, k := range c.Copies {
 		copies[k] = true
+		x.word("copy", k, "download", "library", "other")
 	}
+	x.word("download", c.Jobs, "", "keep", "stop", "remove")
+	x.word("manager", c.Manager, "", "leave", "unmonitor", "remove")
 	if len(c.Rows) == 0 {
 		x.block("empty", "", "", "Nothing is selected.", "")
 		return
