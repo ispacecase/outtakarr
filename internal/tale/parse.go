@@ -29,6 +29,9 @@ var verbs = map[string]string{
 }
 
 func (r *Run) parse(low, raw string) {
+	if r.lamp(low) {
+		return
+	}
 	if low == "" {
 		r.say("The sea fills in for you.")
 		return
@@ -140,7 +143,7 @@ func (r *Run) parse(low, raw string) {
 
 // shrug is what the game says when it has no idea. With a model listening, the model gets a try before anybody sees it.
 func (r *Run) shrug(first string) {
-	r.mute = true
+	r.mute = !r.inLamplight()
 	lines := []string{"The town considers that, and goes on being a town.", "Nobody here has ever tried to “%s” before. You feel them making a note.", "You are not sure how one would “%s” here.", "There is a pause in which the sea can be heard not understanding either."}
 	l := lines[(r.num("moves"))%len(lines)]
 	if strings.Contains(l, "%s") {

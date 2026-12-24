@@ -32,6 +32,7 @@ type Line struct {
 	In   string    `json:"in,omitempty"`
 	Out  []string  `json:"out"`
 	AI   bool      `json:"ai,omitempty"`
+	Own  bool      `json:"own,omitempty"` // somebody's own words, which no model is to be given
 	Cue  *Cue      `json:"cue,omitempty"`
 	Exit []string  `json:"exit,omitempty"`
 }
@@ -73,6 +74,7 @@ type Run struct {
 	g    *Game
 	out  []string
 	cue  *Cue
+	own  bool
 	mute bool // said nothing the game knows
 }
 
@@ -170,7 +172,7 @@ func (w *World) Do(g *Game, in string) (Line, bool) {
 			}
 		}
 	}
-	l := Line{ID: core.NewID(), At: w.Now.UTC(), In: in, Out: r.out, Cue: r.cue, Exit: r.exits()}
+	l := Line{ID: core.NewID(), At: w.Now.UTC(), In: in, Out: r.out, Own: r.own, Cue: r.cue, Exit: r.exits()}
 	if r.mute {
 		g.F = before
 		return l, false

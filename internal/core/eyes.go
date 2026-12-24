@@ -58,6 +58,8 @@ func (e *Engine) Dim(login string) {
 			}
 		}
 	}
+	e.DB.Del("teller", login) // or somebody else would be spending their credit
+	e.setAside("game", "gamewas", login)
 	if e.snaps != nil { // the command line only has the database
 		e.Rebuild()
 	}
@@ -75,6 +77,32 @@ func (e *Engine) Took(login string) {
 func (e *Engine) lit(l Light, acct string) {
 	l.Accts, l.Was, l.Lost = model.Uniq(append(l.Accts, acct)), nil, nil
 	e.SaveLight(l)
+	if !l.Given {
+		e.setAside("gamewas", "game", l.ID) // it is them again. A password proves nothing: whoever set it could sign in and set another
+	}
+}
+
+// setAside moves a game out of reach, or back. Where there is one already, the one that got further stays.
+func (e *Engine) setAside(from, to, login string) {
+	var x, y map[string]any
+	if e.DB.Get(from, login, &x) != nil || x == nil {
+		return
+	}
+	e.DB.Get(to, login, &y)
+	facts := func(g map[string]any) int { f, _ := g["f"].(map[string]any); return len(f) }
+	if y == nil || facts(x) >= facts(y) {
+		if e.DB.Put(to, login, x) != nil {
+			return
+		}
+	}
+	e.DB.Del(from, login)
+}
+
+// Forget removes what only one person had, when they are taken off this copy.
+func (e *Engine) Forget(login string) {
+	for _, k := range []string{"teller", "game", "gamewas", "shelf"} {
+		e.DB.Del(k, strings.ToLower(login))
+	}
 }
 
 // Alight gives the only person here the only account there is.

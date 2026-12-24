@@ -149,7 +149,7 @@ type Leaf struct {
 const most = 40 << 20
 
 // Page opens a book somewhere before the point where it could give anything away.
-func Page(p, seed string, upto float64) (*Leaf, error) {
+func Page(ctx context.Context, p, seed string, upto float64) (*Leaf, error) {
 	f, err := open(p)
 	if err != nil {
 		return nil, err
@@ -171,7 +171,7 @@ func Page(p, seed string, upto float64) (*Leaf, error) {
 	case ".cbz":
 		return comic(f, s.Size(), at)
 	case ".epub":
-		return epub(f, s.Size(), at)
+		return epub(ctx, f, s.Size(), at)
 	}
 	return nil, errors.New("this kind of book cannot be opened here")
 }
@@ -216,7 +216,7 @@ func read(x *zip.File, most int64) ([]byte, error) {
 	return b, err
 }
 
-func epub(f io.ReaderAt, size int64, at float64) (*Leaf, error) {
+func epub(ctx context.Context, f io.ReaderAt, size int64, at float64) (*Leaf, error) {
 	z, err := zip.NewReader(f, size)
 	if err != nil {
 		return nil, errors.New("this book cannot be opened")
@@ -258,14 +258,17 @@ func epub(f io.ReaderAt, size int64, at float64) (*Leaf, error) {
 		}
 	}
 	var ps []string
-	n := 0
-	for _, s := range pack.Spine {
+	n, had := 0, map[*zip.File]bool{} // a book can be made to unpack for ever, so work is counted and not only results
+	for i, s := range pack.Spine {
 		x := by[path.Join(path.Dir(box.Roots[0].Path), href[s.Ref])]
-		if x == nil || href[s.Ref] == "" || n > most {
+		if x == nil || href[s.Ref] == "" || had[x] {
 			continue
 		}
-		if b, err := read(x, 6<<20); err == nil {
-			n += len(b)
+		if had[x] = true; n > most || i > 3000 || ctx.Err() != nil {
+			break
+		}
+		b, err := read(x, 6<<20)
+		if n += len(b); err == nil {
 			ps = append(ps, Prose(string(b))...)
 		}
 	}

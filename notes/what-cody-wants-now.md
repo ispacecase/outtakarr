@@ -31,6 +31,14 @@ It goes on GitHub, near the top of the README, short, true and funny: he got mad
 - A server can be shared by several people. Each has their own game and their own everything, and may choose to be seen by the others.
 - No spoilers past where they stopped. Sound is off until they turn it on, and easy to shut up.
 
+- Their media should mean something in it: real lines, real premises, the people who made it, their own evenings. Not only titles dropped into sentences.
+- Each person chooses what is in their game and town, or takes it from one of the connected programs.
+- With a model attached it should always keep growing. More than the game can be added later.
+
+## The Two Readings
+
+Cody's own text, © 2026 Cody Ellis, all rights reserved, not under the GPL. `internal/tale/readings` and NOTICE.txt beside it. Played word for word, never shortened, never given to a model, and the notice is shown at the end of each night. It is hidden: nothing in the game or the public docs says how to find it.
+
 ## Letting go, from Topaz
 
 notes/from-topaz.md, a spark and not an order: a plain ledger of what left, a boathouse for what came back, the long-kept shown without comment, and one law: nothing in the town keeps score of a person's letting go.

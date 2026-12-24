@@ -102,6 +102,18 @@ func (r *Run) sail() {
 	r.ashore(n)
 }
 
+// back sails to an island that is on the chart already.
+func (r *Run) back2(name string) {
+	name = bare(strings.TrimPrefix(strings.TrimPrefix(name, "back "), "to "))
+	for i := r.num("voyage"); i > 0 && r.is("lit"); i-- {
+		if v := r.voyage(i); v != nil && named(v.isle.Name, name) {
+			r.ashore(i)
+			return
+		}
+	}
+	r.say("“That's not on the *chart*,” says the boatman. “Not yet.” (*Sail* by itself goes somewhere new.)")
+}
+
 func mixed2[T any](xs []T, by ...any) []T {
 	out := slices.Clone(xs)
 	seed(by...).Shuffle(len(out), func(i, j int) { out[i], out[j] = out[j], out[i] })
@@ -169,6 +181,9 @@ func (v *voyage) fill(s string) string {
 }
 
 func (r *Run) island(v *voyage) {
+	if r.lamplight() {
+		return
+	}
 	m := v.isle.Rooms[v.room]
 	for _, p := range strings.Split(v.fill(m.Text), "\n") {
 		r.say(p)
@@ -345,6 +360,9 @@ func (r *Run) isleSay(said string) bool {
 	if v == nil {
 		return false
 	}
+	if r.dark() && r.inLamplight() {
+		return false
+	}
 	m := v.isle.Rooms[v.room]
 	k := fmt.Sprintf("isle:%d:done", v.n)
 	if m.Ask == "" || r.is(k) {
@@ -493,7 +511,7 @@ func (r *Run) boatSee(obj string) bool {
 		for i := r.num("voyage"); i > 0 && n < 12; i-- {
 			if v := r.voyage(i); v != nil {
 				n++
-				r.say("• %s, where they knew about %s.", v.isle.Name, q(v.a.Name))
+				r.say("• *%s*, where they knew about %s.", v.isle.Name, q(v.a.Name))
 			}
 		}
 		if n == 0 {

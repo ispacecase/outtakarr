@@ -82,6 +82,9 @@ func (w *World) Brief(g *Game, in string) string {
 	p("They have %d of seven reels.", g.Reels())
 	var last []string
 	for _, l := range g.Log[max(0, len(g.Log)-7):] {
+		if l.Own {
+			continue
+		}
 		if l.In != "" {
 			last = append(last, "> "+l.In)
 		}
@@ -243,6 +246,9 @@ func (w *World) Tell(g *Game, in string, t *Told) Line {
 		if strings.HasPrefix(k, "name:new:") {
 			made++
 		}
+	}
+	if r.inLamplight() {
+		t.Make.Place, t.Make.Thing = nil, nil
 	}
 	if p := t.Make.Place; p != nil && r.at() == at && !strings.HasPrefix(at, "room:") && made < 3000 {
 		d := dir(strings.ToLower(p.Way))

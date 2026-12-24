@@ -448,6 +448,8 @@ func (r *Run) small(v, first, obj string) {
 		r.say("Play what? Anything on your shelves that you have finished, or anything with a tune.")
 	case "sail":
 		switch {
+		case at == "boathouse" && obj != "":
+			r.back2(obj)
 		case at == "boathouse":
 			r.sail()
 		case strings.HasPrefix(at, "isle:"):

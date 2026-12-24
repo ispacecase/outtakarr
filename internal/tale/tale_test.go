@@ -385,3 +385,78 @@ func TestOthers(t *testing.T) {
 		t.Error("still seen")
 	}
 }
+
+// Cody's text is played to the last word, in order, unchanged, and is never given to a model. The second night waits
+// eight real days and says nothing about it.
+func TestTwoReadings(t *testing.T) {
+	w := world(shelf(20, model.Movie, model.Book)...)
+	g := New("c")
+	w.Do(g, "")
+	g.F["lit"], g.F["voyage"], g.F["isle:1"], g.F["at"] = "1", "1", "two-readings\nmovie0\nbook1\nmovie2", "isle:1:room"
+	do := func(s string) string { l, _ := w.Do(g, s); return strings.Join(l.Out, "\n") }
+	if s := do("look at face"); strings.Contains(s, "your own") {
+		t.Error("gave the end away:", s)
+	}
+	night := func(n int, first string) {
+		var heard []string
+		l, _ := w.Do(g, first)
+		for i := 0; ; i++ {
+			for _, p := range l.Out {
+				if !strings.HasPrefix(p, "(*") && !strings.Contains(p, "© 2026") {
+					heard = append(heard, strings.TrimPrefix(p, "## "))
+				}
+			}
+			if !l.Own {
+				t.Fatal("a model could be given this")
+			}
+			if g.F["night:at"] == "" {
+				if !strings.Contains(l.Out[len(l.Out)-1], "© 2026 Cody Ellis") {
+					t.Error("the notice is missing")
+				}
+				t.Log("night", n, "in", i+1, "breaths")
+				break
+			}
+			if strings.Contains(w.Brief(g, "x"), "old man answered") {
+				t.Fatal("a model was given this")
+			}
+			if i == 3 {
+				do("stand")
+				if n == 1 {
+					l, _ = w.Do(g, "sit")
+					continue
+				}
+				l, _ = w.Do(g, "light the lamp")
+				continue
+			}
+			l, _ = w.Do(g, []string{"ask", "listen", "", "why?"}[i%4])
+		}
+		b, _ := readings.ReadFile(fmt.Sprintf("readings/part-%d.txt", n))
+		if a, b := strings.Join(heard, " "), string(b); strings.Join(strings.Fields(a), " ") != strings.Join(strings.Fields(b), " ") {
+			t.Errorf("night %d was not played as written", n)
+		}
+	}
+	night(1, "sit")
+	if s := do("look at the piece of glass"); !strings.Contains(s, "palm") {
+		t.Error(s)
+	}
+	w.Now = w.Now.AddDate(0, 0, 7)
+	if s := do("look"); strings.Contains(s, "dark") {
+		t.Error("too early")
+	}
+	w.Now = w.Now.AddDate(0, 0, 1)
+	do("out")
+	do("sail")
+	if s := do("sail to the island of the two readings"); !strings.Contains(s, "broken glass") {
+		t.Fatal(s)
+	}
+	if s := do("in"); !strings.Contains(s, "nobody has lit") {
+		t.Fatal(s)
+	}
+	if s := do("sit"); !strings.Contains(s, "too dark") {
+		t.Error(s)
+	}
+	night(2, "light the lamp")
+	if s := do("look"); !strings.Contains(s, "door is open") {
+		t.Error(s)
+	}
+}

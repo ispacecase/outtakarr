@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -17,7 +18,7 @@ import (
 )
 
 // world hands the game what it may know, and nothing it could change anything with.
-func (s *Server) world(me string, h *town.House, hands bool) *tale.World {
+func (s *Server) world(ctx context.Context, me string, h *town.House, hands bool) *tale.World {
 	t := h.Town()
 	w := &tale.World{Now: h.Now, Name: me, Things: h.Things, Town: t, Evenings: []tale.Evening{}}
 	for _, p := range s.E.Street(me, h.Zone).Panes {
@@ -37,7 +38,7 @@ func (s *Server) world(me string, h *town.House, hands bool) *tale.World {
 		return false
 	}
 	w.Page = func(key, seed string) string {
-		l, err := s.leaf(me, key, seed)
+		l, err := s.leaf(ctx, me, key, seed)
 		if err != nil || len(l.Text) == 0 {
 			return ""
 		}
@@ -57,7 +58,7 @@ func (s *Server) world(me string, h *town.House, hands bool) *tale.World {
 	return w
 }
 
-func (s *Server) leaf(me, key, seed string) (*reel.Leaf, error) {
+func (s *Server) leaf(ctx context.Context, me, key, seed string) (*reel.Leaf, error) {
 	rs := s.E.Reals(me, key, "page")
 	if len(rs) == 0 {
 		return nil, fail{404, "there is no page to show", nil}
@@ -75,7 +76,7 @@ func (s *Server) leaf(me, key, seed string) (*reel.Leaf, error) {
 	if r.Path == "" {
 		return demoLeaf(key, seed)
 	}
-	return reel.Page(r.Path, seed, upto)
+	return reel.Page(ctx, r.Path, seed, upto)
 }
 
 func (s *Server) game(me string) *tale.Game {
@@ -98,7 +99,7 @@ func (s *Server) play(c *call) (any, error) {
 	}
 	s.gaming.Lock()
 	defer s.gaming.Unlock()
-	g, w := s.game(me), s.world(me, town.Visit(s.E, me, core.Zone(x.Zone)), c.Who.Level >= Operator)
+	g, w := s.game(me), s.world(c.Context(), me, town.Visit(s.E, me, core.Zone(x.Zone)), c.Who.Level >= Operator)
 	l, ok := w.Do(g, x.Line)
 	if !ok {
 		l = s.tell(c, me, w, g, l, x.AI)
@@ -278,7 +279,7 @@ func (s *Server) media(c *call) (any, error) {
 		return nil, fail{404, "that is not here", nil}
 	}
 	if kind == "page" {
-		l, err := s.leaf(me, key, seed)
+		l, err := s.leaf(c.Context(), me, key, seed)
 		if err != nil {
 			return nil, fail{404, err.Error(), nil}
 		}

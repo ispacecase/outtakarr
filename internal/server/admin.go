@@ -266,6 +266,7 @@ func (s *Server) admin() map[string]route {
 			}
 			s.dropSessions(x.Name, "")
 			s.E.Dim(strings.TrimSpace(x.Name))
+			s.E.Forget(strings.TrimSpace(x.Name))
 			return ok, s.E.DB.Del("user", strings.ToLower(x.Name))
 		}},
 		"GET tokens": {Admin, func(c *call) (any, error) {

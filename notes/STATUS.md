@@ -20,6 +20,7 @@ Updated 24 December 2026. The cleanup app in what-it-does.md is built and releas
 ## In the middle of (24 December, evening)
 What Cody wants now is in what-cody-wants-now.md. Done means on `main`.
 - **The game** (`internal/tale`): engine, all places and seven reels, tests play it to the end. Voyages to islands (text files in `internal/tale/islands`) keep it going after that. A model can tell the parts nobody wrote (`internal/teller`, `told.go`); not yet tried with a real model.
+- **The Two Readings** (`internal/tale/reading.go`): both nights play, tested word for word.
 - **The town** (`internal/town`, `internal/server/game.go`): facts and routes exist. **Not drawn yet**; there is no screen for it or the game.
 - **Boathouse** (`internal/core/harbour.go`): Topaz's ledger, what came back, what has been kept for years.
 - **Not started:** books services (Calibre, Audiobookshelf, Kavita, Komga), Plex sign-in button, two copies in step, screens for making files smaller (the engine is done), guided install, things on the shelf looking like what they are, README story, new name.
