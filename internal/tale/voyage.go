@@ -329,6 +329,26 @@ func (r *Run) riddle(v *voyage) {
 		}
 		return false
 	})
+	add(func() bool { // why it checked in
+		o := some(func(x core.Thing) bool { return x.Kind == a.Kind })
+		if len(o) < 2 || a.Gist == "" {
+			return false
+		}
+		v.ask = fmt.Sprintf("There is a page torn out of the hotel register. Under reason for stay it says: “%s” Is it %s?", hides(a.Gist, a.Name), among(o))
+		return true
+	})
+	add(func() bool { // whose line it is
+		o := some(func(x core.Thing) bool { return x.Kind == a.Kind })
+		if len(o) < 2 || !a.Done || r.Line == nil {
+			return false
+		}
+		s := r.Line(a.Key, fmt.Sprint(r.g.ID, v.n))
+		if s == "" {
+			return false
+		}
+		v.ask = fmt.Sprintf("Somebody said it here once, and it has been going round ever since: “%s” Is it from %s?", hides(s, a.Name), among(o))
+		return true
+	})
 	media := func(what, say string) func() bool {
 		return func() bool {
 			o := some(func(x core.Thing) bool { return x.Kind == a.Kind })

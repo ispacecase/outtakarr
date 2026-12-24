@@ -108,6 +108,7 @@ func (w *World) Brief(g *Game, in string) string {
 	}
 	p("\nWhat just happened:\n%s", s)
 	p("\nSHELVES")
+	told := 0
 	for _, x := range w.shelf(r, in) {
 		note := []string{}
 		if x.Year > 0 {
@@ -134,7 +135,12 @@ func (w *World) Brief(g *Game, in string) string {
 				note = append(note, k)
 			}
 		}
-		p("- %s (%s)", strings.ReplaceAll(x.Name, "\n", " "), strings.Join(note, ", "))
+		about := ""
+		if x.Gist != "" && !x.Heavy && (told < 12 || r.at() == "room:"+x.Key) {
+			told++
+			about = ". It begins like this: " + tidy(x.Gist, 240)
+		}
+		p("- %s (%s)%s", strings.ReplaceAll(x.Name, "\n", " "), strings.Join(note, ", "), about)
 	}
 	p("END\n\nThe player types: %s", in)
 	return b.String()

@@ -85,4 +85,10 @@ func TestAKeyDoesNotOutliveItsOwner(t *testing.T) {
 	if there("teller") || there("game") {
 		t.Error("a new person with an old name found something")
 	}
+	if w := r.do("admin", "POST", "user/drop", map[string]any{"Name": " ann "}); w.Code == 200 {
+		t.Error("a space got past the last admin")
+	}
+	if w := r.do("admin", "POST", "user", map[string]any{"name": "vic|x", "role": "viewer", "password": "another-made-up-one"}); w.Code == 200 {
+		t.Error("a name could be made that leads into somebody's things")
+	}
 }

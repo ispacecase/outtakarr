@@ -147,6 +147,14 @@ func (r *Run) room(key string, full bool) {
 		r.cue = &Cue{Kind: "clip", Key: x.Key, Name: x.Name, Seed: r.Now.Format("0102")}
 		r.say("On the wall a bit of it is still going round.")
 	}
+	if x.Done && !x.Heavy && r.Line != nil {
+		if s := r.Line(x.Key, r.Now.Format("0102")); s != "" {
+			r.say("Through the wall, in a voice you know, somebody says: “%s”", s)
+		}
+	}
+	if n := len(r.pencilled(x)); n > 0 {
+		r.say("Inside the door is some *pencil writing*, in your hand. %s", map[bool]string{true: "One evening.", false: fmt.Sprintf("%d evenings.", n)}[n == 1])
+	}
 	if !r.is("in:" + r.trinket(x)) {
 		r.set("in:"+r.trinket(x), r.at())
 	}

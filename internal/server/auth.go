@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -97,8 +98,11 @@ func (s *Server) user(name string) (User, bool) {
 
 func (s *Server) saveUser(u User, password string) error {
 	u.Name = strings.TrimSpace(u.Name)
-	if u.Name == "" || len(u.Name) > 60 || strings.ContainsAny(u.Name, "\n\r\t") {
+	if u.Name == "" || len(u.Name) > 60 || strings.ContainsFunc(u.Name, unicode.IsControl) {
 		return errors.New("give this person a name")
+	}
+	if strings.Contains(u.Name, "|") {
+		return errors.New("a name cannot have a | in it")
 	}
 	if roles[u.Role] == 0 {
 		return errors.New("choose viewer, operator or admin")

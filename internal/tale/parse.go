@@ -237,7 +237,7 @@ func (r *Run) maze(d string) {
 	r.look(false)
 }
 
-var near = map[string]string{"cinema": "foyer", "theater": "foyer", "movies": "foyer", "station": "platform", "bookshop": "books", "library": "books", "bookstore": "books", "record shop": "records", "hotel": "lobby", "sea": "beach", "post office": "post", "home": "flat", "flat": "flat", "lighthouse": "lighthouse", "laundrette": "laundrette", "laundry": "laundrette", "shop": "shut", "hill": "hill", "tree": "hill", "pier": "pier", "square": "square", "street": "street", "shelter": "shelter", "passage": "passage", "auditorium": "house", "booth": "booth", "corridor": "corridor", "lobby": "lobby", "beach": "beach", "promenade": "promenade", "lost property": "lost", "stacks": "stacks", "fortune machine": "end", "boathouse": "boathouse", "harbour": "boathouse", "harbor": "boathouse", "boat": "boathouse", "end of the pier": "end", "town": "square"}
+var near = map[string]string{"cinema": "foyer", "theater": "foyer", "movies": "foyer", "station": "platform", "bookshop": "books", "library": "books", "bookstore": "books", "record shop": "records", "hotel": "lobby", "sea": "beach", "post office": "post", "home": "flat", "flat": "flat", "lighthouse": "lighthouse", "laundrette": "laundrette", "laundry": "laundrette", "shop": "shut", "hill": "hill", "tree": "hill", "pier": "pier", "square": "square", "street": "street", "shelter": "shelter", "passage": "passage", "auditorium": "house", "booth": "booth", "corridor": "corridor", "lobby": "lobby", "bar": "bar", "beach": "beach", "promenade": "promenade", "lost property": "lost", "stacks": "stacks", "fortune machine": "end", "boathouse": "boathouse", "harbour": "boathouse", "harbor": "boathouse", "boat": "boathouse", "end of the pier": "end", "town": "square"}
 
 // walk goes to a place by name, if somebody has been there before or it is next door.
 func (r *Run) walk(to string) {
@@ -426,6 +426,16 @@ func (r *Run) speak(said string) {
 		r.say("You open your mouth, and close it again. It was a good moment for it.")
 		return
 	}
+	if x := r.key(r.g.F["heard"]); x != nil && r.at() == "bar" {
+		if named(x.Name, said) {
+			r.set("heard", "")
+			r.say("“That's the one,” says the barman. “%s. I'd have been up all night.” He puts a small glass of something in front of you, and will not say what it is called either.", q(x.Name))
+			r.score("barman", 5)
+		} else {
+			r.say("“No,” he says. “No, it wasn't that.” He goes back to the glass.")
+		}
+		return
+	}
 	is := func(what string) (right, wrong bool) {
 		had := r.g.F["pick:"+what]
 		if had == "" {
@@ -557,6 +567,9 @@ func (r *Run) talk(rest string) {
 	rest = strings.TrimPrefix(strings.TrimPrefix(rest, "to "), "with ")
 	who := bare(rest)
 	if r.isleTalk(who) {
+		return
+	}
+	if r.barTalk() {
 		return
 	}
 	switch at := r.at(); {

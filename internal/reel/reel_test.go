@@ -62,3 +62,20 @@ func TestABookThatUnpacksForEver(t *testing.T) {
 		t.Errorf("kept reading for %s after everybody had left", d)
 	}
 }
+
+func TestWhatSomebodySays(t *testing.T) {
+	d := t.TempDir()
+	p := filepath.Join(d, "One Week (1920).mkv")
+	os.WriteFile(p, nil, 0o600)
+	os.WriteFile(filepath.Join(d, "One Week (1920).fr.srt"), []byte("1\n00:00:05,000 --> 00:00:07,000\nLa maison est partie sans nous ce matin.\n"), 0o600)
+	os.WriteFile(filepath.Join(d, "One Week (1920).en.srt"), []byte("\ufeff1\r\n00:00:01,000 --> 00:00:02,000\r\nSubtitles by somebody at www.example.com\r\n\r\n2\r\n00:01:05,000 --> 00:01:07,000\r\n<i>The house is facing</i>\r\nthe wrong way again.\r\n\r\n3\r\n00:01:09,000 --> 00:01:10,000\r\n- Is it? - It is.\r\n\r\n4\r\n00:59:00,000 --> 00:59:03,000\r\nIn the end the train takes it.\r\n"), 0o600)
+	for i := range 20 {
+		q := Say(context.Background(), p, fmt.Sprint(i), 600)
+		if q == nil || q.Text != "The house is facing the wrong way again." || q.At != 65 {
+			t.Fatal(q)
+		}
+	}
+	if q := Say(context.Background(), p, "x", 30); q != nil {
+		t.Error("told something from further on:", q)
+	}
+}

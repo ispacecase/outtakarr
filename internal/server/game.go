@@ -45,6 +45,7 @@ func (s *Server) world(ctx context.Context, me string, h *town.House, hands bool
 		}
 		return strings.Join(l.Text, "\n")
 	}
+	w.Line = func(key, seed string) string { return s.line(ctx, me, key, seed) }
 	if s.game(me).F["signed"] != "" {
 		mates := s.housemates(me)
 		for _, k := range slices.Sorted(maps.Keys(mates)) {
@@ -79,6 +80,22 @@ func (s *Server) leaf(ctx context.Context, me, key, seed string) (*reel.Leaf, er
 		return demoLeaf(key, seed)
 	}
 	return reel.Page(ctx, r.Path, seed, upto)
+}
+
+// line is something said in a film or an episode this person has seen to the end.
+func (s *Server) line(ctx context.Context, me, key, seed string) string {
+	if s.Open {
+		return demoLine(key)
+	}
+	rs := slices.DeleteFunc(s.E.Reals(me, key, "clip"), func(r core.Real) bool { return r.Path == "" || r.Runtime <= 0 || r.Upto < r.Runtime*.9 })
+	if len(rs) == 0 {
+		return ""
+	}
+	r := rs[reel.Dice(seed, key).IntN(len(rs))]
+	if q := reel.Say(ctx, r.Path, seed, r.Runtime*.75); q != nil { // the end is nobody's business, not even here
+		return q.Text
+	}
+	return ""
 }
 
 func (s *Server) game(me string) *tale.Game {

@@ -62,6 +62,7 @@ type World struct {
 	Evenings []Evening
 	Can      func(key, what string) bool   // whether there is a file that could be played or read
 	Page     func(key, seed string) string // a page of a book
+	Line     func(key, seed string) string // something said in a film they have finished
 	Fits     func(minutes int) []town.Bill
 	Fortune  func(q string) *town.Fortune
 	Harbour  *core.Harbour

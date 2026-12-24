@@ -235,20 +235,18 @@ func (s *Server) admin() map[string]route {
 			if err := c.into(&x); err != nil {
 				return nil, err
 			}
-			old, had := s.user(strings.TrimSpace(x.Name))
+			x.Name = strings.TrimSpace(x.Name)
+			old, had := s.user(x.Name)
 			x.Hash = old.Hash
 			if had && old.Role == "admin" && x.Role != "admin" && s.admins() < 2 {
 				return nil, bad("there must always be one admin")
 			}
 			other := !had || x.Password != "" && !strings.EqualFold(old.Name, c.Who.Name)
 			if other {
-				s.E.Dim(strings.TrimSpace(x.Name)) // from here on somebody else knows this password
+				s.E.Dim(x.Name) // from here on somebody else knows this password
 			}
 			if err := s.saveUser(x.User, x.Password); err != nil {
 				return nil, err
-			}
-			if other {
-				s.E.Dim(strings.TrimSpace(x.Name)) // and whatever was still being written just now
 			}
 			if had && (x.Password != "" || old.Role != x.Role) {
 				keep := ""
@@ -257,6 +255,12 @@ func (s *Server) admin() map[string]route {
 				}
 				s.dropSessions(old.Name, keep)
 			}
+			if !had {
+				s.dropSessions(x.Name, "") // of somebody who once had this name
+			}
+			if other {
+				s.E.Dim(x.Name) // and whatever was still being written just now
+			}
 			return s.accounts(), nil
 		}},
 		"POST user/drop": {Admin, func(c *call) (any, error) {
@@ -264,16 +268,17 @@ func (s *Server) admin() map[string]route {
 			if err := c.into(&x); err != nil {
 				return nil, err
 			}
+			x.Name = strings.TrimSpace(x.Name) // once, so everything below is about the same person
 			u, had := s.user(x.Name)
 			if had && u.Role == "admin" && s.admins() < 2 {
 				return nil, bad("there must always be one admin")
 			}
 			s.dropSessions(x.Name, "")
 			s.owning.Lock()
-			err := s.E.DB.Del("user", strings.ToLower(strings.TrimSpace(x.Name)))
+			err := s.E.DB.Del("user", strings.ToLower(x.Name))
 			s.owning.Unlock()
-			s.E.Dim(strings.TrimSpace(x.Name))
-			s.E.Forget(strings.TrimSpace(x.Name))
+			s.E.Dim(x.Name)
+			s.E.Forget(x.Name)
 			return ok, err
 		}},
 		"GET tokens": {Admin, func(c *call) (any, error) {

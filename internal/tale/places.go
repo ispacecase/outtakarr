@@ -78,9 +78,10 @@ var places = map[string]place{
 	"stacks": {"The stacks", map[string]string{"up": "books", "north": "stacks", "south": "stacks", "east": "stacks", "west": "stacks"}, map[string]string{"shelves": "Endings, alphabetically. You keep your eyes on the floor.", "subplots": "All alike."}},
 	"street": {"The street", map[string]string{"east": "square", "north": "lobby", "west": "back"}, map[string]string{"windows": "", "window": "", "lamp": "There is one lamp for each year. They have not all been dusted."}},
 	"back":   {"The old end of the street", map[string]string{"east": "street"}, map[string]string{"windows": "", "window": "", "wall": "The street stops here, because this is as far back as anyone wrote down. On the other side of the wall you can hear a television."}},
-	"lobby": {"The hotel lobby", map[string]string{"south": "street", "out": "street", "up": "corridor"}, map[string]string{
+	"lobby": {"The hotel lobby", map[string]string{"south": "street", "out": "street", "up": "corridor", "east": "bar"}, map[string]string{
 		"television": "", "porter": "The night porter is eating a sandwich in small, private bites.", "bell": "You are not supposed to ring it twice.", "register": "",
 	}},
+	"bar":        {"The hotel bar", map[string]string{"west": "lobby", "out": "lobby"}, map[string]string{}},
 	"corridor":   {"The corridor", map[string]string{"down": "lobby"}, map[string]string{"doors": "", "carpet": "It goes further than the building does."}},
 	"promenade":  {"The promenade", map[string]string{"north": "square", "east": "pier", "west": "laundrette", "south": "beach", "down": "beach", "southeast": "boathouse", "in": "shelter", "up": "steps"}, map[string]string{"sea": "", "wall": "", "mark": "", "tide": "", "bench": "It faces slightly the wrong way, and because of that you can see the whole town.", "lighthouse": ""}},
 	"boathouse":  {"The boathouse", map[string]string{"northwest": "promenade", "out": "promenade"}, map[string]string{}},
@@ -335,9 +336,11 @@ func (r *Run) describe(at string, full bool) {
 			r.say("Dark windows, and a *wall*.")
 		}
 	case "lobby":
-		r.say("Palms, brass, and a *night porter* behind a desk with a *bell* on it. The stairs go up to the rooms. There is one for everything on your shelves, which makes it a very big hotel. A *guest book* lies open.")
+		r.say("Palms, brass, and a *night porter* behind a desk with a *bell* on it. The stairs go up to the rooms. There is one for everything on your shelves, which makes it a very big hotel. A *guest book* lies open. To the east, through a curtain, is the *bar*.")
 		r.television(full)
 		r.errand(false)
+	case "bar":
+		r.bar()
 	case "corridor":
 		r.corridor(full)
 	case "promenade":

@@ -12,7 +12,10 @@ import (
 var personal = []string{"game", "flat", "shelf", "down"}
 
 // held is where things wait for whoever watches with this account. A password proves nothing, as whoever set it can
-// sign in and set another, and proving an account of one's own proves nothing about somebody else's things.
+// sign in and set another, and proving an account of one's own proves nothing about somebody else's things. No sign-in
+// name can have that line in it, and what waits is in a drawer of its own, where nobody's name leads.
+const waiting = "waiting-"
+
 func held(login, acct string) string { return login + "|" + artID("held\x00"+acct) }
 
 // PutAway takes somebody's things out of reach, because somebody else can sign in under that name from now on. What
@@ -24,7 +27,7 @@ func (e *Engine) PutAway(login string, accts []string) {
 	}
 	e.DB.Del("teller", login)
 	for _, k := range personal {
-		e.move(k, login, held(login, acct))
+		e.move(k, waiting+k, login, held(login, acct))
 	}
 	e.letters(login, held(login, acct))
 }
@@ -32,7 +35,7 @@ func (e *Engine) PutAway(login string, accts []string) {
 // GiveBack is for when it is certain that they are who they were.
 func (e *Engine) GiveBack(login, acct string) {
 	for _, k := range personal {
-		e.move(k, held(login, acct), login)
+		e.move(waiting+k, k, held(login, acct), login)
 	}
 	e.letters(held(login, acct), login)
 }
@@ -48,10 +51,11 @@ func (e *Engine) Forget(login string) {
 		return s == login
 	}
 	for _, k := range personal {
-		ds, _ := store.All[map[string]any](e.DB, k)
+		e.DB.Del(k, login)
+		ds, _ := store.All[map[string]any](e.DB, waiting+k)
 		for _, d := range ds {
 			if id, _ := d["id"].(string); theirs(id) {
-				e.DB.Del(k, id)
+				e.DB.Del(waiting+k, id)
 			}
 		}
 	}
@@ -71,12 +75,12 @@ func (e *Engine) Forget(login string) {
 }
 
 // move leaves the fuller of two where there are two, so nothing long is ever replaced by something just begun.
-func (e *Engine) move(kind, from, to string) {
+func (e *Engine) move(was, is, from, to string) {
 	var x, y map[string]any
-	if e.DB.Get(kind, from, &x) != nil || x == nil {
+	if e.DB.Get(was, from, &x) != nil || x == nil {
 		return
 	}
-	e.DB.Get(kind, to, &y)
+	e.DB.Get(is, to, &y)
 	size := func(m map[string]any) (n int) {
 		for _, v := range m {
 			switch v := v.(type) {
@@ -90,11 +94,11 @@ func (e *Engine) move(kind, from, to string) {
 	}
 	if y == nil || size(x) >= size(y) {
 		x["id"] = to
-		if e.DB.Put(kind, to, x) != nil {
+		if e.DB.Put(is, to, x) != nil {
 			return
 		}
 	}
-	e.DB.Del(kind, from)
+	e.DB.Del(was, from)
 }
 
 func (e *Engine) letters(from, to string) {

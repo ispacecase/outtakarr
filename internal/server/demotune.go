@@ -76,3 +76,15 @@ func demoLeaf(key, seed string) (*reel.Leaf, error) {
 	}
 	return &reel.Leaf{Text: pages[r.IntN(len(pages))], Where: .3}, nil
 }
+
+// demoLine stands in for something said in one of the films nobody has made.
+func demoLine(key string) string {
+	ls := []string{
+		"I didn't miss the boat. I watched it go.", "Somebody has to be the one who stays up.", "You can't put the sea back, Margaret.",
+		"We were lost for years before anybody noticed we were good at it.", "If the light goes out, count to eleven and then worry.",
+		"I've read the last page. It doesn't help.", "He said he'd be back by Tuesday, and he never said which.", "That isn't thunder. That's my mother parking.",
+		"The trouble with a map is that it was right once.", "Don't tell me how it ends. Tell me who's still up.", "I came for my coat. I stayed for your terrible soup.",
+		"Every house on this street has one good chair.",
+	}
+	return ls[reel.Dice(key, "line").IntN(len(ls))]
+}

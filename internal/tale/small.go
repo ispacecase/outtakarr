@@ -41,6 +41,9 @@ func (r *Run) examine(obj string) {
 			return
 		}
 	}
+	if r.barSee(obj) {
+		return
+	}
 	if strings.HasPrefix(at, "room:") {
 		r.inRoom(obj)
 		return
@@ -175,6 +178,16 @@ func (r *Run) examine(obj string) {
 		}
 		r.television(true)
 	case at == "lobby" && k == "register":
+		var ls []string
+		for _, x := range mixed2(r.Things, r.g.ID, "register", r.Now.Format("2006-01-02"), r.num("moves")/4) {
+			if x.Key != "" && x.Gist != "" && !x.Heavy && len(ls) < 3 {
+				ls = append(ls, fmt.Sprintf("• room %s, *%s*. Reason for stay: %s", r.number(&x), x.Name, x.Gist))
+			}
+		}
+		if len(ls) > 0 {
+			r.say("The page is open at tonight.")
+			r.out = append(r.out, ls...)
+		}
 		r.say("%d guests. You have called on %d. The last line says: “You.” It does not say when you checked in.", r.all(), r.num("rooms"))
 	case at == "corridor" && k == "doors":
 		r.corridor(true)
@@ -256,6 +269,9 @@ func (r *Run) about(x *core.Thing) {
 		s += ". You have not met"
 	}
 	r.say(s + ". It lives in room " + r.number(x) + " at the hotel.")
+	if x.Gist != "" && !x.Heavy && x.Gone == nil {
+		r.say("In the register, under reason for stay: %s", x.Gist)
+	}
 }
 
 func (r *Run) item(p string) {
@@ -309,6 +325,12 @@ func (r *Run) inRoom(obj string) {
 			}
 		}
 	}
+	if strings.Contains(obj, "pencil") || strings.Contains(obj, "writing") {
+		if ls := r.pencilled(x); len(ls) > 0 {
+			r.out = append(r.out, ls...)
+			return
+		}
+	}
 	if strings.Contains(obj, "door") {
 		r.say("They hum a little, each on its own note.")
 		return
@@ -324,6 +346,20 @@ func (r *Run) inRoom(obj string) {
 	}
 	r.mute = true
 	r.say("You look. It is that sort of room: there is less in it than you remember a moment later.")
+}
+
+// pencilled is what they wrote about it themselves, on the evenings they spent with it.
+func (r *Run) pencilled(x *core.Thing) (out []string) {
+	for _, e := range r.Evenings {
+		if e.Name == x.Name && len(out) < 12 {
+			s := "• " + long(e.Day)
+			if e.Line != "" {
+				s += ": “" + e.Line + "”"
+			}
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func (r *Run) lookUnder(obj, k string) {

@@ -49,7 +49,7 @@ func world(kinds ...string) *World {
 	w := &World{Now: now, Name: "ada", Town: &town.Town{Pier: town.Pier{Title: "The Long Way Round", Planks: 18}, Marquee: "Q", Trees: 1, Tide: town.Tide{Known: true, Level: 81}, Cat: town.Cat{Place: "bookshop", Name: "The Long Way Round"}}}
 	names := strings.Fields("Harbour Marigold Lantern Orchard Quarry Violin Saffron Thunder Umbrella Willow Zephyr Copper Dahlia Ember Falcon Garnet Hazel Indigo Juniper Kestrel")
 	for i, k := range kinds {
-		x := core.Thing{Key: fmt.Sprint(k, i), Work: fmt.Sprint("w", i), Name: names[i%len(names)] + " " + []string{"Road", "Hour", "Letters", "Season"}[i/len(names)%4], Year: 1950 + i*3%70, Kind: k, Motifs: []string{motifs[i%8], motifs[(i*3+1)%8]}, Ties: []string{fmt.Sprint("by:Maker ", i%5)}, Last: ago(i * 9), Nights: 1 + i%4}
+		x := core.Thing{Key: fmt.Sprint(k, i), Work: fmt.Sprint("w", i), Name: names[i%len(names)] + " " + []string{"Road", "Hour", "Letters", "Season"}[i/len(names)%4], Year: 1950 + i*3%70, Kind: k, Motifs: []string{motifs[i%8], motifs[(i*3+1)%8]}, Ties: []string{fmt.Sprint("by:Maker ", i%5)}, Gist: "A keeper finds a letter in the wall, and the town has to decide who it was for.", Last: ago(i * 9), Nights: 1 + i%4}
 		if k == model.Movie || k == model.Book {
 			x.Minutes = 81 + i
 			x.Done = i%4 != 0
@@ -457,6 +457,40 @@ func TestTwoReadings(t *testing.T) {
 	}
 	night(2, "light the lamp")
 	if s := do("look"); !strings.Contains(s, "door is open") {
+		t.Error(s)
+	}
+}
+
+func TestTheBarAndTheRegister(t *testing.T) {
+	w := world(shelf(20, model.Movie, model.Book)...)
+	w.Line = func(key, seed string) string { return "Somebody has to be the one who stays up." }
+	w.Evenings = []Evening{{"2026-03-14", w.Things[2].Name, "we burned the rice"}}
+	g := New("c")
+	w.Do(g, "")
+	do := func(s string) string { l, _ := w.Do(g, s); return strings.Join(l.Out, "\n") }
+	g.F["at"] = "lobby"
+	has := func(got, want string) {
+		t.Helper()
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in %s", want, got)
+		}
+	}
+	has(do("look at register"), "Reason for stay: A keeper")
+	has(do("e"), "*Maker 0*")
+	has(do("look at maker 2"), "times: in")
+	heard := false
+	for range 8 {
+		heard = heard || strings.Contains(do("talk to barman"), "stays up")
+	}
+	if !heard {
+		t.Error("the barman never repeats it")
+	}
+	has(do("say "+(&Run{World: w, g: g}).key(g.F["heard"]).Name), "That's the one")
+	g.F["at"] = "room:" + w.Things[2].Key
+	has(do("look"), "pencil writing")
+	has(do("read pencil writing"), "we burned the rice")
+	has(w.Brief(g, "x"), "It begins like this")
+	if s := hides("The keepers of the Lantern Road find a lantern.", "Lantern Road"); strings.Contains(strings.ToLower(s), "lantern") || !strings.Contains(s, "keepers") {
 		t.Error(s)
 	}
 }
