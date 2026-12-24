@@ -64,6 +64,14 @@ func (s *Server) tell(c *call, me string, w *tale.World, g *tale.Game, plain tal
 
 func (s *Server) tellerRoutes() map[string]route {
 	return map[string]route{
+		"GET here": {Admin, func(c *call) (any, error) { return s.switches(), nil }},
+		"POST here": {Admin, func(c *call) (any, error) {
+			x := s.switches()
+			if err := c.into(&x); err != nil {
+				return nil, err
+			}
+			return ok, s.E.DB.Put("here", "switches", x)
+		}},
 		"POST teller": {Viewer, func(c *call) (any, error) {
 			var x struct {
 				On                       *bool
