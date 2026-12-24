@@ -160,7 +160,7 @@ func (x *labT) doBin(kind string, c Choice) *Op {
 
 func files(dir, has string) (out []string) {
 	filepath.Walk(dir, func(p string, i os.FileInfo, err error) error {
-		if err == nil && !i.IsDir() && strings.Contains(p, has) {
+		if err == nil && !i.IsDir() && strings.Contains(p, has) && !strings.Contains(p, fsx.BinDir) {
 			out = append(out, p)
 		}
 		return nil

@@ -151,7 +151,9 @@ func (e *Engine) settleStep(ctx context.Context, op *Op, s *OpStep, err error) {
 		if err != nil {
 			s.Note = "there was no clear answer, but checking shows it worked"
 		}
-		e.after(op, &s.Step)
+		if n := e.after(op, &s.Step); n != "" {
+			s.Note = n
+		}
 	case verr != nil:
 		s.State, s.Note = "unsure", "It is not clear whether this happened: "+adapter.Redact(verr.Error())
 		if s.Soft {
@@ -552,7 +554,8 @@ func (e *Engine) check(ctx context.Context, op *Op, s *Step) (bool, error) {
 	return true, nil
 }
 
-func (e *Engine) after(op *Op, s *Step) {
+// after does the bookkeeping of a step that is certain to have happened, and says what else is worth knowing.
+func (e *Engine) after(op *Op, s *Step) string {
 	if s.Kind == "remove" || s.Kind == "forget" { // confirmed gone by our own hand
 		e.mu.Lock()
 		e.ours[s.Conn]++
@@ -566,8 +569,44 @@ func (e *Engine) after(op *Op, s *Step) {
 		var v savedJob
 		if e.DB.Get("savedjob", s.Dest, &v) == nil {
 			e.DB.Del("removed", v.Job.Conn+"|"+v.Job.ID)
+			return e.rejoined(s.Conn, v.Job)
 		}
 	}
+	return ""
+}
+
+// RejoinWatch is how long a download that was put back is given to look through its files.
+var RejoinWatch = 20 * time.Second
+
+// rejoined makes sure a download that was put back found its files. Some programs have rules of their own that send
+// a new download to another folder, and there it would quietly start fetching everything again.
+func (e *Engine) rejoined(conn string, was model.Job) string {
+	d, ok := e.Adapter(conn).(adapter.Downloads)
+	if !ok || !was.Complete {
+		return ""
+	}
+	ctx, end := context.WithTimeout(context.Background(), RejoinWatch+30*time.Second)
+	defer end()
+	var j *model.Job
+	for stop := time.Now().Add(RejoinWatch); ; time.Sleep(time.Second) {
+		if x, err := d.Job(ctx, was.ID); err == nil && x != nil {
+			if j = x; j.Complete && len(j.Files) > 0 && len(was.Files) > 0 && j.Files[0].Path != was.Files[0].Path {
+				return "it is back, but a rule of the program's own moved its files to " + j.Dir
+			} else if j.Complete && !j.Busy {
+				return ""
+			}
+		}
+		if time.Now().After(stop) {
+			break
+		}
+	}
+	if j == nil || j.Busy && j.State != "downloading" {
+		return "it is back, and still looking through its files"
+	}
+	if err := d.StopJob(ctx, was.ID); err != nil {
+		return "it is back, but did not find its files and may fetch them again; look at it in the program"
+	}
+	return "it is back, but the program did not find its files, so it was stopped before it could fetch them again; point it to the right folder there"
 }
 
 func (e *Engine) finish(ctx context.Context, op *Op) {
@@ -704,7 +743,9 @@ func (e *Engine) reconcile(ctx context.Context, op *Op) {
 				s.State, s.Note, unsure = "unsure", "It is not clear whether this happened: "+adapter.Redact(err.Error()), true
 			case ok:
 				s.State, s.Note = "done", "checked afterwards: it did happen"
-				e.after(op, &s.Step)
+				if n := e.after(op, &s.Step); n != "" {
+					s.Note = n
+				}
 			default:
 				s.State, s.Note = "failed", "checked afterwards: it did not happen"
 				if s.Kind == "bin" {

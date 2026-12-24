@@ -11,8 +11,11 @@ for d, _, _ in os.walk(lab.D + "/media"):
     if d.endswith("/.reclaimarr-recycle"): shutil.rmtree(d)
 a, q = lab.arr("radarr"), lab.qb()
 want = {t for t, _ in lab.MOV}
+jobs = {t["name"] for t in q("torrents/info?category=radarr")}
 for m in a("movie"):
-    small = "-SMALL" in (m.get("movieFile") or {}).get("path", "")
+    f = (m.get("movieFile") or {}).get("path", ""); name = os.path.splitext(os.path.basename(f))[0]
+    small = "-SMALL" in f or bool(f) and name not in jobs  # or its download went to another program
+    if small and "-SMALL" not in f: shutil.rmtree(f"{lab.D}/media/downloads/{name}", ignore_errors=True)
     if small: shutil.rmtree(m["path"].replace("/data", lab.D + "/media", 1), ignore_errors=True)
     if m["title"] in want and (small or not m["hasFile"]): a(f"movie/{m['id']}?deleteFiles=false", None, "DELETE")
 # a job left without its library copy is fetched again from scratch, like a real download
