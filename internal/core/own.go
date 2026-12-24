@@ -59,16 +59,16 @@ func (e *Engine) Forget(login string) {
 			}
 		}
 	}
-	ls, _ := store.All[map[string]any](e.DB, "letter")
+	ls, _ := store.All[map[string]any](e.DB, "post")
 	for _, l := range ls {
 		id, _ := l["id"].(string)
 		got, _ := l["got"].(string)
 		switch {
 		case theirs(l["to"]) || theirs(got), theirs(l["from"]) && got == "":
-			e.DB.Del("letter", id)
+			e.DB.Del("post", id)
 		case theirs(l["from"]):
 			l["from"] = ""
-			e.DB.Put("letter", id, l)
+			e.DB.Put("post", id, l)
 		}
 	}
 	e.DB.Del("light", login)
@@ -102,7 +102,7 @@ func (e *Engine) move(was, is, from, to string) {
 }
 
 func (e *Engine) letters(from, to string) {
-	ls, _ := store.All[map[string]any](e.DB, "letter")
+	ls, _ := store.All[map[string]any](e.DB, "post")
 	for _, l := range ls {
 		hit := false
 		for _, k := range []string{"from", "to", "got"} {
@@ -116,7 +116,7 @@ func (e *Engine) letters(from, to string) {
 			}
 		}
 		if id, _ := l["id"].(string); hit && id != "" {
-			e.DB.Put("letter", id, l)
+			e.DB.Put("post", id, l)
 		}
 	}
 }

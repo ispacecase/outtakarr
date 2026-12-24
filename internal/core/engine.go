@@ -10,6 +10,7 @@ import (
 	"log"
 	"path"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -51,7 +52,8 @@ type Engine struct {
 	streamX map[string]string
 	lib     *Library
 	busy    map[string]bool
-	unsure  map[string]bool // connections that were changed and have not said yet which server they are
+	unsure  map[string]bool // connections of which it is not certain that the people in them are who they were; also in the database
+	taking  sync.Mutex      // one answer is taken in at a time, and never while its connection is being changed
 
 	run     sync.Mutex                                             // one set of changes at a time
 	vote    sync.Mutex                                             // somebody is answering a proposal, or it is about to run
@@ -111,6 +113,9 @@ func (e *Engine) Load(ctx context.Context) error {
 	e.mu.Lock()
 	e.conns = nil
 	for _, c := range cs {
+		if doubt := false; e.DB.Get("unsure", c.ID, &doubt) == nil && doubt {
+			e.unsure[c.ID] = true
+		}
 		sec, err := e.DB.Unseal(c.Secret["sealed"])
 		if err != nil {
 			e.trouble[c.ID] = err.Error()
@@ -223,6 +228,11 @@ func (e *Engine) Conn(id string) (adapter.Conn, bool) {
 }
 
 func (e *Engine) SaveConn(c adapter.Conn) error {
+	e.taking.Lock()
+	defer e.taking.Unlock()
+	if err := e.doubt(c.ID); err != nil { // until its next answer nobody knows whether it is still the same server
+		return err
+	}
 	d := c
 	d.Secret = map[string]string{"sealed": e.DB.Seal(c.Secret)}
 	if err := e.DB.Put("conn", c.ID, d); err != nil {
@@ -231,12 +241,13 @@ func (e *Engine) SaveConn(c adapter.Conn) error {
 	e.mu.Lock()
 	delete(e.ads, c.ID)
 	delete(e.trouble, c.ID)
-	e.unsure[c.ID] = true // until its next answer nobody knows whether it is still the same server
 	e.mu.Unlock()
 	return e.Load(context.Background())
 }
 
 func (e *Engine) DropConn(id string) error {
+	e.taking.Lock()
+	defer e.taking.Unlock()
 	for _, k := range []string{"conn", "snap"} {
 		if err := e.DB.Del(k, id); err != nil {
 			return err
@@ -398,7 +409,18 @@ func (e *Engine) rebuild() *Library {
 func (e *Engine) Rebuild() { e.rebuild() }
 
 // Sync refreshes one source. On any doubt the last good information stays.
-func (e *Engine) Sync(ctx context.Context, id string) error {
+func (e *Engine) Sync(ctx context.Context, id string) (err error) {
+	for range 5 { // changed while it was being read: read it again as it is now
+		if err = e.sync(ctx, id); err != errStale {
+			return err
+		}
+	}
+	return err
+}
+
+var errStale = errors.New("the connection was changed while it was being read")
+
+func (e *Engine) sync(ctx context.Context, id string) error {
 	c, ok := e.Conn(id)
 	if !ok || c.Off {
 		return nil
@@ -419,6 +441,9 @@ func (e *Engine) Sync(ctx context.Context, id string) error {
 	defer cancel()
 	s, err := a.Fetch(ctx, prev)
 	if err != nil {
+		if now, ok := e.Conn(id); !ok || !reflect.DeepEqual(now, c) {
+			return errStale
+		}
 		return e.fail(c, err)
 	}
 	return e.accept(c, s, false)
@@ -437,6 +462,11 @@ func (e *Engine) fail(c adapter.Conn, err error) error {
 }
 
 func (e *Engine) accept(c adapter.Conn, s *model.Snapshot, sure bool) error {
+	e.taking.Lock()
+	defer e.taking.Unlock()
+	if now, ok := e.Conn(c.ID); !ok || !reflect.DeepEqual(now, c) { // this is an answer to a question nobody asks any more
+		return errStale
+	}
 	s.Conn, s.At = c.ID, e.Clock()
 	if err := e.sameServer(c, s); err != nil {
 		return err
@@ -465,90 +495,182 @@ func (e *Engine) accept(c adapter.Conn, s *model.Snapshot, sure bool) error {
 	delete(e.trouble, c.ID)
 	delete(e.hold, c.ID)
 	delete(e.ours, c.ID)
+	doubt := e.unsure[c.ID]
+	e.mu.Unlock()
+	if doubt { // now everything here is from the server that answers
+		if err := e.DB.Del("unsure", c.ID); err != nil {
+			return err
+		}
+		e.mu.Lock()
+		delete(e.unsure, c.ID)
+		e.streams[c.ID] = faceless(e.streams[c.ID])
+		e.mu.Unlock()
+	}
+	return nil
+}
+
+// doubt keeps a connection's people from being taken for anybody, also after a restart, until an answer is taken in.
+func (e *Engine) doubt(id string) error {
+	if err := e.DB.Put("unsure", id, true); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	e.unsure[id] = true
+	e.streams[id] = faceless(e.streams[id])
 	e.mu.Unlock()
 	return nil
 }
+
+// faceless keeps what is playing, because that protects it, and forgets who plays it.
+func faceless(ss []model.Stream) []model.Stream {
+	out := slices.Clone(ss)
+	for i := range out {
+		out[i].User, out[i].UserID = "", ""
+	}
+	return out
+}
+
+func (e *Engine) doubted(id string) bool { e.mu.RLock(); defer e.mu.RUnlock(); return e.unsure[id] }
 
 // sameServer notices when a connection starts speaking to another server. The same numbers mean other people there, so
 // everybody it knew until then is put under a name of that server's own, together with their evenings. Whoever they
 // belong to keeps them, and nobody on the new server gets them.
 func (e *Engine) sameServer(c adapter.Conn, s *model.Snapshot) error {
 	is, was := s.Machine, e.Machine(c.ID)
-	e.mu.RLock()
-	unsure := e.unsure[c.ID]
-	e.mu.RUnlock()
 	if is == "" { // it does not say
-		if was != "" && !strings.HasPrefix(was, "at:") && !unsure {
+		if was != "" && !strings.HasPrefix(was, "at:") && !e.doubted(c.ID) {
 			return nil
 		}
 		is = "at:" + artID(c.Kind+"\x00"+c.URL+"\x00"+c.Options["folder"]) // so its address has to do
 	}
-	if was != "" && was != is {
-		if err := e.retire(c.ID, was); err != nil {
-			return err
-		}
-	}
-	e.mu.Lock()
-	delete(e.unsure, c.ID)
-	e.mu.Unlock()
 	if was == is {
 		return nil
 	}
-	return e.DB.Put("machine", c.ID, is)
+	if was == "" {
+		return e.DB.Put("machine", c.ID, is)
+	}
+	if err := e.doubt(c.ID); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	if x := e.snaps[c.ID]; x != nil { // should its answer have to wait, what stays is without anybody's name on it
+		n := *x
+		n.Users, n.Plays, n.Past, n.Items = nil, nil, nil, slices.Clone(x.Items)
+		for i := range n.Items {
+			n.Items[i].Watch, n.Items[i].Fav = nil, nil
+		}
+		e.snaps[c.ID] = &n
+	}
+	e.mu.Unlock()
+	aside := func(machine string) string { return c.ID + "~" + artID(machine)[:8] }
+	if err := e.rename(c.ID, aside(was)); err != nil {
+		return err
+	}
+	if err := e.DB.Put("machine", c.ID, is); err != nil {
+		return err
+	}
+	return e.rename(aside(is), c.ID) // it was only away, and here are its people again
 }
 
-func (e *Engine) retire(conn, machine string) error {
-	old := func(a string) string {
-		if id, had := strings.CutPrefix(a, conn+"|"); had {
-			return conn + "~" + artID(machine)[:8] + "|" + id
+// rename moves everything about the accounts of one connection to another name.
+func (e *Engine) rename(from, to string) error {
+	now := func(a string) string {
+		if id, had := strings.CutPrefix(a, from+"|"); had {
+			return to + "|" + id
 		}
 		return a
 	}
+	moved := map[string]string{} // by what is left of them in a forgotten evening
 	for _, l := range e.Lights() {
-		before := fmt.Sprint(l.Accts, l.Was)
-		for i := range l.Accts {
-			l.Accts[i] = old(l.Accts[i])
+		changed := false
+		for _, as := range [][]string{l.Accts, l.Was} {
+			for i, a := range as {
+				if n := now(a); n != a {
+					as[i], moved[artID(a)], changed = n, a, true
+				}
+			}
 		}
-		for i := range l.Was {
-			l.Was[i] = old(l.Was[i])
-		}
-		if fmt.Sprint(l.Accts, l.Was) != before {
+		if changed {
 			if err := e.DB.Put("light", l.ID, l); err != nil {
 				return err
 			}
 		}
 	}
-	ts, _ := store.All[Trail](e.DB, "trail")
+	ts, err := store.All[Trail](e.DB, "trail")
+	if err != nil {
+		return err
+	}
 	for _, t := range ts {
-		if a := old(t.Acct); a != t.Acct {
+		if a := now(t.Acct); a != t.Acct {
 			t.Acct = a
 			if err := e.DB.Put("trail", t.ID, t); err != nil {
 				return err
 			}
 		}
 	}
+	titles := []string{}
+	if l := e.Lib(); l != nil {
+		titles = sortedKeys(l.byKey)
+	}
 	m := e.recall()
 	defer m.Unlock()
-	for _, n := range m.nights {
-		if a := old(n.Acct); a != n.Acct {
-			if w := m.works[n.Work]; n.Hush != "" && w != nil {
-				n.Hush = hush(a, w.Key)
-			}
-			n.Acct = a
-			if err := e.DB.Put("night", n.ID, n); err != nil {
-				return err
-			}
+	for _, w := range m.works {
+		if w.Key != "" {
+			titles = append(titles, w.Key)
 		}
 	}
+	for _, n := range m.nights {
+		if now(n.Acct) != n.Acct {
+			moved[artID(n.Acct)] = n.Acct
+		}
+	}
+	quiet, again := map[string]string{}, map[string]*Night{}
+	for _, a := range moved {
+		for _, t := range titles {
+			quiet[hush(a, t)] = hush(now(a), t)
+		}
+	}
+	for _, n := range m.nights {
+		switch a := moved[n.By]; {
+		case now(n.Acct) != n.Acct:
+			n.Acct = now(n.Acct)
+			n.K = nightKey(n.Acct, n.Work, n.Unit)
+		case n.By != "" && a != "": // forgotten: what it was cannot be read any more, so it only gets out of the way
+			n.By = artID(now(a))
+			if k, had := strings.CutPrefix(n.K, from+"|"); had {
+				n.K = k
+			} else {
+				n.K = to + "|" + n.K
+			}
+		default:
+			again[n.ID] = n
+			continue
+		}
+		if h := quiet[n.Hush]; h != "" {
+			n.Hush = h
+		}
+		// under another number too: the same evening told by the other server may not write over this one
+		was := n.ID
+		n.ID = artID(to + "\x00" + was)
+		if err := e.DB.Put("night", n.ID, n); err != nil {
+			return err
+		}
+		if err := e.DB.Del("night", was); err != nil {
+			return err
+		}
+		again[n.ID] = n
+	}
+	m.nights = again
+	m.byK = map[string][]*Night{}
+	for _, n := range m.nights {
+		m.byK[n.K] = append(m.byK[n.K], n)
+	}
 	for k, d := range m.dares {
-		if old(d.Acct) != d.Acct {
+		if now(d.Acct) != d.Acct {
 			delete(m.dares, k)
 		}
 	}
 	m.on = map[string]time.Time{}
-	e.mu.Lock()
-	delete(e.streams, conn)
-	e.mu.Unlock()
 	return nil
 }
 
@@ -678,7 +800,8 @@ func (e *Engine) SyncAll(ctx context.Context) {
 
 func (e *Engine) liveStreams(ctx context.Context) {
 	for _, c := range e.Conns() {
-		p, ok := e.Adapter(c.ID).(adapter.Player)
+		a := e.Adapter(c.ID)
+		p, ok := a.(adapter.Player)
 		if !ok || c.Off {
 			continue
 		}
@@ -690,6 +813,9 @@ func (e *Engine) liveStreams(ctx context.Context) {
 		if err != nil {
 			e.streamX[c.ID] = adapter.Redact(err.Error())
 		} else {
+			if e.unsure[c.ID] || e.ads[c.ID] != a {
+				ss = faceless(ss)
+			}
 			e.streams[c.ID] = ss
 		}
 		e.mu.Unlock()

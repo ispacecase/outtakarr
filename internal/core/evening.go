@@ -49,6 +49,7 @@ type Night struct {
 	Line     string     `json:"line,omitempty"`
 	Private  bool       `json:"private,omitempty"` // shown to nobody else, whatever else is shared
 	Gone     bool       `json:"gone,omitempty"`    // taken out by the person whose it was
+	By       string     `json:"by,omitempty"`      // of a forgotten one, whose; unreadable too
 	Hush     string     `json:"hush,omitempty"`    // then the rest of the app keeps quiet about it too; unreadable, like K
 }
 
@@ -563,12 +564,6 @@ func (e *Engine) Dared(login string) *Dare {
 }
 
 func (e *Engine) dared(s model.Stream, t *T) {
-	e.mu.RLock()
-	unsure := e.unsure[s.Conn]
-	e.mu.RUnlock()
-	if unsure { // it may be somebody else with the same number
-		return
-	}
 	m := e.recall()
 	who, a := "", s.Conn+"|"+s.UserID
 	since := m.on[a+"|"+t.Key]
@@ -605,7 +600,7 @@ func (e *Engine) Night(login, id string, f func(*Night)) error {
 	f(n)
 	if n.Gone { // keep only what is needed to recognize it, should a program tell about it again
 		work := n.Work
-		*n = Night{ID: n.ID, K: n.K, End: n.End, Gone: true, Hush: n.Hush}
+		*n = Night{ID: n.ID, K: n.K, By: artID(acct), End: n.End, Gone: true, Hush: n.Hush}
 		if w := m.works[work]; w != nil && w.Key != "" {
 			n.Hush = hush(acct, w.Key)
 		}

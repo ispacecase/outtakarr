@@ -404,7 +404,7 @@ type Letter struct {
 }
 
 func (h *House) post() []Letter {
-	ls, _ := store.All[Letter](h.E.DB, "letter")
+	ls, _ := store.All[Letter](h.E.DB, "post")
 	out := []Letter{}
 	last := map[string]time.Time{}
 	for _, x := range h.Things {
@@ -423,7 +423,7 @@ func (h *House) post() []Letter {
 			}
 			if at.After(l.At) {
 				l.Got, l.When = h.Login, &at
-				h.E.DB.Put("letter", l.ID, l)
+				h.E.DB.Put("post", l.ID, l)
 			} else {
 				forMe = false
 			}
@@ -474,20 +474,20 @@ func (h *House) Send(l Letter, house map[string]string) error {
 	} else if l.Open == "" {
 		return fmt.Errorf("say which title it lies in, or until which day it is sealed")
 	}
-	return h.E.DB.Put("letter", n.ID, n)
+	return h.E.DB.Put("post", n.ID, n)
 }
 
 // Aside puts a letter away for one person. The sender can take back what nobody has found yet.
 func (h *House) Aside(id string) error {
 	var l Letter
-	if h.E.DB.Get("letter", id, &l) != nil || l.From != h.Login && l.To != h.Login && l.Got != h.Login {
+	if h.E.DB.Get("post", id, &l) != nil || l.From != h.Login && l.To != h.Login && l.Got != h.Login {
 		return fmt.Errorf("that letter is not here")
 	}
 	if l.From == h.Login && l.Got == "" {
-		return h.E.DB.Del("letter", id)
+		return h.E.DB.Del("post", id)
 	}
 	l.Aside = model.Uniq(append(l.Aside, h.Login))
-	return h.E.DB.Put("letter", id, l)
+	return h.E.DB.Put("post", id, l)
 }
 
 func (h *House) Find(row, work string) *core.Thing {
