@@ -788,6 +788,41 @@ func hasRef(rs []*model.Title, r *model.Title) bool {
 	return false
 }
 
+// crowded says why a download's folder holds more than the download. If its server did delete the folder, other
+// things would go too, and those are not being held.
+func (x *planner) crowded(j *JobN) string {
+	mine := map[*Path]bool{}
+	dirs := map[string]bool{}
+	for _, p := range j.At {
+		mine[p] = true
+		dirs[path.Dir(p.Path)] = true
+	}
+	host := j.Src.Host
+	dir, ok := model.Translate(j.Src.Mappings, j.Dir)
+	if !ok || j.Dir == "" {
+		return "it does not say which folder it uses"
+	}
+	dirs[dir] = true
+	for d := range dirs {
+		for _, r := range x.l.W.Roots {
+			if r.Host == host && model.Under(r.Path, d) {
+				return "it sits directly in a shared folder"
+			}
+		}
+	}
+	for _, p := range x.l.Paths {
+		if p.Host != host || mine[p] {
+			continue
+		}
+		for d := range dirs {
+			if model.Under(p.Path, d) {
+				return "its folder also holds " + base(p.Path)
+			}
+		}
+	}
+	return ""
+}
+
 func blocksAlone(s *Source) bool {
 	k := adapter.Find(s.Kind)
 	return k == nil || !k.BlocksOnlyRemoved
@@ -881,7 +916,11 @@ func (x *planner) steps(copies map[string]bool, jobs []*JobN) {
 			if j.Src.Snap != nil && j.Src.Snap.Unproven != "" && !s.Data {
 				s.Pin = true
 				s.Text += ". Its files are held in the recycle bin meanwhile, because that server cannot promise to leave them alone"
-				if !j.FilesKnown || len(s.Paths) < len(j.At) || len(s.Paths) == 0 {
+				if j.Src.Snap.Refuses {
+					x.block("unproven", "j:"+j.Key(), j.Name, "Removing “"+j.Name+"” is not tried: "+j.Src.Snap.Unproven+".", "If you know those commands leave files alone, say so in the settings of "+j.Src.Name+".")
+				} else if why := x.crowded(j); why != "" {
+					x.block("unproven", "j:"+j.Key(), j.Name, "Removing “"+j.Name+"” might delete files, because "+j.Src.Snap.Unproven+", and "+why+".", "If you know that server leaves files alone, say so in the settings of "+j.Src.Name+".")
+				} else if !j.FilesKnown || len(s.Paths) < len(j.At) || len(s.Paths) == 0 {
 					x.block("unproven", "j:"+j.Key(), j.Name, "Removing “"+j.Name+"” might delete its files: "+j.Src.Snap.Unproven+".", "Give Reclaimarr access to the folder it is in, and it can hold on to the files while the download is removed.")
 				}
 			}

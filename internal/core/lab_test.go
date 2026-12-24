@@ -1,11 +1,13 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -294,10 +296,27 @@ func TestLabRTorrentThatDeletesFiles(t *testing.T) {
 		t.Fatal("the lab needs: lab.py setup rtorrent", count())
 	}
 	c := Choice{Rows: []string{row.Key}, Jobs: "remove", Manager: "leave"}
+	// this door answers everything except what it does on removal, as new ruTorrent versions do
+	door := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(b), "method.get") {
+			io.WriteString(w, `<methodResponse><fault><value><struct><member><name>faultString</name><value><string>rejected by this server</string></value></member></struct></value></fault></methodResponse>`)
+			return
+		}
+		a, err := http.Post("http://127.0.0.1:19000/RPC2", "text/xml", bytes.NewReader(b))
+		if err == nil {
+			io.Copy(w, a.Body)
+		}
+	}))
+	defer door.Close()
+	k, _ := x.e.Conn("rtorrent")
+	k.URL = door.URL
+	x.e.SaveConn(k)
+	x.sync()
 	say("method.set_key", "", "event.download.erased", "!!lab_eats", "execute.nothrow={rm,-rf,--,$d.directory=}")
 	defer say("method.set_key", "", "event.download.erased", "!!lab_eats")
 	o := x.do(c)
-	if o.State == "done" || count() != 1 || len(x.e.Bin()) != 0 {
+	if o.State == "done" || count() != 1 || len(x.e.Bin()) != 1 {
 		t.Fatal(o.State, count(), len(x.e.Bin()))
 	}
 	st, _ := os.Stat(files(dir, "SMALL.mkv")[0])

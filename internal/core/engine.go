@@ -10,6 +10,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ispacecase/reclaimarr/internal/adapter"
@@ -24,6 +25,7 @@ type Engine struct {
 	Hook  func(point string, s *Step) error // tests use this to simulate a crash
 	Make  func(adapter.Conn) (adapter.Adapter, error)
 	Demo  bool
+	Ver   atomic.Int64 // goes up whenever the picture changes
 
 	mu      sync.RWMutex
 	set     Settings
@@ -277,9 +279,15 @@ func (e *Engine) world() *World {
 		ends[x.Request] = x.At
 	}
 	locks := e.locks()
+	pins := map[string]uint64{}
+	for _, b := range e.Bin() {
+		if b.Pin {
+			pins[pinKey(b.Host, b.Want)]++
+		}
+	}
 	e.mu.RLock()
 	defer e.mu.RUnlock()
-	w := &World{Now: e.Clock(), Set: e.set, Roots: e.roots, Inv: map[string][]fsx.Entry{}, InvAt: e.invAt, Streams: map[string][]model.Stream{}, StreamX: map[string]string{}, Marks: marks, Ends: ends, Locks: locks}
+	w := &World{Now: e.Clock(), Set: e.set, Roots: e.roots, Inv: map[string][]fsx.Entry{}, InvAt: e.invAt, Streams: map[string][]model.Stream{}, StreamX: map[string]string{}, Marks: marks, Ends: ends, Locks: locks, Pins: pins}
 	for k, v := range e.inv {
 		w.Inv[k] = v
 	}
@@ -309,6 +317,7 @@ func (e *Engine) rebuild() *Library {
 	e.mu.Lock()
 	e.lib = l
 	e.mu.Unlock()
+	e.Ver.Add(1)
 	return l
 }
 

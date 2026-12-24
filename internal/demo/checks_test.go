@@ -717,12 +717,21 @@ func TestFolderRulesWithoutDiskAccess(t *testing.T) {
 }
 
 // A server that cannot promise to leave the files alone: they are held meanwhile, and put back if it deletes them.
+func ownFolder(w *World) { // Northbound's download, in a folder of its own
+	w.Disk.Move("/demo/downloads/NB.mkv", "/demo/downloads/NB/NB.mkv")
+	for i := range w.JobsL {
+		if j := &w.JobsL[i]; j.ID == "NB1" {
+			j.Dir, j.Files[0].Path = "/demo/downloads/NB", "/demo/downloads/NB/NB.mkv"
+		}
+	}
+}
+
 func TestHeldWhileRemoved(t *testing.T) {
 	core.PinWatch = 300 * time.Millisecond
 	for _, eats := range []bool{false, true} {
 		t.Run(map[bool]string{false: "keeps", true: "deletes"}[eats], func(t *testing.T) {
 			r := newRig(t)
-			r.w.Lock(func() { r.w.Unproven = "it will not say"; r.w.Eats = eats })
+			r.w.Lock(func() { r.w.Unproven = "it will not say"; r.w.Eats = eats; ownFolder(r.w) })
 			r.e.SyncAll(bg)
 			k := r.row("Northbound").Key
 			p := r.plan(core.Choice{Rows: []string{k}, Jobs: "remove", Copies: nil, Manager: "leave"})
@@ -730,13 +739,34 @@ func TestHeldWhileRemoved(t *testing.T) {
 			if len(p.Steps) == 0 || !p.Steps[0].Pin {
 				t.Fatal("no hold planned", p.Steps)
 			}
-			before := r.w.Names()
+			before := r.w.Shown()
 			o := r.run(p)
-			if got := r.w.Names(); got != before {
+			if got := r.w.Shown(); got != before {
 				t.Fatalf("files differ:\n%s\n---\n%s", before, got)
 			}
+			if n := len(r.e.Bin()); n == 0 {
+				t.Fatal("let go too early")
+			}
+			victim := ""
+			r.w.Lock(func() { // and something else deletes it an hour later
+				for f := range r.w.Disk.Files {
+					if strings.Contains(f, "downloads/NB") {
+						victim = f
+					}
+				}
+				r.w.Disk.Drop(victim)
+			})
+			r.e.Expire(bg)
+			if got := r.w.Shown(); victim == "" || got != before {
+				t.Fatalf("a late deletion was not undone (%s):\n%s\n---\n%s", victim, before, got)
+			}
+			r.w.Lock(func() { r.w.Now = r.w.Now.Add(25 * time.Hour) })
+			r.e.Expire(bg)
 			if n := len(r.e.Bin()); n != 0 {
-				t.Fatal("left behind in the bin", n)
+				t.Fatal("never let go", n)
+			}
+			if got := r.w.Shown(); got != before {
+				t.Fatal("letting go changed something")
 			}
 			if eats && (o.State == "done" || !strings.Contains(o.Steps[0].Note, "put straight back")) || !eats && o.State != "done" {
 				t.Fatal(o.State, o.Steps[0].Note)
@@ -745,13 +775,31 @@ func TestHeldWhileRemoved(t *testing.T) {
 				return
 			}
 			r2 := newRig(t) // and the whole cleanup still gives back what it promised
-			r2.w.Lock(func() { r2.w.Unproven = "it will not say" })
+			r2.w.Lock(func() { r2.w.Unproven = "it will not say"; ownFolder(r2.w) })
 			r2.e.SyncAll(bg)
 			p = r2.plan(with(full, r2.row("Northbound").Key))
 			r2.clean(p)
-			if o := r2.run(p); o.State != "done" {
-				t.Fatal(o.State, o.Steps)
+			free := r2.w.Disk.Free["A"]
+			if o := r2.run(p); o.State != "done" || len(r2.e.Bin()) != 0 || r2.w.Disk.Free["A"] != free+8*GiB {
+				t.Fatal(o.State, o.Steps, len(r2.e.Bin()), r2.w.Disk.Free["A"]-free)
 			}
 		})
+	}
+}
+
+// A held download only covers its own files, so sharing a folder with others, or a known delete command, refuses.
+func TestHoldRefused(t *testing.T) {
+	r := newRig(t)
+	r.w.Lock(func() { r.w.Unproven = "it will not say" })
+	r.e.SyncAll(bg)
+	c := core.Choice{Rows: []string{r.row("Northbound").Key}, Jobs: "remove", Manager: "leave"}
+	if p := r.plan(c); !strings.Contains(codes(p.Blocks), "unproven") {
+		t.Fatal("a shared folder was accepted", p.Blocks)
+	}
+	r = newRig(t)
+	r.w.Lock(func() { r.w.Unproven = "it runs rm"; r.w.Refuses = true })
+	r.e.SyncAll(bg)
+	if p := r.plan(c); !strings.Contains(codes(p.Blocks), "unproven") {
+		t.Fatal("a known delete command was accepted", p.Blocks)
 	}
 }

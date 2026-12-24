@@ -208,7 +208,10 @@ func (r *rtor) Probe(ctx context.Context) (Probe, error) {
 	}
 	p.Version = v.s()
 	if err := r.keeps(ctx); err != nil {
-		p.Can["remove"] = "only while holding on to the files: " + err.Error()
+		p.Can["remove"] = "no: " + err.Error()
+		if errors.Is(err, errWontSay) {
+			p.Can["remove"] = "only while holding on to the files, because " + err.Error()
+		}
 	}
 	js, err := r.list(ctx)
 	if err != nil {
@@ -229,6 +232,8 @@ func (r *rtor) Probe(ctx context.Context) (Probe, error) {
 // watched .torrent file. Anything else might delete the data, so it is refused.
 var harmless = regexp.MustCompile(`^(ui\.unfocus_download=|cat=|d\.delete_tied=|execute2?\.nothrow(\.bg)?=\{sh,-c,"?\\?"\$0\\?" \\?"\$@\\?" </dev/null >/dev/null 2>&1 &"?,php[0-9.]*,/[^,;&|` + "`" + `]*/plugins/(history|telegram|xmpp)/update\.php,[^;&|` + "`" + `]*\})$`)
 
+var errWontSay = errors.New("this server will not say whether it also deletes files when a download is removed")
+
 // keeps answers whether removing a download is certain to leave its data alone.
 func (r *rtor) keeps(ctx context.Context) error {
 	if r.c.Options["keepsData"] == "yes" {
@@ -236,7 +241,7 @@ func (r *rtor) keeps(ctx context.Context) error {
 	}
 	v, err := r.call(ctx, false, "method.get", "", "event.download.erased")
 	if err != nil {
-		return errors.New("this server will not say whether it also deletes files when a download is removed. If you know it does not, say so in this connection's settings")
+		return errWontSay
 	}
 	if v.Struct == nil {
 		return errors.New("this server gave an answer that could not be understood when asked whether it also deletes files with a download. If you know it does not, say so in this connection's settings")
@@ -360,7 +365,7 @@ func (r *rtor) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snapshot
 	ask := reuse(js, prev)
 	s := &model.Snapshot{Jobs: js}
 	if err := r.keeps(ctx); err != nil {
-		s.Unproven = err.Error()
+		s.Unproven, s.Refuses = err.Error(), !errors.Is(err, errWontSay)
 	}
 	return s, each(ctx, len(ask), 4, func(i int) error { return r.files(ctx, &js[ask[i]]) })
 }
@@ -405,7 +410,7 @@ func (r *rtor) RemoveJob(ctx context.Context, id string, withData bool) error {
 	if err := r.pick(ctx); err != nil {
 		return err
 	}
-	if err := r.keeps(ctx); err != nil && !pinned(ctx) {
+	if err := r.keeps(ctx); err != nil && !(pinned(ctx) && errors.Is(err, errWontSay)) { // a known extra command is never worth the risk
 		return err
 	}
 	v, err := r.call(ctx, false, "d.custom5", id) // how ruTorrent marks "delete the data too"

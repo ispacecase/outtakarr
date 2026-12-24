@@ -53,6 +53,7 @@ type BinItem struct {
 	Expires time.Time `json:"expires"`
 	State   string    `json:"state"` // moving, here, lost
 	Hold    bool      `json:"hold,omitempty"`
+	Pin     bool      `json:"pin,omitempty"` // held only until it is clear a server left the original alone
 }
 
 func (e *Engine) locks() map[string]string {
@@ -269,6 +270,11 @@ func (e *Engine) do(ctx context.Context, op *Op, s *Step) error {
 	switch s.Kind {
 	case "bin", "delete", "hold":
 		now := e.Clock()
+		if s.Kind != "hold" {
+			if err := e.unpin(ctx, s.Host, s.Want); err != nil {
+				return err
+			}
+		}
 		d := fsx.Discard{Op: oid, Path: s.Path, Want: s.Want, Nlink: s.Nlink, Permanent: s.Kind == "delete"}
 		if s.Kind == "delete" {
 			_, err := f.Discard(ctx, d)

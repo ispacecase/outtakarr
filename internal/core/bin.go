@@ -82,7 +82,7 @@ func (e *Engine) binPlan(ctx context.Context, kind string, c Choice) (*Plan, err
 		s := Step{Host: b.Host, Path: b.Path, Bin: b.Bin, Want: b.Want, Shown: b.Shown, Name: b.Title, Target: b.ID, Alloc: b.Alloc}
 		if kind == "restore" {
 			s.Kind, s.Text = "restore", "Put "+b.Shown+" back"
-			if b.Hold {
+			if b.Hold && ss[1].Exists {
 				p.Blocks = append(p.Blocks, Block{Code: "hold", Title: b.Title, Text: b.Shown + " is a safety copy of a file whose place is in use.", Fix: "Remove the file in its place first."})
 			} else if ss[1].Exists {
 				p.Blocks = append(p.Blocks, Block{Code: "occupied", Title: b.Title, Text: "Something else is already at " + b.Shown + ". It will not be overwritten.", Fix: "Move that file away first."})
@@ -191,8 +191,12 @@ func (e *Engine) Expire(ctx context.Context) {
 	if e.Settings().Automatic.Stop {
 		return
 	}
+	e.checkPins(ctx)
 	var due []string
 	for _, b := range e.Bin() {
+		if b.Pin {
+			continue // these have their own rule
+		}
 		if b.State == "here" && e.Clock().After(b.Expires) {
 			due = append(due, b.ID)
 		}

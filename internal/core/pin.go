@@ -11,12 +11,18 @@ import (
 	"github.com/ispacecase/reclaimarr/internal/fsx"
 )
 
-// PinWatch is how long files are watched after a program that cannot promise to keep them let go.
-var PinWatch = 5 * time.Second
+// PinWatch is how long a removal waits to see whether the files are left alone; PinKeep is how long the extra
+// names stay after that, in case something on the server runs later.
+var (
+	PinWatch = 5 * time.Second
+	PinKeep  = 24 * time.Hour
+)
 
-// pinned removes a download whose program might delete the files too. Every file first gets a second name in the
-// recycle bin, which costs no space. If the program deletes any of them they are put straight back, and the
-// step reports it. A crash in between leaves the second names in the recycle bin, where they can be restored.
+func pinKey(host string, i fsx.Ident) string { return fmt.Sprintf("%s|%d|%d", host, i.Dev, i.Ino) }
+
+// pinned removes a download whose program will not say whether it deletes the files too. Every file first gets a
+// second name in the recycle bin, which costs no space. If the program deletes any of them they are put straight
+// back and the step reports it. The second names stay for a day, are checked again, and only then let go.
 func (e *Engine) pinned(ctx context.Context, op *Op, s *Step, remove func(context.Context) error) error {
 	f := e.FS(s.Host)
 	if f == nil {
@@ -28,31 +34,29 @@ func (e *Engine) pinned(ctx context.Context, op *Op, s *Step, remove func(contex
 	}
 	now := e.Clock()
 	var pins []BinItem
-	release := func() {
+	undo := func() { // the removal never happened
 		for _, b := range pins {
-			if f.Purge(context.WithoutCancel(ctx), fsx.Move{Bin: b.Bin, Dest: b.Path, Want: b.Want}) == nil {
-				e.DB.Del("bin", b.ID)
-			}
+			e.letGo(context.WithoutCancel(ctx), f, b)
 		}
 	}
 	for i, y := range ss {
-		if !y.Exists {
-			release()
-			return errors.New("one of its files is not there any more")
+		if !y.Exists || y.Err != "" {
+			undo()
+			return errors.New("one of its files is not there any more, or cannot be read")
 		}
 		id := fmt.Sprintf("%s-%s-hold%d", op.ID, s.ID, i+1)
-		b := BinItem{ID: id, Op: op.ID, Host: s.Host, Path: s.Paths[i], Shown: base(s.Paths[i]), Title: s.Name, Want: y.ID, Alloc: y.Alloc, At: now, Expires: now.Add(time.Duration(e.Settings().BinDays) * 24 * time.Hour), State: "moving", Hold: true}
+		b := BinItem{ID: id, Op: op.ID, Host: s.Host, Path: s.Paths[i], Shown: showPath(&World{Roots: e.oldRoots()}, s.Host, s.Paths[i]), Title: s.Name, Want: y.ID, Alloc: y.Alloc, At: now, Expires: now.Add(PinKeep), State: "moving", Hold: true, Pin: true}
 		if r := rootFor(&World{Roots: e.oldRoots()}, s.Host, b.Path); r != nil {
 			b.Bin = strings.TrimRight(r.Path, "/") + "/" + fsx.BinDir + "/" + id + "/" + base(b.Path)
 		}
 		if err := e.DB.Put("bin", id, b); err != nil {
-			release()
+			undo()
 			return err
 		}
 		o, err := f.Hold(ctx, fsx.Discard{Op: id, Path: b.Path, Want: y.ID})
 		if err != nil {
 			e.DB.Del("bin", id)
-			release()
+			undo()
 			return fmt.Errorf("the files could not be held, so the download was not removed: %w", err)
 		}
 		b.Bin, b.State = o.BinPath, "here"
@@ -61,39 +65,87 @@ func (e *Engine) pinned(ctx context.Context, op *Op, s *Step, remove func(contex
 	}
 	err = remove(adapter.Pinned(ctx))
 	if err != nil && !errors.As(err, new(adapter.Unsure)) {
-		release()
+		undo()
 		return err
 	}
-	saved := map[string]bool{}
-	for end := time.Now().Add(PinWatch); ; time.Sleep(250 * time.Millisecond) {
-		now, e2 := f.Stat(ctx, s.Paths)
-		if e2 != nil { // cannot look: the second names stay where they are
-			return adapter.Unsure{Err: e2}
+	back := map[string]bool{}
+	for end := time.Now().Add(PinWatch); time.Now().Before(end); time.Sleep(250 * time.Millisecond) {
+		look, e2 := f.Stat(ctx, s.Paths)
+		if e2 != nil {
+			return adapter.Unsure{Err: fmt.Errorf("the files could not be checked (%w); held copies are in the recycle bin", e2)}
 		}
-		for i, y := range now {
-			if !y.Exists && y.Err == "" {
-				if e3 := f.Restore(ctx, fsx.Move{Bin: pins[i].Bin, Dest: pins[i].Path, Want: pins[i].Want}); e3 != nil {
+		for i, y := range look {
+			if y.Err != "" || y.Exists && y.ID != pins[i].Want {
+				return adapter.Unsure{Err: fmt.Errorf("%s is not what it was; a held copy is in the recycle bin", pins[i].Shown)}
+			}
+			if !y.Exists {
+				if e3 := e.putBack(ctx, f, pins[i]); e3 != nil {
 					return fmt.Errorf("the program deleted %s, and it could not be put back by itself (%w). It is safe in the recycle bin", pins[i].Shown, e3)
 				}
-				saved[pins[i].ID] = true
-				e.DB.Del("bin", pins[i].ID)
+				back[pins[i].ID] = true
+				end = time.Now().Add(PinWatch) // whatever is doing this may not be finished
 			}
 		}
-		if len(saved) > 0 || time.Now().After(end) {
-			break
-		}
 	}
-	if len(saved) > 0 {
-		var keep []BinItem
-		for _, b := range pins {
-			if !saved[b.ID] {
-				keep = append(keep, b)
-			}
-		}
-		pins = keep
-		release()
-		return fmt.Errorf("that server deleted %d file(s) along with the download. They were put straight back, and the cleanup stopped there", len(saved))
+	if len(back) > 0 {
+		return fmt.Errorf("that server deleted %d file(s) along with the download. They were put straight back, and the cleanup stopped there. Held copies stay in the recycle bin for a day", len(back))
 	}
-	release()
 	return err
+}
+
+// putBack gives a file its name again and keeps the held one, so a second deletion is survivable too.
+func (e *Engine) putBack(ctx context.Context, f fsx.FS, b BinItem) error {
+	if err := f.Restore(ctx, fsx.Move{Bin: b.Bin, Dest: b.Path, Want: b.Want}); err != nil {
+		return err
+	}
+	_, err := f.Hold(ctx, fsx.Discard{Op: b.ID, Path: b.Path, Want: b.Want})
+	return err
+}
+
+func (e *Engine) letGo(ctx context.Context, f fsx.FS, b BinItem) error {
+	if err := f.Purge(ctx, fsx.Move{Bin: b.Bin, Dest: b.Path, Want: b.Want}); err != nil {
+		return err
+	}
+	return e.DB.Del("bin", b.ID)
+}
+
+// unpin lets go of a file that is itself about to be removed, so its space can really come back.
+func (e *Engine) unpin(ctx context.Context, host string, want fsx.Ident) error {
+	f := e.FS(host)
+	for _, b := range e.Bin() {
+		if b.Pin && f != nil && pinKey(b.Host, b.Want) == pinKey(host, want) {
+			if err := e.letGo(ctx, f, b); err != nil {
+				return fmt.Errorf("a held copy could not be let go: %w", err)
+			}
+		}
+	}
+	return nil
+}
+
+// checkPins looks at every held file again. A file that went missing is put back at once. One that is still
+// exactly what it was is let go when its day is over. Anything else stays held.
+func (e *Engine) checkPins(ctx context.Context) {
+	if !e.run.TryLock() {
+		return
+	}
+	defer e.run.Unlock()
+	open := e.locks()
+	for _, b := range e.Bin() {
+		f := e.FS(b.Host)
+		if !b.Pin || f == nil || open[b.Op] != "" {
+			continue
+		}
+		ss, err := f.Stat(ctx, []string{b.Path, b.Bin})
+		if err != nil || ss[0].Err != "" || !ss[1].Exists || ss[1].ID != b.Want {
+			continue
+		}
+		switch {
+		case !ss[0].Exists && b.At.Add(PinKeep).After(e.Clock().Add(-PinKeep)):
+			if e.putBack(ctx, f, b) == nil {
+				e.Tell("trouble", "A file was put back", "Something deleted "+b.Shown+" after its download was removed. The held copy was put back.", false)
+			}
+		case ss[0].Exists && ss[0].ID == b.Want && e.Clock().After(b.Expires):
+			e.letGo(ctx, f, b)
+		}
+	}
 }

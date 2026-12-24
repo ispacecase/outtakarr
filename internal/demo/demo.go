@@ -68,17 +68,20 @@ type World struct {
 	After    map[string]error // the action works, then the answer is lost
 	Down     map[string]error // whole service by id
 	Calls    []string
+	Refuses  bool
 	Unproven string // the download program cannot promise to keep files
 	Eats     bool   // and in fact deletes them
 }
 
-// Names lists every file, for comparing before and after.
-func (w *World) Names() string {
+// Shown lists every file outside the recycle bin, for comparing before and after.
+func (w *World) Shown() string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	var out []string
 	for p, n := range w.Disk.Files {
-		out = append(out, fmt.Sprintf("%s %d", p, n.nlink))
+		if !strings.Contains(p, fsx.BinDir) {
+			out = append(out, fmt.Sprintf("%s %d", p, n.id.Ino))
+		}
 	}
 	sort.Strings(out)
 	return strings.Join(out, "\n")
@@ -118,6 +121,12 @@ type Disk struct {
 	Gone  bool // not mounted
 	next  uint64
 }
+
+// Move renames a file.
+func (d *Disk) Move(p, to string) { d.Files[to] = d.Files[p]; delete(d.Files, p) }
+
+// Drop deletes a file behind everyone's back.
+func (d *Disk) Drop(p string) { d.drop(p) }
 
 func (d *Disk) put(p string, n *inode) { d.Files[p] = n }
 
@@ -335,7 +344,7 @@ func (s svc) Fetch(context.Context, *model.Snapshot) (*model.Snapshot, error) {
 	o := &model.Snapshot{}
 	switch s.part {
 	case "downloads":
-		o.Unproven = s.w.Unproven
+		o.Unproven, o.Refuses = s.w.Unproven, s.w.Refuses
 		for _, j := range s.w.JobsL {
 			if j.Conn == s.id {
 				o.Jobs = append(o.Jobs, j)

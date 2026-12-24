@@ -31,6 +31,7 @@ type World struct {
 	Streams map[string][]model.Stream // by source, only when just asked
 	StreamX map[string]string         // sources whose streams could not be read
 	Marks   []Mark
+	Pins    map[string]uint64    // object key -> extra names we ourselves are holding it by
 	Ends    map[string]time.Time // request key -> end date
 	Locks   map[string]string    // resource -> operation
 }
@@ -233,10 +234,14 @@ func (l *Library) see(host string, e *fsx.Entry, r fsx.RootInfo) *Path {
 	ok := fmt.Sprintf("%s|%d|%d", host, e.ID.Dev, e.ID.Ino)
 	o := l.Objs[ok]
 	if o == nil {
-		o = &Obj{Key: ok, Host: host, Nlink: e.Nlink, Alloc: e.Alloc, Size: e.ID.Size, Pool: host + "/" + r.Pool, Known: true, Fuzzy: r.Fuzzy || e.Shared}
+		o = &Obj{Key: ok, Host: host, Alloc: e.Alloc, Size: e.ID.Size, Pool: host + "/" + r.Pool, Known: true, Fuzzy: r.Fuzzy || e.Shared}
 		l.Objs[ok] = o
 	}
-	o.Nlink = max(o.Nlink, e.Nlink)
+	links := e.Nlink
+	if n := l.W.Pins[ok]; n < links { // our own temporary hold is not a reason the space would stay taken
+		links -= n
+	}
+	o.Nlink = max(o.Nlink, links)
 	o.Fuzzy = o.Fuzzy || e.Shared
 	p := &Path{Host: host, Path: e.Path, E: e, Obj: o}
 	o.Paths = append(o.Paths, p)
