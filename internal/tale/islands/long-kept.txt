@@ -1,0 +1,27 @@
+# The Island of the Long-Kept
+by: Topaz
+likes: drawer, key, letter, keeping
+
+== landing: The landing at low water
+The tide is out and the way across is a row of flat stones, each one dry on top. A *keeper* is sitting on the last stone with his shoes off, watching the pools, in no hurry at all.
+> up: drawer room
+@ keeper: “Mind the third stone,” he says. “It's the only one that minds back.” | “People leave things with me. I don't ask what for. Asking is a kind of opening, and opening isn't my job.”
+? pools: In the nearest pool there is a small red crab, being somebody important.
+? stones: Each one dry on top. Somebody has seen to that for years.
+
+== drawer room: The drawer room
+A small house with more drawers than walls. Every drawer is labelled in pencil, in handwriting that has slowed down over the years without ever stopping. {A} is in one of them, and has been for a long time, and nobody here thinks the worse of it for that.
+> down: landing
+> north: roof
+@ keeper: “That one's been here eleven years,” he says. “Opened twice. Both times put back.” | “Keeping isn't the same as wanting. Some things you keep the way you keep a promise. Quietly, and without checking on it.” | “If it goes, it goes because somebody came for it. Nothing here leaves by being thrown.”
+? drawers: The labels say things like WINTER. HERS. NOT YET. ONE DAY, MAYBE. The biggest drawer of all says MISC, and it is full.
+? labels: All in pencil. “Ink is for things you're sure about,” says the keeper, without looking up.
+! “There's a thing here was left without a name on it,” says the keeper, “and I'd like it carried somewhere it belongs. {ask}”
+* The keeper takes it out with both hands, the way you'd lift something sleeping, and the drawer it came from stays open a moment longer than the others before he closes it. “There,” he says. “It's been kept. Now it can be carried.”
+~ key with no lock: It fits nothing in the house. It is kept anyway. Some keys are for doors that haven't been built yet.
+
+== roof: The roof
+You can see the whole ring of islands from here, and the sea going about its business between them. A line of things is drying along the ridge: a glove, a map, somebody's good scarf, all of them left, all of them expected back for.
+> south: drawer room
+? islands: The one after this has a light in its kitchen. Somebody is up.
+? scarf: It has been drying here since spring. It will be dry enough by winter. These things take as long as they take.
