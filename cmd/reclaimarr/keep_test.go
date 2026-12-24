@@ -27,6 +27,9 @@ func TestBackupThereAndBack(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if err := e.Load(t.Context()); err != nil {
+			t.Fatal(err)
+		}
 		return db, e
 	}
 	db, e := open(a)
