@@ -57,31 +57,28 @@ type gate struct {
 	m  map[string][]time.Time
 }
 
-func (g *gate) full(k string, n int, now time.Time) bool {
+// try counts an attempt before it is made, so many at once cannot slip past the limit together.
+func (g *gate) try(k string, n int, now time.Time) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if len(g.m) > 10000 {
+		g.m = map[string][]time.Time{}
+	}
 	keep := g.m[k][:0]
 	for _, t := range g.m[k] {
 		if now.Sub(t) < 15*time.Minute {
 			keep = append(keep, t)
 		}
 	}
-	if len(keep) == 0 {
-		delete(g.m, k)
-	} else {
+	if len(keep) >= n {
 		g.m[k] = keep
+		return false
 	}
-	return len(keep) >= n
+	g.m[k] = append(keep, now)
+	return true
 }
 
-func (g *gate) miss(k string, now time.Time) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if len(g.m) > 10000 {
-		g.m = map[string][]time.Time{}
-	}
-	g.m[k] = append(g.m[k], now)
-}
+func (g *gate) forget(k string) { g.mu.Lock(); delete(g.m, k); g.mu.Unlock() }
 
 type who struct {
 	Name, Role, Person string
@@ -213,7 +210,7 @@ var dummy, _ = bcrypt.GenerateFromPassword([]byte("nobody has this one"), 11)
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request, name, password string) error {
 	now, ip, who := time.Now(), "ip:"+addr(r), "name:"+strings.ToLower(name)
-	if s.g.full(ip, 30, now) || s.g.full(who, 8, now) {
+	if !s.g.try(ip, 30, now) || !s.g.try(who, 8, now) {
 		return errors.New("too many tries; wait fifteen minutes")
 	}
 	u, ok := s.user(name)
@@ -221,10 +218,12 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, name, password st
 	if !ok {
 		h = dummy
 	}
+	s.hashing <- struct{}{} // checking a password is slow on purpose, so only a few at a time
+	defer func() { <-s.hashing }()
 	if bcrypt.CompareHashAndPassword(h, []byte(password)) != nil || !ok {
-		s.g.miss(ip, now)
-		s.g.miss(who, now)
 		return errors.New("that name and password do not match")
 	}
+	s.g.forget(ip)
+	s.g.forget(who)
 	return s.signIn(w, r, u)
 }

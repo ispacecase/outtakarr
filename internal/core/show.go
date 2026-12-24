@@ -20,7 +20,8 @@ type Spine struct {
 	Bytes int64    `json:"bytes"` // what it takes up here; for one that can go, exactly what comes back
 	Ready bool     `json:"ready"`
 	Score float64  `json:"score"`
-	Why   []Reason `json:"why"` // why it is a good one to lose, or why it stays
+	Art   string   `json:"art,omitempty"` // the main color of its cover, once there is one
+	Why   []Reason `json:"why"`           // why it is a good one to lose, or why it stays
 }
 
 type Shelf struct {
@@ -50,7 +51,7 @@ func (e *Engine) Shelves() []Shelf {
 		seen[k] = len(out)
 		out = append(out, Shelf{Pool: k, Name: l.poolName(k), Free: r.Free, Total: r.Total, Waiting: e.binWaiting(k), Spines: []Spine{}})
 	}
-	rows := map[string]*Row{}
+	rows, arts := map[string]*Row{}, e.arts()
 	for _, r := range l.Rows("title") {
 		rows[r.Key] = r
 	}
@@ -64,7 +65,7 @@ func (e *Engine) Shelves() []Shelf {
 				continue
 			}
 			if s.Name == "" {
-				s.Name, s.Kind, s.Year = r.Title, r.Kind, r.Year
+				s.Name, s.Kind, s.Year, s.Art = r.Title, r.Kind, r.Year, arts[artID(t.Key)]
 			}
 			s.Rows = append(s.Rows, r.Key)
 			s.Score += r.Score / float64(len(c))
@@ -192,6 +193,7 @@ type FileShow struct {
 }
 
 type Detail struct {
+	Art      string           `json:"art,omitempty"` // the main color of its cover
 	Row      *Row             `json:"row"`
 	Files    []FileShow       `json:"files"`
 	Lone     []Thread         `json:"lone"` // connected things without a file: managers, requests
@@ -312,6 +314,8 @@ func days(d time.Duration) string {
 	switch n := int(d.Hours() / 24); {
 	case n >= 730:
 		return fmt.Sprintf("%.1f years", float64(n)/365)
+	case n >= 60:
+		return fmt.Sprintf("%d months", n/30)
 	case n == 1:
 		return "1 day"
 	case n > 1:
@@ -321,8 +325,12 @@ func days(d time.Duration) string {
 }
 
 // Search is the text a row can be found by.
-func (r *Row) Search() string {
-	return strings.ToLower(strings.Join(append(append([]string{r.Title, r.Name, r.Sub, fmt.Sprint(r.Year)}, r.Requester...), r.Trackers...), " "))
+func (r *Row) Search(people bool) string {
+	t := append([]string{r.Title, r.Name, r.Sub, fmt.Sprint(r.Year)}, r.Trackers...)
+	if people {
+		t = append(t, r.Requester...)
+	}
+	return strings.ToLower(strings.Join(t, " "))
 }
 
 // Say puts one column of a row into words, for grouping.

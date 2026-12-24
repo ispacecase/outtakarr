@@ -32,6 +32,8 @@ type Server struct {
 	g       gate
 	first   sync.Mutex
 	syncing sync.Mutex
+	hashing chan struct{}
+	easel   chan struct{}
 }
 
 type call struct {
@@ -65,7 +67,8 @@ type route struct {
 }
 
 func (s *Server) Handler() http.Handler {
-	s.g.m = map[string][]time.Time{}
+	s.g.m, s.hashing = map[string][]time.Time{}, make(chan struct{}, 4)
+	s.easel = make(chan struct{}, 4)
 	s.Base = strings.TrimRight(s.Base, "/")
 	rs := s.routes()
 	mux := http.NewServeMux()
@@ -183,6 +186,7 @@ type StepShow struct {
 	Kind  string     `json:"kind"`
 	Text  string     `json:"text"`
 	Name  string     `json:"name,omitempty"`
+	Row   string     `json:"row,omitempty"`
 	In    string     `json:"in,omitempty"`
 	Alloc int64      `json:"alloc,omitempty"`
 	State string     `json:"state,omitempty"`
@@ -192,7 +196,7 @@ type StepShow struct {
 
 func (s *Server) stepShow(x core.Step) StepShow {
 	k, _ := s.E.Conn(x.Conn)
-	return StepShow{ID: x.ID, Kind: x.Kind, Text: x.Text, Name: x.Name, In: k.Name, Alloc: x.Alloc}
+	return StepShow{ID: x.ID, Kind: x.Kind, Text: x.Text, Name: x.Name, Row: "t:" + x.Title, In: k.Name, Alloc: x.Alloc}
 }
 
 func (s *Server) planShow(p *core.Plan) *PlanShow {
@@ -229,6 +233,25 @@ func (s *Server) opShow(o *core.Op) *OpShow {
 	return x
 }
 
+// neutral says why something stays without naming anybody.
+var neutral = map[string]string{"favorite": "a favorite", "watching": "someone is part way through it", "playing": "it is being watched right now", "request": "it was asked for and not watched yet", "keep": "it was marked to keep", "seeding": "it still has to be shared for a while", "rare": "few others share it", "busy": "it is still being worked on", "rule": "a rule keeps it"}
+
+// private columns say something about a person, so people who only look cannot search, sort or group by them:
+// an answer that depends on a hidden value gives the value away.
+var private = map[string]bool{"watchedBy": true, "requester": true, "requesterWatched": true, "requestEnded": true, "lastWatched": true, "percent": true, "protectedBy": true}
+
+func asksPrivate(f *core.Filter) bool {
+	if f == nil {
+		return false
+	}
+	for _, g := range append(append([]core.Filter{}, f.All...), f.Any...) {
+		if asksPrivate(&g) {
+			return true
+		}
+	}
+	return private[f.Field]
+}
+
 // hide leaves out who watched what for people who only look.
 func hide(w *who, rs []*core.Row) []*core.Row {
 	if w.Level >= Operator {
@@ -248,10 +271,11 @@ func hide(w *who, rs []*core.Row) []*core.Row {
 		}
 		x.LastSeen, x.Percent, x.Reasons = nil, nil, nil
 		for _, z := range r.Reasons {
-			x.Reasons = append(x.Reasons, core.Reason{Code: z.Code, Text: map[string]string{"favorite": "a favourite", "watching": "someone is watching it", "request": "asked for, and not watched yet"}[z.Code]})
-			if n := len(x.Reasons) - 1; x.Reasons[n].Text == "" {
-				x.Reasons[n].Text = z.Text
+			t := neutral[z.Code]
+			if t == "" {
+				t = "something needs it"
 			}
+			x.Reasons = append(x.Reasons, core.Reason{Code: z.Code, Text: t})
 		}
 		out[i] = &x
 	}
@@ -300,6 +324,9 @@ func (s *Server) list(c *call) (any, error) {
 			return nil, bad("%v", err)
 		}
 	}
+	if c.Who.Level < Operator && (private[a.Sort] || private[a.Group] || asksPrivate(a.Filter)) {
+		return nil, fail{403, "that column is about other people, so your account cannot use it", nil}
+	}
 	all := s.E.Lib().Rows(a.Level)
 	words := strings.Fields(strings.ToLower(a.Q))
 	only := map[string]bool{}
@@ -311,7 +338,7 @@ func (s *Server) list(c *call) (any, error) {
 		if len(only) > 0 && !only[r.Key] {
 			continue
 		}
-		if t := r.Search(); !every(words, t) {
+		if t := r.Search(c.Who.Level >= Operator); !every(words, t) {
 			continue
 		}
 		switch a.Filter.Test(r) {
@@ -410,15 +437,20 @@ func (s *Server) sources() []SourceShow {
 }
 
 func (s *Server) home(c *call) (any, error) {
-	n := 0
+	n, twice := 0, map[string]bool{}
 	for _, f := range s.E.Trouble() {
-		if !f.Gone {
-			n++
+		if f.Gone || f.Kind == "copies" && twice[f.Title] { // a season stored twice is one problem
+			continue
 		}
+		twice[f.Title] = twice[f.Title] || f.Kind == "copies"
+		n++
 	}
 	var run *OpShow
 	stuck := []*OpShow{}
-	ops := s.E.Ops()
+	var ops []core.Op
+	if c.Who.Level >= Operator {
+		ops = s.E.Ops()
+	}
 	for i := range ops {
 		switch ops[i].State {
 		case "running":
@@ -445,7 +477,7 @@ func (s *Server) home(c *call) (any, error) {
 			}
 		}
 	}
-	return map[string]any{"shelves": sh, "sources": s.sources(), "trouble": n, "running": run, "unsure": stuck, "folders": rs, "ver": s.E.Ver.Load(), "now": s.E.Clock()}, nil
+	return map[string]any{"shelves": sh, "sources": s.sources(), "trouble": n, "running": run, "unsure": stuck, "folders": rs, "hanging": s.E.Hanging.Load(), "ver": s.E.Ver.Load(), "now": s.E.Clock()}, nil
 }
 
 func (s *Server) routes() map[string]route {
@@ -464,6 +496,9 @@ func (s *Server) routes() map[string]route {
 			}
 			d.Row = hide(c.Who, []*core.Row{d.Row})[0]
 			d.Parts = hide(c.Who, d.Parts)
+			if x := s.E.Lib().Scope(d.Row.Key); x != nil && x.T != nil {
+				d.Art = s.E.Hue(x.T.Key)
+			}
 			if c.Who.Level < Operator {
 				d.Requests = nil
 				for i := range d.Lone {
@@ -473,6 +508,22 @@ func (s *Server) routes() map[string]route {
 				}
 			}
 			return d, nil
+		}},
+		"GET art": {Viewer, func(c *call) (any, error) {
+			_, key, _ := strings.Cut(c.URL.Query().Get("row"), ":") // a season or a file shows the cover of its title
+			if x := s.E.Lib().Scope(c.URL.Query().Get("row")); x != nil && x.T != nil {
+				key = x.T.Key
+			}
+			s.easel <- struct{}{} // a wall of covers must not flood the programs they come from
+			b, err := s.E.Cover(c.Context(), key)
+			<-s.easel
+			if err != nil {
+				return nil, fail{404, err.Error(), nil}
+			}
+			c.W.Header().Set("Content-Type", "image/jpeg")
+			c.W.Header().Set("Cache-Control", "private, max-age=86400")
+			c.W.Write(b)
+			return nil, nil
 		}},
 		"POST suggest": {Operator, func(c *call) (any, error) {
 			var g core.Goal
@@ -599,6 +650,7 @@ func (s *Server) routes() map[string]route {
 				ID      string    `json:"id"`
 				Op      string    `json:"op"`
 				Title   string    `json:"title"`
+				Row     string    `json:"row"`
 				Shown   string    `json:"shown"`
 				Size    int64     `json:"size"`
 				At      time.Time `json:"at"`
@@ -606,10 +658,15 @@ func (s *Server) routes() map[string]route {
 				State   string    `json:"state"`
 				Pin     bool      `json:"pin,omitempty"`
 				Hold    bool      `json:"hold,omitempty"`
+				File    int       `json:"file"` // names of the same file share a number, because its space comes back once
 			}
-			out := []item{}
+			out, files := []item{}, map[string]int{}
 			for _, b := range s.E.Bin() {
-				out = append(out, item{b.ID, b.Op, b.Title, b.Shown, b.Alloc, b.At, b.Expires, b.State, b.Pin, b.Hold})
+				k := fmt.Sprint(b.Host, b.Want.Dev, " ", b.Want.Ino)
+				if files[k] == 0 {
+					files[k] = len(files) + 1
+				}
+				out = append(out, item{b.ID, b.Op, b.Title, "t:" + b.Key, b.Shown, b.Alloc, b.At, b.Expires, b.State, b.Pin, b.Hold, files[k]})
 			}
 			sort.Slice(out, func(i, j int) bool { return out[i].Expires.Before(out[j].Expires) })
 			return out, nil
@@ -734,11 +791,10 @@ func (s *Server) makeFirst(c *call) (any, error) {
 	if s.Open || len(s.users()) > 0 {
 		return nil, fail{403, "the first account already exists", nil}
 	}
-	if s.g.full("first", 10, now) {
+	if !s.g.try("first", 10, now) {
 		return nil, fail{429, "too many tries; wait fifteen minutes", nil}
 	}
 	if s.Code == "" || subtle.ConstantTimeCompare([]byte(strings.ToLower(strings.TrimSpace(x.Code))), []byte(s.Code)) != 1 {
-		s.g.miss("first", now)
 		return nil, bad("that is not the setup code shown in the terminal")
 	}
 	u := User{Name: x.Name, Role: "admin"}

@@ -106,7 +106,7 @@ type Destination struct {
 func Defaults() Settings {
 	return Settings{
 		Protect: Protect{Favorites: true, Watching: true, WatchingDays: 30, Requests: true},
-		Weights: map[string]float64{"watched": 30, "idle": 20, "size": 20, "age": 15, "ratio": 10, "seeders": 5},
+		Weights: map[string]float64{"watched": 45, "idle": 15, "size": 15, "age": 10, "ratio": 10, "seeders": 5},
 		BinDays: 14, SyncMins: 15, SaveJobs: true, Automatic: Automation{Mode: "manual"},
 		Views: []View{
 			{ID: "all", Name: "Everything", Level: "title", Sort: "size", Desc: true},

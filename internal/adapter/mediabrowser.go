@@ -282,3 +282,9 @@ func (m *mb) Refresh(ctx context.Context, paths []string) error {
 	}
 	return m.send(ctx, "POST", "/Library/Media/Updated", nil, map[string]any{"Updates": us}, nil)
 }
+
+// Art is the cover the media server shows for an item.
+func (m *mb) Art(ctx context.Context, id string) ([]byte, error) {
+	b, _, err := m.do(ctx, req{path: "/Items/" + url.PathEscape(id) + "/Images/Primary", query: url.Values{"maxWidth": {"600"}, "quality": {"90"}, "format": {"Jpg"}}})
+	return b, err
+}

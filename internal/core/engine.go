@@ -4,10 +4,12 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"path"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -26,6 +28,9 @@ type Engine struct {
 	Make  func(adapter.Conn) (adapter.Adapter, error)
 	Demo  bool
 	Ver   atomic.Int64 // goes up whenever the picture changes
+
+	Covers  string      // where posters are kept; empty means they are not
+	Hanging atomic.Bool // posters are being fetched right now
 
 	mu      sync.RWMutex
 	set     Settings
@@ -51,6 +56,9 @@ type Engine struct {
 func NewEngine(db *store.DB) (*Engine, error) {
 	e := &Engine{DB: db, Clock: func() time.Time { return time.Now().UTC() }, Make: adapter.New, ads: map[string]adapter.Adapter{}, hosts: map[string]fsx.FS{}, snaps: map[string]*model.Snapshot{}, trouble: map[string]string{}, hold: map[string]*model.Snapshot{}, ours: map[string]int{}, inv: map[string][]fsx.Entry{}, invAt: map[string]time.Time{}, streams: map[string][]model.Stream{}, streamX: map[string]string{}, busy: map[string]bool{}, Tell: func(string, string, string, bool) {}}
 	e.set = Defaults()
+	if db.Dir != "" {
+		e.Covers = filepath.Join(db.Dir, "covers")
+	}
 	if err := db.Get("settings", "main", &e.set); err != nil && !errors.Is(err, store.ErrNone) {
 		return nil, err
 	}
@@ -139,7 +147,14 @@ func (e *Engine) rootsOf(host string) []fsx.Root {
 	return out
 }
 
-func (e *Engine) Settings() Settings { e.mu.RLock(); defer e.mu.RUnlock(); return e.set }
+// Settings hands out a copy of its own, so nobody can change the live ones by accident.
+func (e *Engine) Settings() (s Settings) {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	b, _ := json.Marshal(e.set)
+	json.Unmarshal(b, &s)
+	return s
+}
 
 func (e *Engine) SaveSettings(s Settings) error {
 	d := s

@@ -1,5 +1,5 @@
 // The quieter rooms: a cleanup as it runs, the recycle bin, loose ends, and history.
-import { h, put, api, bytes, many, ago, day, when, up, oops, busy, say, now } from './lib.js';
+import { h, put, api, bytes, many, cover, fan, ago, day, when, up, oops, busy, say, now } from './lib.js';
 import { openTitle } from './title.js';
 import { review, confirmPlan } from './review.js';
 
@@ -8,45 +8,58 @@ const tick = { done: '✓', failed: '!', unsure: '?', skipped: '–' };
 const what = o => ({ restore: 'Put back', empty: 'Emptied from the bin', join: 'Made into one shared file', replace: 'Replaced' })[o.plan.kind] || 'Cleaned up';
 const names = o => { const n = o.plan.names?.length ? o.plan.names : o.plan.titles || []; return n.slice(0, 3).join(', ') + (n.length > 3 ? ` and ${n.length - 3} more` : ''); };
 
+// The titles of this cleanup stand together, and each one leaves as its files really go.
+function stage(o) {
+  const by = new Map();
+  for (const s of o.steps) if (['bin', 'delete', 'restore'].includes(s.kind) && s.row) { const t = by.get(s.row) || by.set(s.row, { title: s.name, done: true, kind: s.kind }).get(s.row); t.done &&= s.state === 'done'; }
+  return by.size ? h('div', { class: 'stage', 'aria-hidden': 'true' }, [...by].slice(0, 40).map(([row, t]) => h('div', { class: t.done ? 'did-' + t.kind : t.kind === 'restore' ? 'away' : '' }, cover(row, t.title, true)))) : null;
+}
+const cast = o => fan(o.steps.filter(s => s.row && ['bin', 'delete', 'restore', 'purge'].includes(s.kind)).map(s => ({ row: s.row, title: s.name })), 4);
+
+// act keeps the covers that are already standing and only changes what happened to each, so leaving is something you see.
+function act(old, now) { if (!old || !now) return now; [...now.children].forEach((c, i) => old.children[i] && (old.children[i].className = c.className)); return old; }
+
 export async function op(main, ctx, id) {
   let live = true; ctx.leave(() => live = false);
+  let stood;
   const draw = async () => {
     const o = await api('op?id=' + encodeURIComponent(id)); if (!live) return;
     const run = o.state === 'running', left = o.steps.filter(s => s.state === 'waiting' || s.state === 'doing').length;
     const gained = o.gained, waits = o.plan.totals.later;
-    const headline = run ? `Working. ${many(left, 'step')} to go.` : o.state === 'done' ? (gained > 5e7 ? `${bytes(gained)} back.` : o.plan.kind === 'restore' ? 'It is back where it was.' : waits ? 'Done. It waits in the recycle bin.' : 'Done.') : o.state === 'unsure' ? 'It is not clear how this ended.' : o.state === 'partial' ? 'Part of it went through.' : 'It stopped.';
+    const headline = run ? `Working. ${many(left, 'step')} to go.` : o.state === 'done' ? (gained > 5e7 ? `${bytes(gained)} back.` : o.plan.kind === 'restore' ? 'It is back where it was.' : waits ? (o.plan.titles?.length > 1 ? 'Done. They wait in the recycle bin.' : 'Done. It waits in the recycle bin.') : 'Done.') : o.state === 'unsure' ? 'It is not clear how this ended.' : o.state === 'partial' ? 'Part of it went through.' : 'It stopped.';
     const fr = (o.before || []).map(b => { const a = (o.after || []).find(x => x.path === b.path); return a ? `${bytes(b.free)} free before, ${bytes(a.free)} after, measured on the drive.` : null; }).filter(Boolean);
-    put(main, h('h1', {}, headline), h('p', { class: 'soft', style: { margin: '10px 0' } }, names(o)),
-      !run && fr.length ? h('p', {}, fr.join(' '), o.plan.totals.now && Math.abs(gained - o.plan.totals.now) > Math.max(2e8, o.plan.totals.now * .1) ? ` The plan expected ${bytes(o.plan.totals.now)}; other things may have written to the drive meanwhile.` : '') : null,
+    put(main, h('h1', {}, headline), h('p', { class: 'film', style: { margin: '12px 0', 'font-size': '21px' } }, names(o)),
+      !run && waits > 0 && gained < 5e7 ? h('p', {}, `${bytes(waits)} comes back when the bin is emptied. `, h('a', { href: '#/bin' }, 'Open the recycle bin')) : !run && fr.length ? h('p', {}, fr.join(' '), o.plan.totals.now && Math.abs(gained - o.plan.totals.now) > Math.max(2e8, o.plan.totals.now * .1) ? ` The plan expected ${bytes(o.plan.totals.now)}; other things may have written to the drive meanwhile.` : '') : null,
       o.note ? h('p', { class: 'verdict mid' }, up(o.note)) : null, o.settled ? h('p', { class: 'soft' }, up(o.settled)) : null,
       o.state === 'unsure' ? h('div', { class: 'verdict no' }, h('b', {}, 'Its files are locked so nothing else touches them.'), h('p', {}, 'Check again first. If a program was only away for a moment, that settles it.'), h('div', { class: 'bar' }, h('button', { class: 'btn main', onclick: busy(null, async () => { const x = await api('settle', { ID: o.id }); say(x.state === 'unsure' ? 'Still unclear.' : 'Settled.'); draw(); }) }, 'Check again'), h('button', { class: 'btn', onclick: busy(null, async () => { await api('settle', { ID: o.id, Force: true }); draw(); }) }, 'I looked myself, release it'))) : null,
       run ? null : h('div', { class: 'bar' }, o.canRestore && o.plan.kind !== 'restore' ? h('button', { class: 'btn', onclick: () => confirmPlan('preview/bin', { kind: 'restore', op: o.id }, 'Put it back', 'Put it back', ctx) }, 'Undo: put it back') : null, h('a', { class: 'btn', href: '#/shelf' }, 'Back to the shelf'), h('a', { class: 'link', style: { margin: 0 }, href: 'api/op?file=1&id=' + o.id, download: '' }, 'Save the record')),
-      h('ol', { class: 'steps sect' }, o.steps.map(s => h('li', {}, h('span', { class: 'mark ' + s.state, role: 'img', 'aria-label': s.state }, tick[s.state] || ''), h('div', {}, s.text, s.note ? h('div', { class: s.state === 'failed' || s.state === 'unsure' ? 'bad small' : 'soft small' }, up(s.note)) : null)))));
+      stood = act(stood, stage(o)),
+      h('details', { class: 'sect', open: run || o.state !== 'done' || o.steps.length < 9 }, h('summary', {}, `Every step (${o.steps.length})`), h('ol', { class: 'steps' }, o.steps.map(s => h('li', {}, h('span', { class: 'mark ' + s.state, role: 'img', 'aria-label': s.state }, tick[s.state] || ''), h('div', {}, s.text, s.note ? h('div', { class: s.state === 'failed' || s.state === 'unsure' ? 'bad small' : 'soft small' }, up(s.note)) : null))))));
     if (run) setTimeout(() => live && draw().catch(oops), 450);
   };
   await draw();
 }
 
 export async function bin(main, ctx) {
-  const all = await api('bin'), here = all.filter(b => b.state === 'here' && !b.pin), pins = all.filter(b => b.pin), odd = all.filter(b => b.state !== 'here'), pickd = new Set();
-  const total = here.reduce((n, b) => n + b.size, 0);
-  const draw = () => {
-    put(main, h('h1', {}, here.length ? `${bytes(total)} waiting here.` : 'The recycle bin is empty.'),
-      h('p', { class: 'soft', style: { margin: '10px 0 0', 'max-width': '62ch' } }, here.length ? 'These files are still on your drive, so their space has not come back yet. Put any of them back, or empty them to get the space.' : 'What you clean up waits here first, unless you choose to delete it for good.'),
-      here.length ? h('div', { class: 'bar' }, h('button', { class: 'btn danger', onclick: () => confirmPlan('preview/bin', { kind: 'empty', rows: here.map(b => b.id) }, 'Empty the recycle bin', `Delete ${many(here.length, 'file')} for good`, ctx, true) }, `Empty it and get ${bytes(total)} back`)) : null,
-      h('ul', { class: 'rowlist' }, here.map(b => h('li', { style: { 'grid-template-columns': '24px minmax(0,1fr) auto' } }, h('input', { type: 'checkbox', 'aria-label': 'Choose ' + b.title, checked: pickd.has(b.id), onchange: e => { e.target.checked ? pickd.add(b.id) : pickd.delete(b.id); tray(); } }),
-        h('div', {}, h('div', { class: 'name' }, b.title), h('div', { class: 'path small soft', style: { 'overflow-wrap': 'anywhere' } }, 'from ' + b.shown), h('div', { class: 'small' }, `Gone for good ${ago(b.expires)}, on ${day(b.expires)}`)), h('span', { class: 'size' }, bytes(b.size))))),
-      pins.length ? h('p', { class: 'soft small', style: { 'margin-top': '24px' } }, `${many(pins.length, 'file')} also held for a day in case a server deletes ${pins.length === 1 ? 'it' : 'them'} later. This takes no extra space, and ends by itself.`) : null,
-      odd.length ? h('p', { class: 'verdict mid' }, `${many(odd.length, 'file')} in an unclear state. Open the cleanup in History to settle it.`) : null);
-    tray();
-  };
-  const tray = () => ctx.tray(pickd.size ? [h('b', {}, many(pickd.size, 'file')), h('div', { class: 'end' }, h('button', { class: 'btn', onclick: () => confirmPlan('preview/bin', { kind: 'empty', rows: [...pickd] }, 'Delete for good', `Delete ${many(pickd.size, 'file')} for good`, ctx, true) }, 'Delete for good'), h('button', { class: 'btn main', onclick: () => confirmPlan('preview/bin', { kind: 'restore', rows: [...pickd] }, 'Put back', `Put back ${many(pickd.size, 'file')}`, ctx) }, 'Put back'))] : null);
-  draw();
+  const all = await api('bin'), here = all.filter(b => b.state === 'here' && !b.pin), pins = all.filter(b => b.pin), odd = all.filter(b => b.state !== 'here'), chosen = new Set();
+  const size = bs => [...new Map(bs.map(b => [b.file, b.size])).values()].reduce((a, b) => a + b, 0); // two names, one file, one size
+  const groups = Object.values(Object.groupBy(here, b => b.op + b.row)), ids = gs => gs.flat().map(b => b.id), total = bytes(size(here));
+  const empty = gs => confirmPlan('preview/bin', { kind: 'empty', rows: ids(gs) }, 'Delete for good', `Delete ${many(gs.length, 'title')} for good`, ctx, true);
+  const back = gs => confirmPlan('preview/bin', { kind: 'restore', rows: ids(gs) }, 'Put back', `Put back ${many(gs.length, 'title')}`, ctx);
+  const tray = () => { const gs = [...chosen]; ctx.tray(gs.length ? [fan(gs.map(g => g[0])), h('div', {}, h('b', {}, bytes(size(gs.flat()))), h('div', { class: 'soft small' }, many(gs.length, 'title'))), h('div', { class: 'end' }, h('button', { class: 'btn', onclick: () => empty(gs) }, 'Delete for good'), h('button', { class: 'btn main', onclick: () => back(gs) }, 'Put back'))] : null); };
+  put(main, h('h1', {}, here.length ? `${total} waiting here` : 'The recycle bin is empty'),
+    h('p', { class: 'lead' }, here.length ? 'Still on your drive, so the space has not come back yet. Put anything back, or empty the bin to get the room.' : 'What you clean up waits here first, unless you choose to delete it for good.'),
+    here.length ? h('div', { class: 'bar' }, h('button', { class: 'btn danger', onclick: () => empty(groups) }, `Empty it and get ${total} back`)) : null,
+    h('ul', { class: 'rowlist sect' }, groups.map(g => h('li', { style: { 'grid-template-columns': '24px auto minmax(0, 1fr) auto' } }, h('input', { type: 'checkbox', 'aria-label': 'Choose ' + g[0].title, onchange: e => { e.target.checked ? chosen.add(g) : chosen.delete(g); tray(); } }), cover(g[0].row, g[0].title),
+      h('div', {}, h('div', { class: 'name film' }, g[0].title), h('div', { class: 'small' }, `Gone for good ${ago(g[0].expires)}, on ${day(g[0].expires)}`), h('details', { class: 'small soft' }, h('summary', {}, `From ${many(g.length, 'place')}`), g.slice(0, 40).map(b => h('div', { class: 'path' }, b.shown)))), h('span', { class: 'size' }, bytes(size(g)))))),
+    pins.length ? h('p', { class: 'soft small sect' }, `${many(pins.length, 'file')} also held for a day in case a server deletes ${pins.length === 1 ? 'it' : 'them'} later. This takes no extra space, and ends by itself.`) : null,
+    odd.length ? h('p', { class: 'verdict mid' }, `${many(odd.length, 'file')} in an unclear state. Open the cleanup in History to settle it.`) : null);
 }
 
 const heads = { vanished: ['Downloads that disappeared', 'They were removed outside Reclaimarr. The library copy is safe, but it may be the only thing still using the space.'], orphan: ['Files nothing knows about', 'No download, manager or media server mentions them.'], copies: ['The same file, stored twice', 'Two identical copies can become one shared file. Both names keep working, and one copy’s space comes back.'], import: ['Finished but never imported', ''], stuck: ['Downloads going nowhere', ''], ghost: ['Listed, but the file is missing', ''] };
 // Twenty episodes stored twice are one problem, not twenty.
 const some = fs => { let n = 0; return fs.filter((f, i) => (n += f.size) < 40 * 2 ** 30 || i === 0); }; // every byte is compared, so a sitting has a limit
+const tally = fs => fs.filter(f => f.kind !== 'copies').length + pairs(fs.filter(f => f.kind === 'copies')).length;
 function pairs(fs) {
   const by = new Map(); for (const f of fs) by.has(f.title) ? by.get(f.title).push(f) : by.set(f.title, [f]);
   return [...by.values()].map(g => g.length === 1 ? g[0] : { ...g[0], all: g, size: g.reduce((n, f) => n + f.size, 0), text: `${g.length} files, each stored twice at exactly the same size. If their contents match, each pair can share one copy.`, detail: g.slice(0, 2).flatMap(f => f.detail) });
@@ -56,9 +69,9 @@ export async function trouble(main, ctx) {
   const fs = await api('trouble'); let hidden = false;
   const draw = () => {
     const open = fs.filter(f => !f.dismissed), gone = fs.filter(f => f.dismissed), size = open.reduce((n, f) => n + (f.size || 0), 0);
-    const one = f => h('div', { class: 'finding' + (f.dismissed ? ' gone' : '') }, h('div', {}, h('h3', {}, f.title, f.size ? h('span', { class: 'soft' }, ', ' + bytes(f.size)) : null), h('p', {}, up(f.text)), (f.detail || []).slice(0, 5).map(x => h('p', { class: 'path small soft', style: { 'overflow-wrap': 'anywhere' } }, x))),
-      h('div', { class: 'acts' }, f.finish ? h('button', { class: 'btn', onclick: () => review({ ...f.finish }, ctx) }, 'Finish the job') : null, f.keep ? h('button', { class: 'btn', onclick: () => confirmPlan('preview/join', { Pairs: some(f.all || [f]).map(x => [x.keep, x.other]) }, 'Make them one file', 'Join them', ctx) }, 'Join them') : null, f.rows?.length && f.rows[0] ? h('button', { class: 'link', onclick: () => openTitle(f.rows[0], ctx) }, 'Look closer') : null,
-        h('button', { class: 'link', onclick: async () => { for (const x of f.all || [f]) { await api('dismiss', { ID: x.id, Back: !!x.dismissed }); x.dismissed = !x.dismissed; } draw(); ctx.count(fs.filter(x => !x.dismissed).length); } }, f.dismissed ? 'Bring it back' : 'Leave it be')));
+    const one = f => h('div', { class: 'finding' + (f.dismissed ? ' gone' : '') }, f.rows?.[0]?.startsWith('t:') ? cover(f.rows[0], f.title) : null, h('div', {}, h('h3', { class: f.rows?.[0] ? 'film' : '' }, f.title, f.size ? h('span', { class: 'soft' }, ', ' + bytes(f.size)) : null), h('p', {}, up(f.text)), (f.detail || []).slice(0, 5).map(x => h('p', { class: 'path small soft', style: { 'overflow-wrap': 'anywhere' } }, x))),
+      h('div', { class: 'acts' }, f.finish ? h('button', { class: 'btn', onclick: () => review({ ...f.finish }, ctx) }, f.kind === 'orphan' ? 'Remove it' : 'Finish the job') : null, f.keep ? h('button', { class: 'btn', onclick: () => confirmPlan('preview/join', { Pairs: some(f.all || [f]).map(x => [x.keep, x.other]) }, 'Make them one file', 'Join them', ctx) }, 'Join them') : null, f.rows?.length && f.rows[0] ? h('button', { class: 'link', onclick: () => openTitle(f.rows[0], ctx) }, 'Look closer') : null,
+        h('button', { class: 'link', onclick: async () => { for (const x of f.all || [f]) { await api('dismiss', { ID: x.id, Back: !!x.dismissed }); x.dismissed = !x.dismissed; } draw(); ctx.count(tally(fs.filter(x => !x.dismissed))); } }, f.dismissed ? 'Bring it back' : 'Leave it be')));
     put(main, h('h1', {}, open.length ? `${many(open.length - open.filter(f => f.kind === 'copies').length + pairs(open.filter(f => f.kind === 'copies')).length, 'loose end')}` + (size > 1e8 ? `, holding ${bytes(size)}.` : '.') : 'No loose ends.'), open.length ? null : h('p', { class: 'soft', style: { 'margin-top': '10px' } }, 'Everything on your drives is accounted for.'),
       Object.entries(heads).map(([k, [t, d]]) => { const xs = k === 'copies' ? pairs(open.filter(f => f.kind === k)) : open.filter(f => f.kind === k); return xs.length ? h('section', { class: 'sect' }, h('h2', {}, t), d ? h('p', { class: 'soft', style: { 'max-width': '62ch', 'margin-bottom': '10px' } }, d) : null, xs.map(one)) : null; }),
       gone.length ? h('section', { class: 'sect' }, h('button', { class: 'link', 'aria-expanded': String(hidden), onclick: () => { hidden = !hidden; draw(); } }, `${many(gone.length, 'thing')} you left alone`), hidden ? gone.map(one) : null) : null);
@@ -69,5 +82,5 @@ export async function trouble(main, ctx) {
 export async function history(main, ctx) {
   const os = await api('ops'); let n = 0; for (const o of os) if (o.gained > 0 && o.state !== 'running') n += o.gained;
   put(main, h('h1', {}, os.length ? (n > 1e8 ? `${bytes(n)} won back so far.` : 'What has been done.') : 'Nothing has been done yet.'), h('p', { class: 'soft', style: { margin: '10px 0 20px' } }, os.length ? 'Measured on the drive before and after each cleanup.' : 'Every cleanup is written down here: what happened, who did it, and how much space really came back.'),
-    os.map(o => h('div', { class: 'finding' }, h('div', {}, h('h3', {}, h('a', { href: '#/op/' + o.id }, names(o) || what(o))), h('p', { class: 'soft small' }, `${what(o)} by ${o.by}, ${when(o.started)}`)), h('div', { class: 'acts' }, h('b', { class: o.state === 'done' ? 'good' : o.state === 'running' ? '' : 'bad' }, states[o.state]), o.gained > 0 ? h('b', { class: 'num' }, bytes(o.gained)) : null))));
+    os.map(o => h('div', { class: 'finding' }, cast(o), h('div', {}, h('h3', { class: 'film' }, h('a', { href: '#/op/' + o.id }, names(o) || what(o))), h('p', { class: 'soft small' }, `${what(o)} by ${o.by}, ${when(o.started)}`)), h('div', { class: 'acts' }, h('b', { class: o.state === 'done' ? 'good' : o.state === 'running' ? '' : 'bad' }, states[o.state]), o.gained > 0 ? h('b', { class: 'num' }, bytes(o.gained)) : null))));
 }

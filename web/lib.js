@@ -57,10 +57,17 @@ export function ago(t) {
 export const day = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 export const when = t => new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-const inks = ['--teal', '--orange', '--red', '--blue', '--moss', '--gold'];
-export function tint(name) { // the same title always gets the same tape
-  let x = 7; for (const c of name) x = (x * 31 + c.codePointAt(0)) >>> 0;
-  return { c: `var(${inks[x % 5]})`, c2: `var(${inks[(x >> 4) % 5 === x % 5 ? 5 : (x >> 4) % 5]})`, p: (x >> 8) % 4 };
+// A cover starts as a plain sleeve with the title set on it. The real poster slides in over that once it arrives, and
+// if there is none, the sleeve is the cover.
+export function cover(row, title, wide) {
+  const i = row && row !== 't:' ? h('img', { alt: '', loading: 'lazy', decoding: 'async', onload: () => i.classList.add('in'), onerror: () => i.remove() }) : null;
+  const c = h('span', { class: 'cover' }, wide ? h('span', { class: 'film' }, title) : null, i);
+  if (i) i.src = 'api/art?row=' + encodeURIComponent(row);
+  return c;
+}
+export function fan(items, most = 5) { // a few covers, overlapping, to say "these"
+  const seen = new Map(items.filter(x => x.row).map(x => [x.row, x]));
+  return h('span', { class: 'fan', 'aria-hidden': 'true' }, [...seen.values()].slice(0, most).map(x => cover(x.row, x.title)));
 }
 
 let hush;
@@ -72,11 +79,11 @@ export function pick(name, value, opts, on, off) { // a row of choices, one of w
   const id = name + Math.random().toString(36).slice(2);
   return h('div', { class: 'pick', role: 'radiogroup', 'aria-label': name }, opts.map(([v, t]) => h('label', {}, h('input', { type: 'radio', name: id, checked: v === value, disabled: off, onchange: () => on(v) }), h('span', {}, t))));
 }
-export function sheet(title, sub) {
+export function sheet(title, sub, art) {
   const back = document.activeElement;
   const body = h('div', { class: 'sheetbody' });
-  const head = h('div', {}, h('h2', {}, title), sub ? h('p', { class: 'soft' }, sub) : null);
-  const d = h('dialog', { class: 'sheet', 'aria-label': title }, h('div', { class: 'sheethead' }, head, h('button', { class: 'x', 'aria-label': 'Close', onclick: () => d.close() }, '×')), body);
+  const head = h('div', {}, h('h2', { class: art ? 'film' : '' }, title), sub ? h('p', { class: 'soft' }, sub) : null);
+  const d = h('dialog', { class: 'sheet', 'aria-label': title }, h('div', { class: 'sheethead' + (art ? ' arty' : '') }, art, head, h('button', { class: 'x', 'aria-label': 'Close', onclick: () => d.close() }, '×')), body);
   d.addEventListener('close', () => { d.remove(); back?.focus?.(); });
   d.addEventListener('click', e => { if (e.target === d) d.close(); });
   document.body.append(d); d.showModal();

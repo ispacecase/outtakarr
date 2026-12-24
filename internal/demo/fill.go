@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -29,14 +30,32 @@ func roll(s string) func(n int) int { // the same every time, so the demo never 
 	}
 }
 
+// Films gives n made-up titles; past the first hundred or so they are built from spare parts.
+func Films(n int) []string {
+	out := strings.Split(films, "|")
+	as := strings.Fields("Glass Winter Hollow Second Paper Burning Quiet Borrowed Last Copper Velvet Distant Broken Midnight Salt Electric Forgotten Golden Crooked Silent Northern Hidden Summer Iron Painted")
+	bs := strings.Fields("Harbor Orchard Highway Moon Clerk City Mountain River House Stranger Season Station Garden Detective Island Hotel Winter Signal Daughter Road Forest Theater Tide Money Widow Avenue")
+	for i := 0; len(out) < n; i++ {
+		round, j := i/(len(as)*len(bs)), i%(len(as)*len(bs))
+		a, b := as[j%len(as)], bs[(j/len(as)+j*7)%len(bs)]
+		name := []string{"The " + a + " " + b, a + " " + b, "A " + a + " " + b, "The " + b + "'s " + a + " Hour"}[round%4]
+		if round > 3 {
+			name += fmt.Sprintf(", Part %d", round/4+1)
+		}
+		if !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out[:n]
+}
+
 // Fill makes the demo look like a drive someone has really been using for a few years.
-func Fill(e *core.Engine, w *World) {
+func Fill(e *core.Engine, w *World, films []string) {
 	w.Lock(func() {
-		w.UsersL = append(w.UsersL, model.User{Conn: "plex-demo", ID: "u3", Name: "Cleo"})
 		used := map[string]int64{}
 		n := 1000
-		for i, name := range strings.Split(films+"|"+shows, "|") {
-			show := i >= strings.Count(films, "|")+1
+		for i, name := range append(films, strings.Split(shows, "|")...) {
+			show := i >= len(films)
 			r := roll(name)
 			pool := map[bool]string{false: "A", true: "B"}[show || r(9) == 0]
 			n++

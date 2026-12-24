@@ -82,6 +82,14 @@ type pinKey struct{}
 
 // Pinned marks a removal whose files are safely held elsewhere, so a program that cannot promise to keep them
 // may still be asked.
+// Artist is a program that has a cover for its titles.
+type Artist interface {
+	Art(ctx context.Context, id string) ([]byte, error)
+}
+
+// Missing says the program answered, and does not have the thing.
+func Missing(err error) bool { return isCode(err, 404) }
+
 func Pinned(ctx context.Context) context.Context { return context.WithValue(ctx, pinKey{}, true) }
 func pinned(ctx context.Context) bool            { return ctx.Value(pinKey{}) != nil }
 

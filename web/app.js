@@ -24,7 +24,7 @@ function nav() {
   const at = location.hash.split('/')[1] || 'shelf', mine = rooms.filter(r => r[3] <= ctx.level);
   const link = (r, small) => h('li', {}, h('a', { href: '#/' + r[0], 'aria-current': at === r[0] ? 'page' : null }, small ? icon(r[4]) : null, r[1], r[0] === 'trouble' && badge ? h('span', { class: 'count' }, badge) : null));
   put($('#top'), h('a', { class: 'brand', href: '#/shelf' }, h('img', { src: 'icon.svg', alt: '' }), 'Reclaimarr'), me?.name ? h('nav', { 'aria-label': 'Main' }, h('ul', {}, mine.map(r => link(r)))) : null,
-    h('div', { class: 'end' }, me?.demo ? h('span', { class: 'demo' }, 'Demo: nothing here is real') : null));
+    h('div', { class: 'end' }, me?.demo ? h('span', { class: 'demo' }, 'Demo', h('span', { class: 'wideonly' }, ': nothing here is real')) : null));
   put($('#tabs'), me?.name ? h('ul', {}, mine.map(r => link(r, true))) : null);
 }
 

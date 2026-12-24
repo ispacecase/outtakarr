@@ -706,3 +706,10 @@ func (a *arr) Unexclude(ctx context.Context, t model.Title) error {
 	}
 	return nil
 }
+
+// Art is the cover the manager already keeps. Those that list people instead of films keep it under another name.
+func (a *arr) Art(ctx context.Context, id string) ([]byte, error) {
+	where := map[string]string{"lidarr": "artist/", "readarr": "author/"}[a.c.Kind]
+	b, _, err := a.do(ctx, req{path: a.p("mediacover/%s%s/poster.jpg", where, url.PathEscape(id))})
+	return b, err
+}

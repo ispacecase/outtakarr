@@ -1,17 +1,17 @@
 // One title, and everything holding on to it. A file is only really gone when every thread is cut, so the page
 // draws the threads and lets each be cut on its own.
-import { h, put, api, bytes, tint, many, pick, sheet, svg, ago, oops, say, up, busy } from './lib.js';
+import { h, put, api, bytes, cover, many, pick, sheet, svg, ago, oops, say, up, busy } from './lib.js';
 import { review } from './review.js';
 
 const roleName = { download: 'Download folder', library: 'Library', other: 'Somewhere else' };
 
 export async function openTitle(row, ctx) {
   let d; try { d = await api('detail?row=' + encodeURIComponent(row)); } catch (e) { return oops(e); }
-  const r = d.row, t = tint(r.title), op = ctx.level >= 2;
-  const s = sheet(r.title + (r.year ? ` (${r.year})` : ''), [r.name && r.name !== r.title ? r.name + ', ' : '', bytes(r.size), r.quality?.length ? ', ' + r.quality.join(', ') : '']);
-  s.d.style.setProperty('--c', t.c);
+  const r = d.row, op = ctx.level >= 2;
+  const s = sheet(r.title, [r.name && r.name !== r.title ? r.name : null, r.year, bytes(r.size), r.quality?.join(', ')].filter(Boolean).join(', '), cover(row, r.title));
+  if (d.art) s.d.style.setProperty('--c', d.art);
 
-  const groups = new Map(); // files that are held in the same way are drawn as one tape
+  const groups = new Map(); // files that are held in the same way are drawn as one block
   for (const f of d.files) { const sig = [...new Set(f.names.filter(n => !n.missing).map(n => n.role))].sort().join() + (f.unseen ? ',unseen' : ''); const g = groups.get(sig) || groups.set(sig, { roles: new Set(sig.split(',').filter(Boolean)), files: [], bytes: 0 }).get(sig); g.files.push(f); g.bytes += f.alloc || f.size; }
   const jobs = new Map(), managers = new Map(), players = new Set(), count = {}, one = {}; let unseen = 0;
   for (const f of d.files) { unseen += f.unseen; for (const n of f.names) { if (!n.missing) { count[n.role] = (count[n.role] || 0) + 1; one[n.role] ||= n.shown; } for (const x of n.threads) { if (x.kind === 'download') jobs.set(x.row, x); else if (x.kind === 'manager') managers.set(x.in, x); else players.add(x.in); } } }
@@ -30,9 +30,9 @@ export async function openTitle(row, ctx) {
     const list = h('div', { class: 'holders' },
       jobs.size ? hold('job', 'download', false, h('div', { class: 'what' }, h('h3', {}, many(jobs.size, 'download') + ' in ' + [...new Set([...jobs.values()].map(j => j.in))].join(', '))),
         [...jobs.values()].slice(0, 4).map(j => h('div', { class: 'small' }, h('span', { class: 'path' }, j.name), h('br'), up(j.facts.join(', ')), j.ok === false || j.ok == null ? h('div', { class: 'bad' }, up((j.ok === false ? 'Seeding rule not met: ' : 'Seeding rule unknown: ') + j.why)) : h('div', { class: 'good' }, 'Seeding rule met.'))),
-        op ? pick('Download', ch.jobs, [['keep', 'Keep sharing'], ['stop', 'Stop'], ['remove', 'Remove']], v => { ch.jobs = v; again(); }) : null) : null,
+        op ? pick('Download', ch.jobs, [['keep', 'Keep'], ['stop', 'Stop'], ['remove', 'Remove']], v => { ch.jobs = v; again(); }) : null) : null,
       ['download', 'library', 'other'].filter(k => count[k]).map(k => hold('copy', k, false, h('h3', { class: 'what' }, roleName[k]), h('div', { class: 'path' }, count[k] > 1 ? `${many(count[k], 'file')}, such as ${one[k]}` : one[k]),
-        op ? pick(roleName[k], ch.copies.includes(k), [[false, 'Keep it here'], [true, 'Remove it here']], v => { ch.copies = v ? [...ch.copies, k] : ch.copies.filter(x => x !== k); again(); }) : null)),
+        op ? pick(roleName[k], ch.copies.includes(k), [[false, 'Keep'], [true, 'Remove']], v => { ch.copies = v ? [...ch.copies, k] : ch.copies.filter(x => x !== k); again(); }) : null)),
       [...managers].map(([name, m], i) => hold('manager', 'library', true, h('h3', { class: 'what' }, name), h('div', { class: 'small' }, up(m.facts?.join(', ') || 'Knows about it')),
         op && i === 0 ? [pick('Manager', ch.manager, [['leave', 'Leave as is'], ['unmonitor', 'Stop watching for it'], ['remove', 'Take off the list']], v => { ch.manager = v; again(); }), h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: ch.block, onchange: e => { ch.block = e.target.checked; again(); } }), 'Never add it again by itself')] : null)),
       players.size ? hold('player', 'library', true, h('h3', {}, [...players].join(', ')), h('div', { class: 'small' }, 'Shows it to people. It is told to look again after a cleanup.')) : null,
@@ -79,7 +79,7 @@ export async function openTitle(row, ctx) {
     h('div', { class: 'bar' }, op ? h('button', { class: 'btn', onclick: everything }, 'Cut every thread') : null,
       op ? h('button', { class: 'btn', onclick: busy(null, async () => { if (keep) await api('unmark', { ID: keep.id }); else await api('mark', { kind: 'keep', row: r.key }); s.close(); say(keep ? `${r.title} is no longer kept.` : `${r.title} will always be kept.`); ctx.again(); }) }, keep ? 'Stop keeping it' : 'Always keep it')
         : h('button', { class: 'btn main', onclick: busy(null, async () => { await api('mark', { kind: 'ask', row: r.key }); s.close(); say('Asked. An operator will see it.'); }) }, 'Ask to keep it')),
-    verdict, web, foot,
+    verdict, foot, web,
     viewers.length ? h('section', { class: 'sect' }, h('h2', {}, 'Who has seen it'), h('ul', { class: 'plain' }, viewers)) : null,
     d.requests?.length ? h('section', { class: 'sect' }, h('h2', {}, 'Who asked for it'), h('ul', { class: 'plain' }, d.requests.map(q => h('li', {}, h('b', {}, q.name || 'Someone'), `, ${q.status}${q.at ? ', ' + ago(q.at) : ''}`)))) : null,
     d.parts.length ? h('section', { class: 'sect' }, h('h2', {}, r.level === 'title' ? 'Take only part of it' : 'One at a time'), h('ul', { class: 'plain' }, d.parts.map(p => h('li', { style: { display: 'flex', gap: '12px', 'justify-content': 'space-between' } }, h('button', { class: 'link', onclick: () => { s.close(); openTitle(p.key, ctx); } }, p.name), h('span', {}, bytes(p.size)))))) : null,

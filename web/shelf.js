@@ -1,155 +1,132 @@
-// The shelf: a drive drawn as what it is, a shelf of tapes. Empty space comes first, then a bookend, then the
-// tapes that would be missed the least. Pushing the bookend says how much room is needed.
-import { h, put, api, bytes, G, tint, ago, many, saved, say } from './lib.js';
+// The shelf: a drive shown as the collection it holds. Covers stand face out, the ones that would be missed the least
+// first, and a bookend takes whatever it is pushed past.
+import { h, put, api, bytes, G, ago, many, saved, cover, fan, up } from './lib.js';
 import { openTitle } from './title.js';
 import { review } from './review.js';
 
-let home, pool, need = 0, skip = new Set(), hand = new Set(), tab = 0;
-const plainWhy = w => w.text.replace(/^\+\d+ /, '');
-
-// choose mirrors the engine's own rule, so the shelf can answer while the bookend is still moving.
-// The review asks the engine again before anything is offered to run.
-function choose(sh) {
-  const can = sh.spines.filter(s => s.ready).reverse();
-  let got = 0; const out = [];
-  for (const s of can) if (s.rows.some(r => hand.has(r))) { out.push(s); got += s.bytes; }
-  for (const s of can) {
-    if (got >= need) break;
-    if (out.includes(s) || s.rows.some(r => skip.has(r))) continue;
-    out.push(s); got += s.bytes;
-  }
-  for (let i = out.length - 1; i >= 0; i--) if (!out[i].rows.some(r => hand.has(r)) && got - out[i].bytes >= need) { got -= out[i].bytes; out.splice(i, 1); }
-  return { out, got, short: Math.max(0, need - got), all: can.reduce((n, s) => n + (s.rows.some(r => skip.has(r)) ? 0 : s.bytes), 0) };
-}
-
-function lay(sh, W) { // where every tape goes
-  const phone = W < 640, maxRows = phone ? 9 : 5;
-  const order = [...sh.spines].reverse(), ready = order.filter(s => s.ready), stay = order.filter(s => !s.ready).reverse();
-  const list = [...ready, ...stay];
-  const mid = [...list].map(s => s.bytes).sort((a, b) => a - b)[Math.floor(list.length / 2)] || G;
-  const scale = Math.min(phone ? 25 : 31, W * maxRows / 14) / mid; // px per byte; a middling tape is wide enough to read
-  const rows = [[]]; let x = Math.max(phone ? 104 : 132, Math.min(sh.free * scale, W * (phone ? .42 : .3)));
-  const gap = x, places = []; let left = [];
-  for (const s of list) {
-    const w = Math.min(Math.max(4, s.bytes * scale), W * (phone ? .7 : .34)); // a giant box set still leaves room for others
-    if (left.length) { left.push(s); continue; }
-    if (x + w > W + .5) { if (rows.length === maxRows) { left.push(s); continue; } rows.push([]); x = 0; }
-    const p = { s, x, w, row: rows.length - 1 }; rows.at(-1).push(p); places.push(p); x += w;
-  }
-  if (left.length) { // make room at the very end for a box holding the rest
-    const last = rows.at(-1); while (last.length && last.at(-1).x > W - (phone ? 150 : 210)) { left.unshift(places.pop().s); last.pop(); }
-    x = last.length ? last.at(-1).x + last.at(-1).w : 0;
-  }
-  return { rows, places, gap, left, restX: x, phone };
-}
+let home, pool, n = 0, said = new Map(), short = 0; // n: how many covers the bookend has passed. said: titles taken or kept by hand.
+const id = s => s.rows[0];
+const why = s => [...new Set((s.why || []).filter(w => w.code !== 'size').map(w => w.text.replace(/^\+\d+ /, '')))];
 
 export async function shelf(main, ctx) {
   home = await api('home'); ctx.home(home);
-  if (!home.shelves.length) {
-    put(main, h('div', { class: 'empty' }, h('h2', {}, 'No folders yet'), h('p', {}, 'Tell Reclaimarr where your downloads and your library are, and your drive will show up here as a shelf.'), h('p', { style: { 'margin-top': '16px' } }, h('a', { class: 'btn main', href: '#/settings' }, 'Choose folders'))));
-    return;
-  }
+  if (!home.shelves.length) return put(main, h('div', { class: 'empty' }, h('h1', {}, 'An empty shelf'), h('p', {}, 'Tell Reclaimarr where your downloads and your library are, and your collection will stand here.'), h('p', { class: 'bar' }, h('a', { class: 'btn main', href: '#/settings' }, 'Choose folders'))));
   pool = home.shelves.find(s => s.pool === (pool?.pool || saved.get('pool'))) || [...home.shelves].sort((a, b) => a.free / a.total - b.free / b.total)[0];
-  const top = h('div'), box = h('div', { class: 'case' }), list = h('section', { class: 'pulled' });
-  put(main, notices(ctx), top, box, h('p', { class: 'key' }, h('span', {}, h('i'), 'can go'), h('span', {}, h('i', { class: 'k2' }), 'staying; pick one to see why')), list, fresh(ctx));
-  const tip = h('div', { class: 'tip hide' }); main.append(tip);
 
-  let L, tapes = new Map(), end, passed = [];
-  const readyBytes = () => { const a = []; let n = 0; for (const p of L.places) if (p.s.ready) { a.push({ p, from: n }); n += p.s.bytes; } return a; };
+  let can, stay, cards, shown, staying;
+  const taken = () => can.filter((s, i) => said.get(id(s)) ?? i < n);
+  const sum = xs => xs.reduce((t, s) => t + s.bytes, 0);
+  const head = h('div'), band = h('canvas', { class: 'band', 'aria-hidden': 'true', onpointerdown: grabBand }), parts = h('div', { class: 'parts', 'aria-hidden': 'true' }), wall = h('div', { class: 'wall' }), rest = h('section', { class: 'staying' }), note = h('p', { class: 'notice hide' });
+  const end = h('div', { class: 'bookend', role: 'slider', tabindex: 0, 'aria-label': 'Bookend: how many titles go', 'aria-valuemin': 0, onpointerdown: grab, onkeydown: e => {
+    const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 5, PageDown: -5, Home: -1e9, End: 1e9 }[e.key]; if (d) { e.preventDefault(); push(n + d); end.scrollIntoView({ block: 'nearest' }); } } }, h('b'));
+  put(main, notices(ctx), head, h('div', { class: 'drive' }, band, parts), note, wall, rest, fresh(ctx));
 
-  function drawTop() {
-    const pct = Math.round(pool.free / pool.total * 100);
-    put(top,
-      home.shelves.length > 1 ? h('div', { class: 'pools', role: 'group', 'aria-label': 'Drive' }, home.shelves.map(s => h('button', { 'aria-pressed': String(s === pool), onclick: () => { pool = s; saved.set('pool', s.pool); need = 0; skip.clear(); hand.clear(); all(); } }, s.name, ' ', h('span', { class: 'num' }, bytes(s.free), ' free')))) : null,
-      h('h1', {}, pct < 5 ? `Only ${bytes(pool.free)} left.` : `${bytes(pool.free)} free.`, ' How much do you need?'),
-      h('p', { class: 'soft', style: { 'margin-top': '8px' } }, `${bytes(pool.total)} in all`, pool.waiting ? [', and ', h('a', { href: '#/bin' }, bytes(pool.waiting) + ' waiting in the recycle bin')] : null, '. Push the bookend, or pick an amount.'),
-      h('div', { class: 'ask' },
-        h('div', { class: 'chips' }, [25, 50, 100, 250].map(n => h('button', { class: 'chip', 'data-n': n, onclick: () => set(n * G) }, n + ' GiB')), h('button', { class: 'chip', 'data-n': 'pct', onclick: () => set(Math.max(0, pool.total * .2 - pool.free)) }, '20% free')),
-        h('label', { class: 'amount' }, h('input', { type: 'number', min: 0, step: 1, inputmode: 'decimal', 'aria-label': 'Amount to free, in GiB', id: 'amt', oninput: e => set(Math.max(0, +e.target.value || 0) * G, true) }), h('span', {}, 'GiB'))));
+  function open() { // stand one drive on the shelf
+    can = pool.spines.filter(s => s.ready).reverse(); stay = pool.spines.filter(s => !s.ready); cards = []; shown = 0; staying = 12; short = 0;
+    put(head,
+      home.shelves.length > 1 ? h('div', { class: 'pools', role: 'group', 'aria-label': 'Drive' }, home.shelves.map(s => h('button', { 'aria-pressed': String(s === pool), onclick: () => { pool = s; saved.set('pool', s.pool); n = 0; said.clear(); open(); } }, s.name))) : null,
+      h('h1', {}, h('span', { class: 'sum' }), h('span', { class: 'after' })),
+      h('p', { class: 'lead' }),
+      h('div', { class: 'ask' }, [25, 50, 100, 250].map(g => h('button', { class: 'chip', onclick: () => room(g * G) }, g + ' GiB')), pool.free < pool.total * .2 ? h('button', { class: 'chip', onclick: () => room(pool.total * .2 - pool.free) }, 'A fifth of the drive') : null,
+        h('label', { class: 'amount' }, h('input', { type: 'number', min: 0, inputmode: 'decimal', 'aria-label': 'Another amount, in GiB', placeholder: 'Other', onchange: e => room(Math.max(0, +e.target.value || 0) * G) }), h('span', {}, 'GiB'))));
+    put(wall, h('div', { class: 'free' }, h('div', { class: 'hole' }, h('b', {}, bytes(pool.free)), h('span', {}, 'free now'))), end);
+    more(48); drawStay(); paint();
   }
 
-  function drawCase() {
-    const W = box.clientWidth; L = lay(pool, W); tapes.clear();
-    box.style.setProperty('--h', (L.phone ? 118 : 158) + 'px');
-    const rows = L.rows.map(r => h('div', { class: 'shelfrow' }));
-    rows[0].append(h('div', { class: 'gap', style: { left: 0, width: L.gap + 'px' } }, h('b', {}, bytes(pool.free)), h('span', {}, 'free')));
-    const flat = [];
-    for (const p of L.places) {
-      const t = tint(p.s.name), lab = p.w >= 24, parts = p.s.kind === 'show' && p.w > 60, flat_ = p.w >= 84, room = (L.phone ? 118 : 158) * .57;
-      const b = h('button', {
-        class: `tape p${t.p}${lab ? ' lab' : ''}${p.s.ready ? '' : ' stay'}${parts ? ' box' : ''}${flat_ ? ' face' : ''}`, tabindex: -1,
-        style: { left: p.x + 'px', width: Math.max(3, p.w - 1) + 'px', height: (88 + (p.s.name.length * 7) % 12) + '%', '--c': t.c, '--c2': t.c2, '--part': Math.max(22, p.w / 4) + 'px' },
-        'aria-label': `${p.s.name}, ${bytes(p.s.bytes)}, ${p.s.ready ? 'can go' : 'staying: ' + (p.s.why?.[0]?.text || '')}`,
-        onclick: () => { hideTip(); openTitle(p.s.rows[0], ctx); }, onpointerenter: e => e.pointerType === 'mouse' && showTip(p.s, b), onpointerleave: hideTip, onfocus: () => b.matches(':focus-visible') && showTip(p.s, b), onblur: hideTip,
-        onkeydown: e => { const d = { ArrowRight: 1, ArrowLeft: -1, Home: -1e9, End: 1e9 }[e.key]; if (d) { e.preventDefault(); const n = flat[Math.max(0, Math.min(flat.length - 1, flat.indexOf(b) + d))]; b.tabIndex = -1; n.tabIndex = 0; n.focus(); } },
-      }, p.w >= 13 ? h('span', { class: 't', style: { 'font-size': (flat_ ? (L.phone ? 14 : p.w < 112 ? 15.5 : 18) : Math.max(10.5, Math.min(L.phone ? 16 : 19, (p.w - (lab ? 10 : 2)) * .82, room / (p.s.name.length * .44)))) + 'px' } }, p.s.name, flat_ ? h('small', {}, bytes(p.s.bytes)) : null) : null, h('i'));
-      flat.push(b); tapes.set(p.s, b); rows[p.row].append(b);
-    }
-    if (flat[0]) flat[0].tabIndex = 0;
-    if (L.left.length) rows.at(-1).append(h('button', { class: 'tape rest', style: { left: L.restX + 'px', right: 0, height: '94%' }, onclick: () => location.hash = '#/library' }, h('span', {}, `and ${many(L.left.length, 'more')}, ${bytes(L.left.reduce((n, s) => n + s.bytes, 0))}`)));
-    end = h('div', { class: 'bookend', role: 'slider', tabindex: 0, 'aria-label': 'Room to make', 'aria-valuemin': 0, onkeydown: e => {
-      const s = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5, PageUp: 25, PageDown: -25, Home: -1e9 }[e.key]; if (s) { e.preventDefault(); set(Math.max(0, need + s * G)); } }, onpointerdown: drag });
-    put(box, rows); box.rows = rows;
+  function more(k) { // covers are added as they are needed, so two thousand titles open as fast as twenty
+    for (const s of can.slice(shown, shown + k)) { const c = card(s, true); cards.push(c); wall.append(c); watch.observe(c); }
+    shown = cards.length;
+  }
+  const watch = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting && e.target === cards.at(-1) && shown < can.length) { more(48); paint(); } }, { rootMargin: '900px' });
+
+  function card(s, ready) {
+    const reasons = why(s), c = h('div', { class: 'card', style: { '--c': s.art || null, '--d': Math.max(2, Math.min(15, Math.sqrt(s.bytes / G) * 1.7)) + 'px' } },
+      h('button', { class: 'case', 'aria-label': `${s.name}${s.year ? ', ' + s.year : ''}, ${bytes(s.bytes)}. Look closer`, onclick: () => openTitle(id(s), ctx) }, cover(id(s), s.name, true)),
+      ready ? h('button', { class: 'take', onclick: () => { said.set(id(s), !taken().includes(s)); paint(); } }) : null,
+      h('p', { class: 'film' }, s.name, s.more ? h('span', { class: 'soft' }, ` and ${many(s.more, 'other')} sharing its files`) : null),
+      h('p', { class: 'cap' }, h('b', {}, bytes(s.bytes)), up(reasons.slice(0, ready ? 2 : 1).join(', ')).replace(/\.$/, '')));
+    c.s = s; return c;
   }
 
-  function drag(e) {
-    e.preventDefault(); end.setPointerCapture(e.pointerId); end.focus({ preventScroll: true }); hideTip();
-    const off = e.clientX - end.getBoundingClientRect().left - 8, rb = readyBytes();
-    const move = ev => {
-      const x = ev.clientX - box.getBoundingClientRect().left - Math.min(off, 20);
-      let row = box.rows.findIndex(r => ev.clientY < r.getBoundingClientRect().bottom + 16); if (row < 0) row = box.rows.length - 1;
-      let v = 0;
-      for (const { p, from } of rb) { if (p.row < row || p.row === row && p.x + p.w <= x) v = from + p.s.bytes; else if (p.row === row && p.x < x) { v = from + p.s.bytes * (x - p.x) / p.w; break; } }
-      set(Math.round(v / G) * G);
-    };
-    const stop = () => { end.removeEventListener('pointermove', move); end.removeEventListener('pointerup', stop); end.removeEventListener('pointercancel', stop); };
-    end.addEventListener('pointermove', move); end.addEventListener('pointerup', stop); end.addEventListener('pointercancel', stop);
+  function drawStay() {
+    put(rest, stay.length ? [h('h2', {}, can.length ? 'Staying' : 'Everything here is staying'), h('p', { class: 'soft' }, `${many(stay.length, 'title')}, ${bytes(sum(stay))}. Each has a reason, and no amount of pushing moves them.`),
+      h('div', { class: 'wall' }, stay.slice(0, staying).map(s => card(s, false))), staying < stay.length ? h('p', { class: 'bar' }, h('button', { class: 'btn', onclick: () => { staying += 60; drawStay(); } }, `Show more (${staying} of ${stay.length.toLocaleString()})`)) : null] : null);
   }
 
-  function set(n, typed) { need = n; paint(typed); }
-
-  function paint(typed) {
-    const c = choose(pool), rb = readyBytes();
-    for (const [s, b] of tapes) b.classList.toggle('out', c.out.includes(s));
-    let at = { row: 0, x: L.gap };
-    for (const { p, from } of rb) { if (need <= from) break; at = { row: p.row, x: p.x + p.w * Math.min(1, (need - from) / p.s.bytes) }; }
-    end.style.left = at.x + 'px'; end.classList.toggle('flip', at.x > box.clientWidth - 130);
-    if (end.parentNode !== box.rows[at.row]) { const f = document.activeElement === end; box.rows[at.row].append(end); if (f) end.focus({ preventScroll: true }); }
-    put(end, h('span', {}, need ? '+' + bytes(need) : 'Push me'));
-    end.setAttribute('aria-valuenow', Math.round(need / G)); end.setAttribute('aria-valuemax', Math.round(c.all / G)); end.setAttribute('aria-valuetext', need ? `${bytes(need)} more room, ${many(c.out.length, 'title')} would go` : 'no more room asked for');
-    passed.forEach(x => x.remove()); passed = [];
-    if (need) for (let r = 0; r <= at.row; r++) { const a = r ? 0 : L.gap, z = r === at.row ? at.x : box.clientWidth; passed.push(h('div', { class: 'passed', style: { left: a + 'px', width: Math.max(0, z - a) + 'px' } })); box.rows[r].append(passed.at(-1)); }
-    const pctNeed = Math.max(0, pool.total * .2 - pool.free);
-    for (const b of top.querySelectorAll('[data-n]')) b.setAttribute('aria-pressed', String(need > 0 && (b.dataset.n === 'pct' ? need === pctNeed : need === b.dataset.n * G)));
-    if (!typed) { const a = top.querySelector('#amt'); if (a) a.value = need ? Math.round(need / G * 10) / 10 : ''; }
-    drawList(c);
+  // The drive as one band: a line for every title, as wide as the space it takes and the color of its poster.
+  let marks = [];
+  function drawBand(out) {
+    const W = band.clientWidth, H = band.clientHeight, k = devicePixelRatio || 1; if (!W) return;
+    band.width = W * k; band.height = H * k; const g = band.getContext('2d'), css = getComputedStyle(band), v = x => css.getPropertyValue(x).trim(); g.scale(k, k);
+    const px = b => b / pool.total * W, gone = new Set(out); let x = px(pool.free); marks = [{ x, i: 0 }];
+    g.fillStyle = v('--hole'); g.fillRect(0, 0, W, H);
+    const line = (b, c, y) => { g.fillStyle = c; g.fillRect(x, y, Math.max(.6, px(b) - (px(b) > 5 ? 1 : 0)), H - y); x += px(b); };
+    can.forEach((s, i) => { g.globalAlpha = gone.has(s) ? .28 : 1; line(s.bytes, s.art || v('--sleeve'), gone.has(s) ? H * .45 : 0); marks.push({ x, i: i + 1 }); });
+    g.globalAlpha = 1; const a = x; for (const s of stay) line(s.bytes, s.art || v('--sleeve'), H * .2);
+    g.fillStyle = v('--sleeve'); g.fillRect(x, H * .72, W - x, H * .28);
+    g.fillStyle = v('--brass'); g.fillRect(marks[Math.min(n, marks.length - 1)].x - 1, 0, 3, H);
+    const at = (l, r, t) => r - l > 58 ? h('span', { style: { left: l / W * 100 + '%', width: (r - l) / W * 100 + '%' } }, t) : null;
+    put(parts, at(0, marks[0].x, 'free'), at(marks[0].x, a, 'can go'), at(a, x, 'staying'), at(x, W, 'other files'));
+  }
+  function grabBand(e) {
+    band.setPointerCapture(e.pointerId);
+    const go = ev => { const x = ev.clientX - band.getBoundingClientRect().left; let i = 0; while (i < marks.length - 1 && marks[i + 1].x <= x) i++; push(i); };
+    band.onpointermove = go; band.onpointerup = band.onpointercancel = () => band.onpointermove = null; go(e);
   }
 
-  function drawList(c) {
-    if (!c.out.length) {
-      put(list, need && !c.out.length ? h('p', {}, 'Nothing can safely go from this drive right now. Pick a muted tape to see what is keeping it.') : null); ctx.tray(null); return;
-    }
-    put(list, h('h2', {}, `${many(c.out.length, 'title')} would go, in the order they would be missed the least`),
-      c.short ? h('p', { class: 'notice', style: { 'margin-top': '12px' } }, `That is everything that can safely go, and it is ${bytes(c.short)} short. The rest is being kept for a reason.`) : null,
-      h('ul', { class: 'rowlist', style: { 'margin-top': '12px' } }, c.out.map(s => h('li', { style: { '--c': tint(s.name).c } }, h('span', { class: 'dot' }),
-        h('div', {}, h('div', { class: 'name' }, h('button', { onclick: () => openTitle(s.rows[0], ctx) }, s.name), s.more ? h('span', { class: 'soft' }, ` and ${many(s.more, 'other')} that share its files`) : null), h('div', { class: 'soft small' }, [...new Set((s.why || []).filter(w => w.code !== 'size').map(plainWhy))].slice(0, 3).join(', '))),
-        h('span', { class: 'size' }, bytes(s.bytes)),
-        h('button', { class: 'link', 'aria-label': 'Keep ' + s.name, onclick: () => { s.rows.forEach(r => { skip.add(r); hand.delete(r); }); paint(); say(`${s.name} stays. The next best took its place.`); } }, 'Not this one')))),
-      skip.size ? h('p', { class: 'small', style: { 'margin-top': '12px' } }, h('button', { class: 'link', onclick: () => { skip.clear(); paint(); } }, `Forget the ${many(skip.size, 'title')} I said no to`)) : null);
-    ctx.tray([h('div', {}, h('b', {}, bytes(c.got)), ' from ', many(c.out.length, 'title'), h('div', { class: 'soft small' }, `leaves ${bytes(pool.free + c.got)} free`)),
-      h('div', { class: 'end' }, h('button', { class: 'btn', onclick: () => set(0) }, 'Put back'), h('button', { class: 'btn main', onclick: () => review({ rows: c.out.flatMap(s => s.rows) }, ctx) }, 'Look it over'))]);
+  function grab(e) {
+    e.preventDefault(); end.setPointerCapture(e.pointerId); end.focus({ preventScroll: true }); end.classList.add('held');
+    let last = e, live = true;
+    const under = () => { const c = document.elementFromPoint(last.clientX, last.clientY)?.closest('.wall > *'), r = c?.getBoundingClientRect(); if (!c || !wall.contains(c)) return; const i = cards.indexOf(c); push(i < 0 ? 0 : i + (last.clientX > r.left + r.width / 2 ? 1 : 0)); };
+    const edge = () => { if (!live) return; const y = last.clientY, d = y > innerHeight - 130 ? 9 : y < 70 ? -9 : 0; if (d) { scrollBy(0, d); under(); } requestAnimationFrame(edge); }; // near the edge, the page follows
+    end.onpointermove = ev => { last = ev; under(); };
+    end.onpointerup = end.onpointercancel = () => { live = false; end.onpointermove = null; end.classList.remove('held'); };
+    edge();
   }
 
-  function showTip(s, b) {
-    const w = (s.why || []).filter(x => x.code !== 'size').slice(0, 2).map(plainWhy).join(', ');
-    put(tip, h('b', {}, s.name, s.year ? ` (${s.year})` : ''), bytes(s.bytes), '. ', s.ready ? 'Can go' : 'Stays', w ? ': ' + w : ''); tip.classList.remove('hide');
-    const r = b.getBoundingClientRect(), t = tip.getBoundingClientRect(); tip.style.left = Math.max(8, Math.min(innerWidth - t.width - 8, r.left + r.width / 2 - t.width / 2)) + 'px'; tip.style.top = Math.max(8, r.top - t.height - 12) + 'px';
+  function push(i) { n = Math.max(0, Math.min(can.length, i)); short = 0; paint(); }
+  function room(want) { // push the bookend just far enough
+    let got = 0, i = 0; for (; i < can.length && got < want; i++) if (said.get(id(can[i])) !== false) got += can[i].bytes;
+    push(i); short = Math.max(0, want - got); paint();
   }
-  const hideTip = () => tip.classList.add('hide');
-  const all = () => { drawTop(); drawCase(); paint(); };
-  all();
-  let was = box.clientWidth; const ro = new ResizeObserver(() => { if (Math.abs(box.clientWidth - was) > 4) { was = box.clientWidth; drawCase(); paint(); } }); ro.observe(box);
-  ctx.leave(() => ro.disconnect());
+
+  let was = 0, roll;
+  function count(to) { // the headline runs to its new number instead of jumping
+    const el = head.querySelector('.sum'), from = was || to, t0 = performance.now(), calm = matchMedia('(prefers-reduced-motion: reduce)').matches; was = to; cancelAnimationFrame(roll);
+    const step = t => { const p = calm ? 1 : Math.min(1, (t - t0) / 260); el.textContent = bytes(from + (to - from) * (1 - (1 - p) ** 3)); if (p < 1) roll = requestAnimationFrame(step); }; step(t0);
+  }
+
+  function paint() {
+    while (shown < Math.min(can.length, n + 12)) more(48);
+    const out = taken(), got = sum(out), going = new Set(out);
+    for (const c of cards) { const on = going.has(c.s), t = c.querySelector('.take'); if (c.classList.toggle('going', on) !== (t.ariaPressed === 'true') || !t.ariaLabel) { t.ariaPressed = String(on); t.ariaLabel = (on ? 'Keep ' : 'Take ') + c.s.name; t.title = on ? 'Keep it' : 'Take it'; } }
+    count(pool.free + got);
+    head.querySelector('.after').textContent = out.length ? ` free, once ${out.length === 1 ? 'this one goes' : `these ${out.length} go`}` : ' free';
+    put(head.querySelector('.lead'), out.length ? `${bytes(pool.free)} free now.` : can.length ? 'Need more room? Push the bookend along the shelf. What would be missed least stands first.' : 'Nothing can safely go from this drive right now.',
+      pool.waiting ? [' ', h('a', { href: '#/bin' }, `${bytes(pool.waiting)} waits in the recycle bin`), '.'] : null);
+    note.classList.toggle('hide', !short); put(note, `That is everything that can safely go, and it is ${bytes(short)} short.`);
+    end.setAttribute('aria-valuemax', can.length); end.setAttribute('aria-valuenow', n); end.setAttribute('aria-valuetext', out.length ? `${many(out.length, 'title')}, ${bytes(got)}` : 'nothing goes');
+    end.firstChild.textContent = got ? '+' + bytes(got) : 'Push me'; end.classList.toggle('hide', !can.length);
+    place(); drawBand(out);
+    ctx.tray(out.length ? [fan(out.map(s => ({ row: id(s), title: s.name }))), h('div', {}, h('b', {}, bytes(got)), h('div', { class: 'soft small' }, 'from ' + many(out.length, 'title'))),
+      h('div', { class: 'end' }, h('button', { class: 'btn', onclick: () => { said.clear(); push(0); } }, 'Put back'), h('button', { class: 'btn main', onclick: () => review({ rows: out.flatMap(s => s.rows) }, ctx) }, 'Look it over'))] : null);
+  }
+  function place() { // the bookend stands right after the last cover it passed
+    const a = n ? cards[n - 1] : wall.firstChild, box = a.querySelector('.cover, .hole'); if (!box.offsetWidth) return;
+    end.style.left = a.offsetLeft + a.offsetWidth + 'px'; end.style.top = a.offsetTop + 'px'; end.style.height = box.offsetHeight + 'px';
+    end.classList.toggle('flip', a.offsetLeft + a.offsetWidth > wall.clientWidth - 90);
+  }
+
+  open();
+  const ro = new ResizeObserver(() => { place(); drawBand(taken()); }); ro.observe(wall);
+  let left = false; ctx.leave(() => { left = true; ro.disconnect(); watch.disconnect(); });
+  const hang = async () => { // posters still arriving bring their colors with them
+    if (left || !home.hanging) return;
+    const f = await api('home').catch(() => null); if (left || !f) return; home.hanging = f.hanging;
+    const art = new Map(f.shelves.flatMap(s => s.spines.map(x => [id(x), x.art]))); for (const s of home.shelves) for (const x of s.spines) x.art = art.get(id(x)) || x.art;
+    main.querySelectorAll('.card').forEach(c => c.s.art && c.style.setProperty('--c', c.s.art)); drawBand(taken()); setTimeout(hang, 1500);
+  };
+  setTimeout(hang, 900);
 }
 
 function notices(ctx) {

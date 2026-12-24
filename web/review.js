@@ -1,5 +1,5 @@
 // Looking a cleanup over before it runs: what goes, what stays, what comes back, and how sure that is.
-import { h, put, api, bytes, many, pick, sheet, busy, up, day, now, say, oops } from './lib.js';
+import { h, put, api, bytes, many, fan, pick, sheet, busy, up, day, now, say, oops } from './lib.js';
 
 export async function review(start, ctx) {
   const c = { jobs: 'remove', copies: ['download', 'library', 'other'], manager: 'unmonitor', block: false, refresh: true, forever: false, ...start };
@@ -24,6 +24,7 @@ export async function review(start, ctx) {
     put(s.body,
       changed ? h('p', { class: 'verdict mid' }, h('b', {}, 'Something changed since you looked, so nothing was done.'), h('br'), 'This is the new picture. Check it and confirm again.') : null,
       blocks.length ? h('div', { class: 'verdict no' }, h('b', {}, 'This cannot go ahead yet.'), blocks.map(b => h('p', {}, b.text, b.fix ? ' ' + b.fix : '', b.row && c.rows.length > 1 && c.rows.includes(b.row) ? [' ', h('button', { class: 'link', onclick: () => change('rows', c.rows.filter(r => r !== b.row)) }, `Leave ${b.title || 'it'} out`)] : null))) : null,
+      h('div', { class: 'these' }, fan(c.rows.map((row, i) => ({ row, title: '' })), 14), h('p', { class: 'film' }, (p.titles || []).slice(0, 4).join(', ') + (n > 4 ? ` and ${n - 4} more` : ''))),
       c.copies.length ? [h('fieldset', { class: 'two', style: { border: 0, padding: 0 } }, h('legend', { class: 'hide' }, 'Where the files go'),
         fate(false, 'Recycle bin first', days ? `Can be put back until ${day(back)}. The space comes back when it is emptied.` : 'Can be put back until you empty it.'),
         fate(true, 'Delete for good', T.now || T.later ? 'The space comes back right away. The files cannot be put back.' : 'The files cannot be put back.')),
@@ -43,7 +44,7 @@ export async function review(start, ctx) {
         part('What could bring it back', p.returns, x => up(x)), part('Worth knowing', p.warn, x => up(x)),
         part('What stays', p.stays, x => up(`${x.title}: ${x.text}`))),
       h('details', { class: 'sect', open: p.steps.length < 9 }, h('summary', {}, h('b', {}, `Every step, in order (${p.steps.length})`)), h('ol', { class: 'plain small' }, p.steps.map(x => h('li', {}, x.text)))),
-      h('div', { class: 'sect' }, c.forever ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: sure, onchange: e => { sure = e.target.checked; go.disabled = !sure || blocks.length > 0; } }), 'I know these files cannot be put back') : null, h('div', { class: 'bar' }, go, h('button', { class: 'btn', onclick: s.close }, 'Not now'))));
+      h('div', { class: 'sheetfoot' }, c.forever ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: sure, onchange: e => { sure = e.target.checked; go.disabled = !sure || blocks.length > 0; } }), 'I know these files cannot be put back') : null, h('div', { class: 'bar' }, go, h('button', { class: 'btn', onclick: s.close }, 'Not now'))));
   }
   const side = (k, v) => { const ks = k === 'library' ? ['library', 'other'] : [k]; change('copies', v ? [...new Set([...c.copies, ...ks])] : c.copies.filter(x => !ks.includes(x))); };
   const fate = (v, t, d) => h('label', { class: 'fate' }, h('input', { type: 'radio', name: 'fate', checked: c.forever === v, onchange: () => change('forever', v) }), h('b', {}, t), h('span', { class: 'small' }, d));

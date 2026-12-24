@@ -47,6 +47,7 @@ type BinItem struct {
 	Bin     string    `json:"bin"`
 	Shown   string    `json:"shown"`
 	Title   string    `json:"title"`
+	Key     string    `json:"key"` // of the title it belongs to
 	Want    fsx.Ident `json:"want"`
 	Alloc   int64     `json:"alloc"`
 	At      time.Time `json:"at"`
@@ -292,7 +293,7 @@ func (e *Engine) do(ctx context.Context, op *Op, s *Step) error {
 			}
 			return free()
 		}
-		b := BinItem{ID: oid, Op: op.ID, Host: s.Host, Path: s.Path, Shown: s.Shown, Title: s.Name, Want: s.Want, Alloc: s.Alloc, At: now, Expires: now.Add(time.Duration(e.Settings().BinDays) * 24 * time.Hour), State: "moving", Hold: s.Kind == "hold"}
+		b := BinItem{ID: oid, Op: op.ID, Host: s.Host, Path: s.Path, Shown: s.Shown, Title: s.Name, Key: s.Title, Want: s.Want, Alloc: s.Alloc, At: now, Expires: now.Add(time.Duration(e.Settings().BinDays) * 24 * time.Hour), State: "moving", Hold: s.Kind == "hold"}
 		if r := rootFor(&World{Roots: e.oldRoots()}, s.Host, s.Path); r != nil {
 			b.Bin = strings.TrimRight(r.Path, "/") + "/" + fsx.BinDir + "/" + oid + "/" + base(s.Path)
 		}
@@ -331,7 +332,7 @@ func (e *Engine) do(ctx context.Context, op *Op, s *Step) error {
 			return err
 		}
 		if o.BinPath != "" {
-			return e.DB.Put("bin", oid, BinItem{ID: oid, Op: op.ID, Host: s.Host, Path: s.Path, Bin: o.BinPath, Shown: s.Shown, Title: s.Name, Want: s.Want, Alloc: s.Alloc, At: now, Expires: now.Add(time.Duration(e.Settings().BinDays) * 24 * time.Hour), State: "here", Hold: true})
+			return e.DB.Put("bin", oid, BinItem{ID: oid, Op: op.ID, Host: s.Host, Path: s.Path, Bin: o.BinPath, Shown: s.Shown, Title: s.Name, Key: s.Title, Want: s.Want, Alloc: s.Alloc, At: now, Expires: now.Add(time.Duration(e.Settings().BinDays) * 24 * time.Hour), State: "here", Hold: true})
 		}
 		return nil
 	}

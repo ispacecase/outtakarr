@@ -689,18 +689,18 @@ func (l *Library) score(r *Row) {
 		}
 	}
 	if r.All != nil && *r.All {
-		add("watched", 1, "everyone has watched it")
+		add("watched", 1, "everyone has seen it")
 	} else if r.Any != nil && *r.Any {
-		add("watched", 0.4, "someone has watched it")
+		add("watched", 0.2, "some have seen it")
 	}
 	if r.Active != nil {
 		d := r.now.Sub(*r.Active).Hours() / 24
-		add("idle", d/60, fmt.Sprintf("no upload activity for %.0f days", d))
+		add("idle", d/60, "nothing shared for "+days(r.now.Sub(*r.Active)))
 	}
 	add("size", math.Log10(1+float64(r.Size)/1e9)/2, "for its size")
 	if r.Done != nil {
 		d := r.now.Sub(*r.Done).Hours() / 24
-		add("age", d/365, fmt.Sprintf("%.0f days old", d))
+		add("age", d/365, days(r.now.Sub(*r.Done))+" old")
 	}
 	if r.Ratio != nil {
 		add("ratio", *r.Ratio/3, fmt.Sprintf("ratio %.2f", *r.Ratio))

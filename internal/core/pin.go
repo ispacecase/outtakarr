@@ -45,7 +45,7 @@ func (e *Engine) pinned(ctx context.Context, op *Op, s *Step, remove func(contex
 			return errors.New("one of its files is not there any more, or cannot be read")
 		}
 		id := fmt.Sprintf("%s-%s-hold%d", op.ID, s.ID, i+1)
-		b := BinItem{ID: id, Op: op.ID, Host: s.Host, Path: s.Paths[i], Shown: showPath(&World{Roots: e.oldRoots()}, s.Host, s.Paths[i]), Title: s.Name, Want: y.ID, Alloc: y.Alloc, At: now, Expires: now.Add(PinKeep), State: "moving", Hold: true, Pin: true}
+		b := BinItem{ID: id, Op: op.ID, Host: s.Host, Path: s.Paths[i], Shown: showPath(&World{Roots: e.oldRoots()}, s.Host, s.Paths[i]), Title: s.Name, Key: s.Title, Want: y.ID, Alloc: y.Alloc, At: now, Expires: now.Add(PinKeep), State: "moving", Hold: true, Pin: true}
 		if r := rootFor(&World{Roots: e.oldRoots()}, s.Host, b.Path); r != nil {
 			b.Bin = strings.TrimRight(r.Path, "/") + "/" + fsx.BinDir + "/" + id + "/" + base(b.Path)
 		}

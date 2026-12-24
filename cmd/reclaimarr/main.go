@@ -46,14 +46,20 @@ func runDemo(args []string) error {
 	at := f.String("listen", "127.0.0.1:8788", "address and port")
 	base := f.String("base", "", "path behind another web server, like /reclaimarr")
 	small := f.Bool("small", false, "only the eight-title sample from the checks")
+	n := f.Int("films", 110, "how many films to make up")
 	f.Parse(args)
 	e, w, err := demo.New(demo.Sample)
 	if err != nil {
 		return err
 	}
 	if !*small {
-		demo.Fill(e, w)
+		demo.Fill(e, w, demo.Films(*n))
 	}
+	if e.Covers, err = os.MkdirTemp("", "reclaimarr-demo-"); err != nil {
+		return err
+	}
+	defer os.RemoveAll(e.Covers)
+	go e.Hang(context.Background())
 	s := &server.Server{E: e, Web: web.Files, Base: *base, Version: version, Open: true}
 	fmt.Printf("The demo is at http://%s%s/\nNothing in it is real. Press Ctrl+C to stop.\n", *at, *base)
 	return listen(*at, s.Handler())

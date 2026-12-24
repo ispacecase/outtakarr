@@ -80,7 +80,7 @@ func (e *Engine) binPlan(ctx context.Context, kind string, c Choice) (*Plan, err
 			pool, fuzzy = b.Host+"/"+r.Pool, fuzzy || r.Fuzzy
 		}
 		p.Blocks = append(p.Blocks, e.folderRules(b.Host, b.Path, b.Shown)...)
-		s := Step{Host: b.Host, Path: b.Path, Bin: b.Bin, Want: b.Want, Shown: b.Shown, Name: b.Title, Target: b.ID, Alloc: b.Alloc}
+		s := Step{Host: b.Host, Path: b.Path, Bin: b.Bin, Want: b.Want, Shown: b.Shown, Name: b.Title, Title: b.Key, Target: b.ID, Alloc: b.Alloc}
 		if kind == "restore" {
 			s.Kind, s.Text = "restore", "Put "+b.Shown+" back"
 			if b.Hold && ss[1].Exists {
