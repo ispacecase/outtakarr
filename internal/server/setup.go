@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"os"
 	"slices"
 	"sort"
@@ -249,9 +250,7 @@ func (s *Server) setup() map[string]route {
 			if !x.On && c.Who.Level < Admin {
 				return nil, fail{403, "only an admin can let automatic cleanup go on", nil}
 			}
-			set := s.E.Settings()
-			set.Automatic.Stop = x.On
-			return ok, s.E.SaveSettings(set)
+			return ok, s.E.Change(func(set *core.Settings) error { set.Automatic.Stop = x.On; return nil })
 		}},
 		"POST end": {Operator, func(c *call) (any, error) { // how long a request lasts
 			var x struct {
@@ -339,33 +338,40 @@ func mine(f *core.Filter) bool {
 
 func (s *Server) adopt(c *call) (any, error) {
 	var x Shared
-	d := json.NewDecoder(c.Body)
+	d := json.NewDecoder(http.MaxBytesReader(c.W, c.Body, 1<<20))
 	if err := d.Decode(&x); err != nil || x.Reclaimarr != 1 {
 		return nil, bad("that is not a shared Reclaimarr setup")
 	}
-	set := s.E.Settings()
 	if x.BinDays < 0 || x.BinDays > 3650 {
 		return nil, bad("that setup has a strange number of days for the recycle bin")
 	}
-	set.Protect, set.BinDays = x.Protect, x.BinDays
+	err := s.E.Change(func(set *core.Settings) error { return s.merge(set, x) })
+	return map[string]any{"programs": x.Programs, "keep": len(x.Keep), "rules": len(x.Rules)}, err
+}
+
+// merge takes over somebody else's way of doing things. It can make this one more careful, never less.
+func (s *Server) merge(set *core.Settings, x Shared) error {
+	p, q := &set.Protect, x.Protect
+	p.Favorites, p.Watching, p.Requests = p.Favorites || q.Favorites, p.Watching || q.Watching, p.Requests || q.Requests
+	p.WatchingDays, p.RareSeeders, set.BinDays = max(p.WatchingDays, q.WatchingDays), max(p.RareSeeders, q.RareSeeders), max(set.BinDays, x.BinDays)
 	if len(x.Weights) > 0 {
 		set.Weights = x.Weights
 	}
 	for _, r := range x.Keep {
 		if err := r.Filter.Check(); err != nil {
-			return nil, err
+			return err
 		}
 		r.ID = core.NewID()
 		set.Keep = append(set.Keep, r)
 	}
 	for _, r := range x.Seeding { // a rule somebody else made never replaces one the owner chose
-		if r.Tracker == "" && !slices.ContainsFunc(set.Seeding, func(q core.SeedRule) bool { return q.Tracker == "" }) {
+		if r.Tracker == "" && !r.None && !slices.ContainsFunc(set.Seeding, func(q core.SeedRule) bool { return q.Tracker == "" }) {
 			set.Seeding = append(set.Seeding, r)
 		}
 	}
 	for _, v := range x.Views {
 		if err := v.Filter.Check(); err != nil {
-			return nil, err
+			return err
 		}
 		if !slices.ContainsFunc(set.Views, func(q core.View) bool { return q.Name == v.Name }) {
 			v.ID = core.NewID()
@@ -374,12 +380,12 @@ func (s *Server) adopt(c *call) (any, error) {
 	}
 	for _, r := range x.Rules { // they need a drive and a decision, so they arrive switched off
 		if err := r.Filter.Check(); err != nil {
-			return nil, err
+			return err
 		}
 		r.ID, r.Off, r.Pool = core.NewID(), true, ""
 		set.Automatic.Rules = append(set.Automatic.Rules, r)
 	}
-	return map[string]any{"programs": x.Programs, "keep": len(x.Keep), "rules": len(x.Rules)}, s.E.SaveSettings(set)
+	return nil
 }
 
 // asks are the open wishes to keep something.

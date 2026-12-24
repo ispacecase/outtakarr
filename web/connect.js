@@ -3,6 +3,7 @@ import { h, put, api, busy, sheet, up, say, oops } from './lib.js';
 
 const names = { user: 'User name', password: 'Password', apiKey: 'API key', token: 'Token' };
 const groups = { downloads: 'Download programs', manager: 'Managers', player: 'Media servers', requests: 'Requests', extra: 'Extras' };
+export const order = Object.keys(groups);
 export const familyName = f => groups[f] || 'Others';
 
 export function family(kinds, on) {

@@ -148,15 +148,18 @@ func (e *Engine) Take(ctx context.Context, p string) error {
 				}
 			}
 		}
-		s := e.Settings()
-		if !slices.ContainsFunc(s.Roots, func(r fsx.Root) bool { return r.Host == "local" && model.Under(dir, r.Path) }) {
-			s.Roots = append(s.Roots, fsx.Root{ID: NewID(), Host: "local", Label: path.Base(dir), Path: dir, Purpose: x.For})
-			if err := e.SaveSettings(s); err != nil {
-				return err
+		id := ""
+		err := e.Change(func(s *Settings) error {
+			if !slices.ContainsFunc(s.Roots, func(r fsx.Root) bool { return r.Host == "local" && model.Under(dir, r.Path) }) {
+				id = NewID()
+				s.Roots = append(s.Roots, fsx.Root{ID: id, Host: "local", Label: path.Base(dir), Path: dir, Purpose: x.For})
 			}
-			e.Approve(ctx, s.Roots[len(s.Roots)-1].ID)
+			return nil
+		})
+		if err == nil && id != "" {
+			e.Approve(ctx, id)
 		}
-		return nil
+		return err
 	}
 	return errors.New("that folder is not there any more")
 }
@@ -202,15 +205,16 @@ func under(d string, ds []string) bool {
 // Approve remembers exactly which folder the owner agreed to, so an empty mount in its place is noticed later.
 func (e *Engine) Approve(ctx context.Context, id string) {
 	e.look(ctx)
-	s := e.Settings()
-	for i := range s.Roots {
-		for _, r := range e.oldRoots() {
-			if r.ID == id && s.Roots[i].ID == id && r.Now != "" {
-				s.Roots[i].Ident = r.Now
+	e.Change(func(s *Settings) error {
+		for i := range s.Roots {
+			for _, r := range e.oldRoots() {
+				if r.ID == id && s.Roots[i].ID == id && r.Now != "" {
+					s.Roots[i].Ident = r.Now
+				}
 			}
 		}
-	}
-	e.SaveSettings(s)
+		return nil
+	})
 }
 
 // Sample is a few file paths as a program says them.

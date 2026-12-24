@@ -755,7 +755,7 @@ func (s *Server) mark(c *call) (any, error) {
 	s.E.Rebuild()
 	if m.Kind == "ask" {
 		x := s.E.Lib().Scope(m.Row)
-		s.E.Tell("ask", "Somebody would like to keep "+m.Name, m.By+" asked for it to stay. "+m.Why, x != nil && x.T != nil && x.T.Priv)
+		s.E.Tell("ask", "Somebody would like to keep "+m.Name, "Open Reclaimarr to answer.", m.By+" asked for it to stay. "+m.Why, x != nil && x.T != nil && x.T.Priv)
 	}
 	return m, nil
 }

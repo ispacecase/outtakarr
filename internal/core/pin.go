@@ -154,7 +154,7 @@ func (e *Engine) checkPins(ctx context.Context) {
 		switch {
 		case !ss[0].Exists && b.At.Add(PinKeep).After(e.Clock().Add(-PinKeep)):
 			if e.putBack(ctx, f, b) == nil {
-				e.Tell("trouble", "A file was put back", "Something deleted "+b.Shown+" after its download was removed. The held copy was put back.", false)
+				e.Tell("trouble", "A file was put back", "Something deleted "+b.Shown+" after its download was removed. The held copy was put back.", "", false)
 			}
 		case ss[0].Exists && ss[0].ID == b.Want && e.Clock().After(b.Expires):
 			e.letGo(ctx, f, b)

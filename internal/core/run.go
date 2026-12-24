@@ -575,7 +575,7 @@ func (e *Engine) finish(ctx context.Context, op *Op) {
 	}
 	if op.Plan.Kind == "cleanup" {
 		t := map[string]string{"done": "Cleanup finished", "partial": "Cleanup stopped part way", "failed": "Cleanup did not run", "unsure": "Cleanup needs your attention"}[op.State]
-		e.Tell("done", t, fmt.Sprintf("%s. Expected back now: %s, waiting in the recycle bin: %s.", what, Bytes(now), Bytes(later)), op.Plan.Hidden)
+		e.Tell("done", t, fmt.Sprintf("%s. Expected back now: %s, waiting in the recycle bin: %s.", what, Bytes(now), Bytes(later)), "", op.Plan.Hidden)
 	}
 }
 

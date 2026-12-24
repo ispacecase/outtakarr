@@ -1,6 +1,6 @@
 // Settings. Every change is saved as it is made; there is no save button to forget.
 import { h, put, api, bytes, many, ago, busy, say, oops, up, sheet, cover, pick, day, when } from './lib.js';
-import { connect, family, familyName } from './connect.js';
+import { connect, family, familyName, order } from './connect.js';
 import { chooser } from './door.js';
 import { filters, another, words } from './filters.js';
 
@@ -16,7 +16,7 @@ export async function settings(main, ctx, arg) {
   const body = h('div', { class: 'panel' });
   put(main, h('div', { class: 'desk' }, h('div', { class: 'wideonly' }, h('h2', {}, 'Settings'), list), h('div', {}, h('a', { class: 'link phoneonly', href: '#/settings' }, 'All settings'), body)));
   const st = ctx.level >= 3 ? await api('settings') : null;
-  const save = async (patch, quiet) => { Object.assign(st.settings, patch); try { await api('settings', st.settings); if (!quiet) say('Saved.'); return true; } catch (e) { oops(e); return false; } };
+  const save = async (patch, quiet) => { Object.assign(st.settings, patch); try { st.settings.rev = (await api('settings', st.settings)).rev; if (!quiet) say('Saved.'); return true; } catch (e) { oops(e); if (e.code === 409) again(); return false; } };
   const again = () => settings(main, ctx, at[0]);
   await panels[at[0]](body, { ctx, st, s: st?.settings, save, again });
 }
@@ -30,7 +30,7 @@ const panels = {
         h('div', { class: 'acts' }, h('button', { class: 'link', onclick: busy(null, async () => { await api('conn', { ...c, off: !c.off }); again(); }) }, c.off ? 'Switch on' : 'Switch off'), h('button', { class: 'btn', onclick: () => connect(c, kinds, again) }, 'Change'))); };
     const fams = Object.groupBy(conns, c => kinds.find(k => k.id === c.kind)?.family || 'extra');
     put(el, h('h1', {}, conns.length ? 'Your programs' : 'No programs yet'), h('p', { class: 'lead' }, 'Everything Reclaimarr knows comes from these. Passwords and keys are locked away on the server and never shown again.'),
-      Object.entries(fams).map(([f, cs]) => sect(familyName(f), h('ul', { class: 'picks' }, cs.map(row)))), sect('Add another', family(kinds, k => connect({ kind: k.id }, kinds, again)), h('div', { class: 'bar' }, h('a', { class: 'btn', href: '#/welcome' }, 'Look for programs again'))));
+      Object.entries(fams).sort(([a], [b]) => order.indexOf(a) - order.indexOf(b)).map(([f, cs]) => sect(familyName(f), h('ul', { class: 'picks' }, cs.map(row)))), sect('Add another', family(kinds, k => connect({ kind: k.id }, kinds, again)), h('div', { class: 'bar' }, h('a', { class: 'btn', href: '#/welcome' }, 'Look for programs again'))));
   },
 
   async folders(el, { st, s, save, again }) {

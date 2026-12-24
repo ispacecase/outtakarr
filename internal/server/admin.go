@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -69,7 +70,9 @@ func (s *Server) conn(c *call) (adapter.Conn, error) {
 	if k.ID != "" && !had {
 		return k, bad("that connection does not exist any more")
 	}
-	k.URL = strings.TrimSpace(k.URL)
+	if k.URL = strings.TrimSpace(k.URL); k.URL != "" && !strings.Contains(k.URL, "://") && !strings.HasPrefix(k.URL, "unix:") {
+		k.URL = guess(k.Kind, k.URL)
+	}
 	if x, err := url.Parse(k.URL); err != nil || x.Host == "" && x.Scheme != "unix" {
 		return k, bad("the address should look like %s", kind.URL)
 	} else if x.User != nil {
@@ -181,9 +184,7 @@ func (s *Server) admin() map[string]route {
 					vs[i].ID = core.NewID()
 				}
 			}
-			x := s.E.Settings()
-			x.Views = vs
-			return vs, s.E.SaveSettings(x)
+			return vs, s.E.Change(func(x *core.Settings) error { x.Views = vs; return nil })
 		}},
 		"GET views": {Viewer, func(c *call) (any, error) { return s.E.Settings().Views, nil }},
 		"POST folders": {Admin, func(c *call) (any, error) { // look around for a folder to add
@@ -320,7 +321,7 @@ func (s *Server) trackers() []string {
 func (s *Server) saveSettings(c *call) (any, error) {
 	old := s.E.Settings()
 	x := old
-	x.Weights = nil // so a removed weight is really gone
+	x.Rev, x.Weights = 0, nil // so a removed weight is really gone
 	if err := c.into(&x); err != nil {
 		return nil, err
 	}
@@ -391,7 +392,15 @@ func (s *Server) saveSettings(c *call) (any, error) {
 	if x.BinDays < 0 || x.BinDays > 3650 || x.SyncMins < 1 || x.SyncMins > 1440 {
 		return nil, bad("days in the recycle bin must be 0 to 3650, and minutes between refreshes 1 to 1440")
 	}
-	if err := s.E.SaveSettings(x); err != nil {
+	err := s.E.Change(func(now *core.Settings) error {
+		if now.Rev != old.Rev || x.Rev != 0 && x.Rev != now.Rev {
+			return fail{409, "these settings were changed somewhere else a moment ago, so this page was reading old ones; look again and repeat your change", nil}
+		}
+		x.Automatic.Stop, x.Views = now.Automatic.Stop, now.Views // these have their own doors, so saving anything else never touches them
+		*now = x
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	moved := false
@@ -404,10 +413,25 @@ func (s *Server) saveSettings(c *call) (any, error) {
 	if moved {
 		go s.E.SyncAll(context.Background())
 	}
-	return ok, nil
+	return map[string]any{"rev": s.E.Settings().Rev}, nil
 }
 
 // match checks whether the paths a program reports can be found in the chosen folders, and if not, what to map.
 func (s *Server) match(k adapter.Conn, sample []string) []core.FolderMatch {
 	return s.E.MatchPaths(k, sample)
+}
+
+// guess fills in how to speak to an address typed without it. A name out on the internet gets https, so that a
+// password never travels in the open just because somebody left out the first part.
+func guess(kind, addr string) string {
+	host, port, _ := strings.Cut(addr, ":")
+	host, _, _ = strings.Cut(host, "/")
+	near := !strings.Contains(host, ".") || net.ParseIP(host) != nil || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".lan")
+	switch {
+	case kind == "rtorrent" && near && port != "" && !strings.Contains(port, "/"):
+		return "scgi://" + addr
+	case near:
+		return "http://" + addr
+	}
+	return "https://" + addr
 }

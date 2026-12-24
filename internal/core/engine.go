@@ -10,6 +10,7 @@ import (
 	"log"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -50,15 +51,16 @@ type Engine struct {
 	lib     *Library
 	busy    map[string]bool
 
-	run    sync.Mutex                                   // one set of changes at a time
-	vote   sync.Mutex                                   // somebody is answering a proposal, or it is about to run
-	Tell   func(kind, title, text string, private bool) // tests listen in here
-	sought sought
+	run     sync.Mutex                                             // one set of changes at a time
+	vote    sync.Mutex                                             // somebody is answering a proposal, or it is about to run
+	Tell    func(kind, title, text, personal string, private bool) // tests listen in here
+	setting sync.Mutex                                             // held while settings change
+	sought  sought
 }
 
 func NewEngine(db *store.DB) (*Engine, error) {
 	e := &Engine{DB: db, Clock: func() time.Time { return time.Now().UTC() }, Make: adapter.New, ads: map[string]adapter.Adapter{}, hosts: map[string]fsx.FS{}, snaps: map[string]*model.Snapshot{}, trouble: map[string]string{}, hold: map[string]*model.Snapshot{}, ours: map[string]int{}, inv: map[string][]fsx.Entry{}, invAt: map[string]time.Time{}, streams: map[string][]model.Stream{}, streamX: map[string]string{}, busy: map[string]bool{}}
-	e.Tell = func(k, t, x string, p bool) { e.tell(k, t, x, "", p, "") }
+	e.Tell = func(k, t, x, who string, p bool) { e.tell(k, t, x, who, p, "") }
 	e.set = Defaults()
 	if db.Dir != "" {
 		e.Covers = filepath.Join(db.Dir, "covers")
@@ -160,7 +162,22 @@ func (e *Engine) Settings() (s Settings) {
 	return s
 }
 
-func (e *Engine) SaveSettings(s Settings) error {
+// SaveSettings replaces all of them.
+func (e *Engine) SaveSettings(x Settings) error {
+	return e.Change(func(s *Settings) error { *s = x; return nil })
+}
+
+// Change is the only way settings change: one at a time, each starting from what the last one left.
+func (e *Engine) Change(f func(s *Settings) error) error {
+	e.setting.Lock()
+	defer e.setting.Unlock()
+	s := e.Settings()
+	s.Roots, s.Keep, s.Seeding, s.Views = slices.Clone(s.Roots), slices.Clone(s.Keep), slices.Clone(s.Seeding), slices.Clone(s.Views)
+	s.Automatic.Rules = slices.Clone(s.Automatic.Rules) // readers still hold the old ones
+	if err := f(&s); err != nil {
+		return err
+	}
+	s.Rev = e.Settings().Rev + 1
 	d := s
 	d.Notify = append([]Destination{}, s.Notify...)
 	for i := range d.Notify {
@@ -473,7 +490,7 @@ func (e *Engine) vanished(c adapter.Conn, prev, now *model.Snapshot) {
 		}
 		e.DB.Put("vanish", v.ID, v)
 		if v.Title != "" {
-			e.Tell("trouble", "A download disappeared", v.Title+" is no longer in "+c.Name+", but it is still in the library.", v.Priv)
+			e.Tell("trouble", "A download disappeared", v.Title+" is no longer in "+c.Name+", but it is still in the library.", "", v.Priv)
 		}
 	}
 }

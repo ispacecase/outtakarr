@@ -51,6 +51,7 @@ type Protect struct {
 }
 
 type Settings struct {
+	Rev       int64              `json:"rev"` // counts changes, so a page that was left open cannot undo newer ones
 	Roots     []fsx.Root         `json:"roots"`
 	People    []Person           `json:"people"`
 	Seeding   []SeedRule         `json:"seeding"`
