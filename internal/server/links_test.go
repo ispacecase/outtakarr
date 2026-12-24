@@ -53,3 +53,14 @@ func TestThePagesForPeople(t *testing.T) {
 		}
 	}
 }
+
+// The logo lives in brand/. The page carries copies, because a program can only take along what is next to it.
+func TestTheLogoIsTheRealOne(t *testing.T) {
+	for a, b := range map[string]string{"reclaimarr-logo.svg": "logo.svg", "reclaimarr-logo-small.svg": "icon.svg"} {
+		x, e1 := os.ReadFile("../../brand/" + a)
+		y, e2 := os.ReadFile("../../web/" + b)
+		if e1 != nil || e2 != nil || string(x) != string(y) {
+			t.Errorf("web/%s is not brand/%s", b, a)
+		}
+	}
+}

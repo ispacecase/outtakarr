@@ -1,4 +1,4 @@
-<img src="web/icon.svg" width="88" alt="">
+<img src="brand/reclaimarr-logo.svg" width="88" alt="">
 
 # Reclaimarr
 
