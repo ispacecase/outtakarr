@@ -123,7 +123,7 @@ Tests are named so they can be run again: `./dev test`, or `LAB=all ./dev go tes
 | Keyboard only | Real key presses in Chrome: pick, look over, clean up, undo |
 | Demo that cannot touch real files | Real, browser |
 
-## docs/checks.md
+## checks.md
 
 | Situation | Shown by |
 |---|---|

@@ -1,4 +1,4 @@
-"""Tries to break docs/safety.md on the real program, with made-up files in a folder of its own that it removes again.
+"""Tries to break notes/safety.md on the real program, with made-up files in a folder of its own that it removes again.
 
     ./dev build && python3 lab/attack.py
 """

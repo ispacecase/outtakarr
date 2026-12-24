@@ -1,14 +1,13 @@
 # Adding a service Reclaimarr does not know
 
-There are three ways, from least work to most. None of them needs a change to the rest of the app, because every service is turned into the same few shapes before anything is decided.
+If a program is not in the list, there are two ways to connect it.
 
 | You have | Use |
 |---|---|
 | A list you can export, such as watch history | **Import a file** |
 | A program with some way to ask it things | **A bridge**: a small script that answers with one document |
-| A program many people use | **An adapter**: one Go file in this project |
 
-Reclaimarr treats what a file or bridge says as information. It can protect things and show who watched what. It cannot invent a title: a line about something you do not have is left out.
+Reclaimarr treats what a file or bridge says as information. It can protect things and show who watched what. A line about something you do not have is left out.
 
 ## Import a file
 
@@ -77,7 +76,7 @@ A bridge is anything that answers a web request with this document. Add it with 
 Rules that keep it safe:
 
 - `product` is required. A document without it is an error, never an empty program.
-- **Leave out what you do not know.** No `ratio` means unknown, and unknown is never good enough to remove something. Writing 0 when you mean “no idea” would be a lie the app believes.
+- **Leave out what you do not know.** No `ratio` means unknown, and unknown is never good enough to remove something. Writing 0 when you mean “no idea” would be believed.
 - Send everything every time. What was in the last answer and is missing from this one counts as gone.
 - `filesKnown` may only be true if `files` is the complete list. Otherwise everything under `dir` is left alone.
 - Every id is unique. A misspelled name is an error, so a fact never goes missing quietly.
@@ -90,14 +89,4 @@ Rules that keep it safe:
 
 Answer 200 only once it is done. Reclaimarr asks for the document again to make sure.
 
-## An adapter
-
-One Go file in [internal/adapter](../internal/adapter), which registers itself. [seerr.go](../internal/adapter/seerr.go) is a small one that only reads, [transmission.go](../internal/adapter/transmission.go) a complete one for a torrent program.
-
-1. Call `reg(Kind{...})` in `init`. That gives it a name, the fields the connect screen asks for and a hint about where to find them. No screen has to change.
-2. Write `Probe`, which signs in and says what it found, and `Fetch`, which returns a **complete** picture or an error. If page two of five fails, the answer is an error.
-3. If it can change things, add the methods of `Downloads`, `Manager` or `Player` from [adapter.go](../internal/adapter/adapter.go). Whatever is missing simply is not offered.
-4. Put `need:"yes"` behind every field without which an answer means nothing. An answer that lacks it is then refused, and `null` where a list belongs is too.
-5. Return `Unsure` when a change may or may not have happened. The app then looks, and does not try again blindly.
-
-Prove it with the real program with something in it: `lab/lab.py` runs programs in throwaway containers, and `LAB=yours ./dev go test ./internal/adapter -run LabFaults -v` puts a saboteur in front of it that spoils one answer at a time. The picture has to come out complete or not at all.
+If many people use the program, you can also [ask for it](https://github.com/ispacecase/reclaimarr/issues) or [help build it in](../CONTRIBUTING.md#adding-a-program).

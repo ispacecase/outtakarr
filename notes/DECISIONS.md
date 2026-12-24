@@ -58,7 +58,7 @@ Newest at the bottom of each section. Says what was chosen, why, and what failed
 
 ## Installing
 - **One file for one user.** systemd's user service if it is there and allowed, cron if not, and an honest sentence if neither. The download is checked before it runs.
-- The README is for people who use it. The brief it used to be is docs/the-brief.md.
+- **Two doors.** README, CONTRIBUTING and docs/ are for people who found the project; notes/ is for us. The first never points to the second. The full safety rules moved here unchanged as notes/safety.md, and docs/safety.md says them in plain words. License: GPL-3.0, Cody's choice.
 - **Guides are run, not read.** TestTheGuidesAreTrue does what docs/api.md and docs/adding-a-service.md say. The web server examples in docs/setup.md were run behind real nginx, Caddy and Apache.
 
 ## The screens

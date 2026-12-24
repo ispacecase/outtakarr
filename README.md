@@ -2,77 +2,78 @@
 
 **See what fills your drives, and safely get the space back.**
 
-You delete a torrent and nothing happens to your free space, because the film in your Plex folder is the same data under a second name. Radarr still wants the film, so it downloads it again.
+You delete a torrent, and your free space stays the same. The film in your Plex folder is the same data under a second name, so nothing was really removed. Then Radarr notices the download is gone and fetches it again.
 
-Reclaimarr knows how those pieces hang together. It puts everything you have on one shelf, with who watched it, how well it has seeded and how much room it *really* gives back. Pick what can go, look at exactly what will happen, and delete it once: the torrent, the download, the library copy and the manager's entry.
+Reclaimarr shows you everything you have on one shelf: who watched it, how much it has been shared, and how much room you would really get back. Pick what can go, look over what will happen, and delete it once. It is then gone everywhere: the torrent, the download, the copy in your library, and the list in Radarr or Sonarr that would bring it back.
 
-![The shelf, with a bookend you push to make room](docs/pictures/shelf.png)
+![Your collection as a shelf of posters. Push the bookend along it to choose what goes](docs/pictures/shelf.png)
 
 ## Install
 
-On the Linux machine or seedbox that has your media, as your normal user:
+On the Linux server or seedbox that holds your media, signed in as yourself:
 
 ```sh
 curl -fsSL https://github.com/ispacecase/reclaimarr/releases/latest/download/install.sh | sh
 ```
 
-No root, no Docker, nothing to compile. It starts right away and prints the address to open and a code for making your account. Setup then walks you through the rest. It only reads; nothing is ever deleted to test something.
+You do not need to be root, and you do not need Docker. It prints an address to open and a code for making your account.
 
-Want to look first? This shows it on a made-up drive and touches nothing real:
+To see it first on a made-up collection, without touching anything of yours:
 
 ```sh
 curl -fsSL https://github.com/ispacecase/reclaimarr/releases/latest/download/install.sh | sh -s -- demo
 ```
 
-**[Setup for a seedbox, a home server or a server far away](docs/setup.md)**
-
-## What it works with
-
-- **Downloads:** qBittorrent, Transmission, Deluge, rTorrent, ruTorrent, µTorrent, BiglyBT, SABnzbd, NZBGet
-- **Managers:** Radarr, Sonarr, Lidarr, Readarr, Whisparr 2 and 3
-- **Media servers:** Plex, Jellyfin, Emby
-- **Requests and history:** Seerr, Overseerr, Jellyseerr, Tautulli, Jellystat
-- **Anything else:** [a file you export, or a small bridge](docs/adding-a-service.md)
-
-Use one or all of them, and more than one of each. None is required; a torrent program alone is enough to start.
+[More about setting it up](docs/setup.md)
 
 ## What it does
 
-- **The shelf.** Your collection by its own posters. Push the bookend until enough room is free, and take back anything you want to keep.
-- **One honest number.** A file with three names counts once, and only when its last name goes. What nobody can promise is called unsure.
-- **Things people love stay.** Favorites, half-watched shows, open requests, rules you set, and torrents that still have to seed.
-- **A recycle bin** that puts back the files, the torrent and the manager's entry together.
-- **Smaller versions.** Swap a huge film for a smaller one. The old file waits until the new one has arrived and played.
-- **Loose ends.** Downloads nobody claims, the same film twice, imports that got stuck, titles that keep coming back.
-- **Automatic cleanup, if you want it.** It starts as suggestions only. You set the limits, everyone gets to object, and there is one button that stops it all.
-- **For a household.** Others can sign in, see what is leaving soon and say “keep this”.
+- **Tells you the real number.** A film that is stored under three names is counted once, and its space only counts when the last name goes.
+- **Keeps what people care about.** Favorites, half-watched shows, open requests, torrents that still have to be shared, and any rule you add.
+- **Has a recycle bin.** If you change your mind, it puts back the files, the torrent, and the entry in Radarr or Sonarr together.
+- **Finds smaller versions.** Trade a huge film for a smaller one. The old file is kept until the new one has arrived and plays.
+- **Finds what was left behind.** Downloads that belong to nothing, the same film twice, and titles that keep coming back.
+- **Cleans up by itself, if you want.** It starts by only suggesting. You set the limits, and anyone in the house can object.
+- **Is for the whole household.** Others can sign in, see what is leaving soon, and ask to keep it.
 
 | | |
 |---|---|
-| ![What will happen, before it happens](docs/pictures/review.png) | ![One title and everything tied to it](docs/pictures/title.png) |
+| ![Everything that will happen, shown before it happens](docs/pictures/review.png) | ![One film, and everything that is tied to it](docs/pictures/title.png) |
+
+## What it works with
+
+- **Torrents and Usenet:** qBittorrent, Transmission, Deluge, rTorrent, ruTorrent, µTorrent, BiglyBT, SABnzbd, NZBGet
+- **Collection managers:** Radarr, Sonarr, Lidarr, Readarr, Whisparr
+- **Media servers:** Plex, Jellyfin, Emby
+- **Requests and watch history:** Seerr, Overseerr, Jellyseerr, Tautulli, Jellystat
+- **Something else?** [You can still connect it](docs/adding-a-service.md)
+
+You do not need all of these. One of them is enough to start, and you can have more than one of each.
 
 ## Is it safe?
 
-It deletes files, so this got the most work. [The rules](docs/safety.md) are short, and tests try to break each of them:
+It deletes files, so it is careful with them. [How it keeps your files safe](docs/safety.md) has the details. In short:
 
-- Nothing happens without a preview, and every step is checked again right before it runs. If anything changed, it stops and shows you the new picture.
-- It can only reach the folders you chose. Links that lead outside are never followed.
-- What it does not know, it does not assume. Unknown is never a reason to delete.
-- If it crashes halfway, it finds out what really happened before doing anything else.
-- No account, no statistics, no cloud. Nothing leaves your server unless you turn on notices or streaming lookups yourself.
+- Nothing is deleted until you have seen exactly what will happen and said yes. If something changes in between, it stops and asks again.
+- It only touches the folders you choose.
+- When it is not sure about something, it leaves it alone and tells you.
+- If the power goes out halfway, it checks what really happened before it goes on.
+- It has no account to sign up for and collects nothing about you.
 
 ## Everyday commands
 
 | | |
 |---|---|
-| `reclaimarr status` | is it running, and where |
-| `reclaimarr stop`, `start` | also after a restart |
-| `reclaimarr update` | the newest version, with your settings |
-| `reclaimarr backup`, `restore` | everything in one file |
-| `reclaimarr uninstall` | your media is not touched |
+| `reclaimarr status` | is it running, and how to open it |
+| `reclaimarr stop` and `start` | turn it off and on |
+| `reclaimarr update` | get the newest version and keep your settings |
+| `reclaimarr backup` and `restore` | save everything to one file, or bring it back |
+| `reclaimarr uninstall` | remove it; your media stays where it is |
 
-## More
+## Getting help
 
-[Setup](docs/setup.md), [Adding a service](docs/adding-a-service.md), [Using it from other tools](docs/api.md), [Safety rules](docs/safety.md)
+[When something does not work](docs/setup.md#when-something-does-not-work) covers the common problems. For anything else, [open an issue](https://github.com/ispacecase/reclaimarr/issues) and say what you expected and what happened. Leave out passwords and keys.
 
-Building on it? Start with [what the app should do](docs/what-it-does.md), [the brief it grew from](docs/the-brief.md), [decisions](DECISIONS.md) and [where things stand](STATUS.md). `./dev build` needs only Docker.
+You can also [use it from your own scripts](docs/api.md).
+
+Reclaimarr is free software under the [GPL-3.0 license](LICENSE).

@@ -34,9 +34,9 @@ You also have creative freedom over what the product is. This brief is where it 
 
 | File | How to use it |
 |---|---|
-| [docs/what-it-does.md](what-it-does.md) | Everything the finished app should be able to do. It says what, not how. |
-| [docs/safety.md](safety.md) | Rules for deleting, restoring and counting space. **These are firm.** This app deletes people's files. |
-| [docs/services.md](services.md) | Research notes on each service's API. Leads to check, not a build order. |
-| [docs/checks.md](checks.md) | Situations the app must get right, with expected answers for [the sample data](../fixtures/demo.json). |
+| [what-it-does.md](what-it-does.md) | Everything the finished app should be able to do. It says what, not how. |
+| [safety.md](safety.md) | Rules for deleting, restoring and counting space. **These are firm.** This app deletes people's files. |
+| [services.md](services.md) | Research notes on each service's API. Leads to check, not a build order. |
+| [checks.md](checks.md) | Situations the app must get right, with expected answers for [the sample data](../fixtures/demo.json). |
 
 The sample titles, policies and numbers are made up.

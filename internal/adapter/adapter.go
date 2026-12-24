@@ -1,5 +1,5 @@
 // Package adapter talks to other programs. Each file translates one family of services into the shapes in
-// package model. Adding a service means adding one file and one line in the Kinds table; see docs/adding-a-service.md.
+// package model. Adding a service means adding one file and one line in the Kinds table; see CONTRIBUTING.md.
 package adapter
 
 import (

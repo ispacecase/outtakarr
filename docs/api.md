@@ -2,7 +2,7 @@
 
 Everything the page does goes through the same addresses, so another tool can do it too.
 
-**Make a key** in Settings, Accounts, under “Keys for other tools”. It can never do more than the person who made it, and it stops working when you remove it. Send it as `Authorization: Bearer rcl_...`. If Reclaimarr sits under a path, that path goes in front of `/api`.
+**Make a key** in Settings, People, under “Keys for other tools”. It can never do more than the person who made it, and it stops working when you remove it. Send it as `Authorization: Bearer rcl_...`. If Reclaimarr sits under a path, that path goes in front of `/api`.
 
 Roles: a **viewer** looks and marks things to keep. An **operator** also previews and cleans up. An **admin** also changes settings.
 
@@ -50,7 +50,11 @@ curl -s http://127.0.0.1:8787/api/run -H "Authorization: Bearer $TOKEN" -d '{"pl
 | `copies` | any of download, library, other |
 | `forever` | false uses the recycle bin |
 | `manager` | leave, unmonitor, remove |
-| `block` | keep it from being added again |
+| `block` | true keeps it from being added again |
+| `refresh` | true tells the media server to look again |
+| `own` | other choices for some of the rows: `{"a row": {"jobs": "keep", ...}}`. A row in it needs all of its choices |
+
+`GET /api/me` gives the choices this server usually starts from, in `how`. They are never filled in for you: a preview does what it is told.
 
 The preview has an `id`, its `steps`, and `blocks`: reasons it cannot run. In `totals`, `now` is the bytes that come back at once, `later` is what comes back when the recycle bin lets go, and `unsure` is what nobody can promise; `pools` has the same for each drive. A plan works once, for the person who asked, for a short while. If anything changed in between, the answer is 409 with a fresh plan and nothing was touched.
 
