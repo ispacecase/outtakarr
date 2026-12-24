@@ -43,10 +43,11 @@ func TestImportedTable(t *testing.T) {
 		"title,type\nX,banana":                  "line 2: type",
 		"title,type\nX,download":                "needs the path",
 		"title,type\nX,request":                 "needs a tmdb",
-		"[1]":                                   "starts with {",
-		`{"itmes":[]}`:                          "unknown field",
-		`{"items":[{"kind":"movie"}]}`:          "no id of its own",
-		`{"items":[{"id":"1","kind":"film"}]}`:  "kind “film”",
+		"title,type,tmdb,status\nX,request,1,maybe": "status “maybe”",
+		"[1]":                                  "starts with {",
+		`{"itmes":[]}`:                         "unknown field",
+		`{"items":[{"kind":"movie"}]}`:         "no id of its own",
+		`{"items":[{"id":"1","kind":"film"}]}`: "kind “film”",
 		`{"items":[{"id":"1","kind":"movie","watch":{"zed":{"played":true}}}]}`: "“zed”",
 	} {
 		if _, err := (imported{Conn{Secret: map[string]string{"file": in}}}).Fetch(bg, nil); err == nil || !strings.Contains(err.Error(), want) {

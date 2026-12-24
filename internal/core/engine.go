@@ -304,6 +304,12 @@ func family(kind string) string {
 	return "extra"
 }
 
+// holds: this kind of program can have downloads, so while it is silent there may be one nobody sees.
+func holds(kind string) bool {
+	k := adapter.Find(kind)
+	return k != nil && (k.Family == "downloads" || k.Holds)
+}
+
 func (e *Engine) world() *World {
 	marks, _ := store.All[Mark](e.DB, "mark")
 	ends := map[string]time.Time{}
@@ -319,9 +325,15 @@ func (e *Engine) world() *World {
 			pins[pinKey(b.Host, b.Want)]++
 		}
 	}
+	swapping := map[string]bool{}
+	for _, x := range e.Swaps() {
+		if x.busy() && len(x.Row) > 2 {
+			swapping[strings.Split(x.Row[2:], sep)[0]] = true
+		}
+	}
 	e.mu.RLock()
 	defer e.mu.RUnlock()
-	w := &World{Now: e.Clock(), Set: e.set, Roots: e.roots, Inv: map[string][]fsx.Entry{}, InvAt: e.invAt, Streams: map[string][]model.Stream{}, StreamX: map[string]string{}, Marks: marks, Ends: ends, Locks: locks, Pins: pins, Paid: paid}
+	w := &World{Swapping: swapping, Now: e.Clock(), Set: e.set, Roots: e.roots, Inv: map[string][]fsx.Entry{}, InvAt: e.invAt, Streams: map[string][]model.Stream{}, StreamX: map[string]string{}, Marks: marks, Ends: ends, Locks: locks, Pins: pins, Paid: paid}
 	for k, v := range e.inv {
 		w.Inv[k] = v
 	}
@@ -336,7 +348,7 @@ func (e *Engine) world() *World {
 			continue
 		}
 		f := family(c.Kind)
-		w.Sources = append(w.Sources, &Source{ID: c.ID, Kind: c.Kind, Name: c.Name, Family: f, Host: c.Host, Mappings: c.Mappings, Optional: f == "extra" || f == "requests", Trouble: e.trouble[c.ID], Snap: e.snaps[c.ID]})
+		w.Sources = append(w.Sources, &Source{ID: c.ID, Kind: c.Kind, Name: c.Name, Family: f, Host: c.Host, Mappings: c.Mappings, Holds: holds(c.Kind), Optional: f == "extra" || f == "requests", Trouble: e.trouble[c.ID], Snap: e.snaps[c.ID]})
 	}
 	return w
 }
@@ -699,7 +711,15 @@ func (e *Engine) fresh(ctx context.Context, rows []string) *Library {
 				}
 				n.Items = append([]model.Item{}, snap.Items...)
 				for i := range n.Items {
-					if x, ok := by[n.Items[i].ID]; ok {
+					if x, ok := by[n.Items[i].ID]; ok { // what it is does not change; a short answer must not make it less known
+						o := n.Items[i]
+						x.Kind, x.Section = o.Kind, o.Section
+						if len(x.IDs) == 0 {
+							x.IDs = o.IDs
+						}
+						if len(x.ShowIDs) == 0 {
+							x.ShowIDs = o.ShowIDs
+						}
 						n.Items[i] = x
 					}
 				}
@@ -853,8 +873,8 @@ func (e *Engine) again(ctx context.Context, p *Plan) (*Plan, error) {
 		return e.binPlan(ctx, p.Kind, p.Choice)
 	case "join":
 		return e.joinPlan(ctx, p.Choice.Rows)
-	case "replace":
-		return e.replacePlan(ctx, p.Choice)
+	case "replace", "place", "unreplace":
+		return e.swapPlan(ctx, p.Kind, p.Choice)
 	}
 	return e.fresh(ctx, p.Choice.Rows).Plan(p.Choice), nil
 }

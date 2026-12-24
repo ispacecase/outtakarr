@@ -22,7 +22,7 @@ import (
 // docs/adding-a-service.md describes it.
 
 func init() {
-	reg(Kind{ID: "bridge", Name: "Bridge", Family: "extra", Fields: []string{"apiKey"}, URL: "http://localhost:9000", Hint: "For a program Reclaimarr does not know: the address of a small bridge that describes it. The guide for adding a service explains the format.", New: func(c Conn) Adapter {
+	reg(Kind{ID: "bridge", Name: "Bridge", Family: "extra", Holds: true, Fields: []string{"apiKey"}, URL: "http://localhost:9000", Hint: "For a program Reclaimarr does not know: the address of a small bridge that describes it. The guide for adding a service explains the format.", New: func(c Conn) Adapter {
 		x := newClient(c)
 		x.auth = func(r *http.Request) {
 			if k := c.Secret["apiKey"]; k != "" {
@@ -31,7 +31,7 @@ func init() {
 		}
 		return &bridge{x}
 	}})
-	reg(Kind{ID: "file", Name: "Import a file", Family: "extra", Fields: []string{"file"}, Hint: "A CSV or JSON file with watch history, downloads or requests from a program Reclaimarr does not know. It is only read. Bring a newer file whenever you like.", New: func(c Conn) Adapter { return imported{c} }})
+	reg(Kind{ID: "file", Name: "Import a file", Family: "extra", Holds: true, Fields: []string{"file"}, Hint: "A CSV or JSON file with watch history, downloads or requests from a program Reclaimarr does not know. It is only read. Bring a newer file whenever you like.", New: func(c Conn) Adapter { return imported{c} }})
 }
 
 type document struct {
@@ -94,12 +94,19 @@ func (d *document) snapshot(conn string) (*model.Snapshot, error) {
 		s.Requests[i].Conn = conn
 		check("request", i, s.Requests[i].ID)
 		kind("request", i, s.Requests[i].Kind)
+		if st := states[strings.ToLower(s.Requests[i].Status)]; st != "" {
+			s.Requests[i].Status = st
+		} else if bad == nil { // a word nobody knows must not quietly end what a request protects
+			bad = fmt.Errorf("request number %d has the status “%s”; use pending, approved, available, declined or failed", i+1, s.Requests[i].Status)
+		}
 	}
 	if !s.ReadOnly {
 		s.Unproven = "a bridge cannot prove that it keeps the files"
 	}
 	return s, bad
 }
+
+var states = map[string]string{"": "approved", "pending": "pending", "waiting": "pending", "requested": "pending", "approved": "approved", "processing": "approved", "available": "available", "completed": "available", "done": "available", "declined": "declined", "denied": "declined", "rejected": "declined", "failed": "failed"}
 
 func (d *document) notes() []string {
 	return []string{fmt.Sprintf("It describes %d downloads, %d titles, %d people and %d requests.", len(d.Jobs), len(d.Items), len(d.Users), len(d.Requests))}
@@ -375,10 +382,7 @@ func table(b []byte) (*document, error) {
 			if len(ids) == 0 {
 				return nil, fmt.Errorf("line %d: a request needs a tmdb, imdb or tvdb number", n)
 			}
-			q := model.Request{ID: id, Kind: kind, IDs: ids, Title: g("title"), User: user, Name: user, Status: strings.ToLower(g("state")), At: when}
-			if q.Status == "" {
-				q.Status = "approved"
-			}
+			q := model.Request{ID: id, Kind: kind, IDs: ids, Title: g("title"), User: user, Name: user, Status: g("state"), At: when}
 			if season != nil {
 				q.Groups = []string{fmt.Sprintf("Season %.0f", *season)}
 			}

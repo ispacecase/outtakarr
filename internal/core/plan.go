@@ -24,6 +24,7 @@ type Choice struct {
 	Manager string   `json:"manager"` // leave, unmonitor, remove
 	Block   bool     `json:"block"`   // keep it from being added again
 	Refresh bool     `json:"refresh"`
+	Get     string   `json:"get,omitempty"` // the one release that takes its place
 }
 
 type Step struct {
@@ -170,6 +171,9 @@ func (x *planner) build() {
 		}
 		seen[s.id()] = true
 		scopes = append(scopes, s)
+		if s.T != nil && l.W.Swapping[s.T.Key] {
+			x.block("busy", r, s.T.Name, "A smaller version of it is on its way.", "Wait for that, or put it back to how it was first.")
+		}
 		if s.T != nil && s.Job == nil {
 			x.ts = addT(x.ts, s.T)
 			if x.units[s.T] == nil {
@@ -279,7 +283,7 @@ func (x *planner) guard(s *Scope, files bool) {
 			}
 		}
 		for _, d := range l.W.Sources { // a cross-seed could be hiding in a program that is not answering
-			if (d.Family == "downloads" || d.Snap != nil && len(d.Snap.Jobs) > 0) && sameHost(d.Host, s) {
+			if d.Holds && sameHost(d.Host, s) {
 				x.fresh(d.ID, s.Row, name, false)
 			}
 		}
@@ -292,7 +296,9 @@ func (x *planner) guard(s *Scope, files bool) {
 }
 
 // hidden: a download that has data but does not say where. A magnet still waiting for its details has none yet.
-func hidden(j *JobN) bool { return !j.Usenet && !j.FilesKnown && (j.Size > 0 || j.Complete) }
+func hidden(j *JobN) bool {
+	return !j.FilesKnown && (j.Size > 0 || j.Complete) && (!j.Usenet || j.Src != nil && j.Src.Family == "extra")
+}
 
 func (x *planner) couldUse(j *JobN, src *Source, s *Scope) bool {
 	dir, ok := model.Translate(src.Mappings, j.Dir)

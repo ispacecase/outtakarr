@@ -74,6 +74,23 @@ type MFile struct {
 	AddedAt    *time.Time `json:"addedAt,omitempty"`
 }
 
+// Release is one version a manager could download.
+type Release struct {
+	Conn       string   `json:"conn"`
+	ID         string   `json:"id"`
+	Indexer    int      `json:"indexer"`
+	From       string   `json:"from,omitempty"` // the indexer's name
+	Title      string   `json:"title"`
+	Size       int64    `json:"size"`
+	Quality    string   `json:"quality,omitempty"`
+	Resolution int      `json:"resolution,omitempty"`
+	Edition    string   `json:"edition,omitempty"`
+	Langs      []string `json:"langs,omitempty"`
+	Usenet     bool     `json:"usenet,omitempty"`
+	Seeders    *int     `json:"seeders,omitempty"`
+	Doubt      string   `json:"doubt,omitempty"` // why the manager would think twice
+}
+
 // Title is one entry in a manager.
 type Title struct {
 	Conn      string            `json:"conn"`
@@ -169,6 +186,7 @@ type Play struct {
 }
 
 type QueueItem struct {
+	Left       int64    `json:"left,omitempty"` // bytes still to come
 	Conn       string   `json:"conn"`
 	ID         string   `json:"id"`
 	TitleID    string   `json:"titleId"`

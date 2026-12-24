@@ -71,6 +71,9 @@ type World struct {
 	Refuses  bool
 	Unproven string // the download program cannot promise to keep files
 	Eats     bool   // and in fact deletes them
+	Coming   []model.QueueItem
+	Offers   map[string]model.Release // by download
+	Poor     bool                     // what arrives lacks a language
 }
 
 // Shown lists every file outside the recycle bin, for comparing before and after.
@@ -541,9 +544,6 @@ func (s mg) PutBack(_ context.Context, raw []byte) (string, error) {
 	return t.ID, err
 }
 
-func (s mg) Replace(context.Context, model.Title, []string, int) error { return nil }
-func (s mg) Queue(context.Context) ([]model.QueueItem, error)          { return nil, s.up() }
-
 func (s pl) Streams(context.Context) ([]model.Stream, error) {
 	s.w.mu.Lock()
 	defer s.w.mu.Unlock()
@@ -583,7 +583,7 @@ func New(raw []byte) (*core.Engine, *World, error) {
 	if err := json.Unmarshal(raw, &d); err != nil {
 		return nil, nil, err
 	}
-	w := &World{Now: d.Clock, Blocked: map[string]bool{}, Fail: map[string]error{}, After: map[string]error{}, Down: map[string]error{}}
+	w := &World{Now: d.Clock, Blocked: map[string]bool{}, Offers: map[string]model.Release{}, Fail: map[string]error{}, After: map[string]error{}, Down: map[string]error{}}
 	w.Disk = &Disk{w: w, Files: map[string]*inode{}, Free: map[string]int64{"A": 14 * GiB, "B": 60 * GiB}, Total: map[string]int64{"A": 100 * GiB, "B": 100 * GiB}}
 	for i, u := range d.Policy.Viewers {
 		w.UsersL = append(w.UsersL, model.User{Conn: "plex-demo", ID: u, Name: []string{"Ada", "Ben", "Cleo", "Dev"}[i%4]})

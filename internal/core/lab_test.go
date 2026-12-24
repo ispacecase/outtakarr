@@ -399,3 +399,94 @@ func TestLabEverybody(t *testing.T) {
 		t.Fatal("still listed somewhere")
 	}
 }
+
+// TestLabSwap replaces big files with smaller ones through real managers, real downloads and a real media server,
+// then puts one of them back.
+func TestLabSwap(t *testing.T) {
+	x := newLabT(t, "qbittorrent", "radarr", "sonarr", "jellyfin")
+	ctx := context.Background()
+	for _, c := range []struct{ name, part, get string }{{"Night of the Living Dead", "", "SMALL"}, {"The Lucy Show", "Season 1", "SMALL"}} {
+		row := x.find(c.name).Key
+		if c.part != "" {
+			row = "g:" + row[2:] + sep + c.part
+		}
+		if s := x.e.Lib().Scope(row); s == nil {
+			t.Fatal("no scope", row)
+		}
+		before := x.names()
+		o, err := x.e.Smaller(ctx, row)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var pick *model.Release
+		for i := range o.Releases {
+			if strings.Contains(o.Releases[i].Title, c.get) {
+				pick = &o.Releases[i]
+			}
+		}
+		if pick == nil {
+			t.Fatalf("no smaller one: %+v", o)
+		}
+		t.Logf("%s: has %s in %d files, %s offers %s (%s)", c.name, Bytes(o.Size), len(o.Have), o.In, pick.Title, Bytes(pick.Size))
+		run := func(kind string, ch Choice) *Op {
+			p, err := x.e.PreviewSwap(ctx, "me", kind, ch)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(p.Blocks) > 0 {
+				t.Fatalf("%+v", p.Blocks)
+			}
+			for _, s := range p.Steps {
+				t.Log("  ", s.Text)
+			}
+			op, err := x.e.Run(ctx, "me", p.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			x.e.idle()
+			got, _ := x.e.Op(op.ID)
+			if got.State != "done" {
+				t.Fatalf("%s: %+v", got.State, got.Steps)
+			}
+			return got
+		}
+		run("replace", Choice{Rows: []string{row}, Get: offerKey(*pick)})
+		start := time.Now()
+		var s Swap
+		for s = x.e.Swaps()[0]; s.busy() && time.Since(start) < 5*time.Minute; s = x.e.Swaps()[0] {
+			time.Sleep(3 * time.Second)
+			s.Looked = time.Time{}
+			x.e.DB.Put("swap", s.ID, s)
+			x.e.Follow(ctx)
+		}
+		t.Logf("after %s: %s. %s", time.Since(start).Round(time.Second), s.State, s.Note)
+		if s.State != "ready" {
+			t.Fatal("not ready")
+		}
+		for _, f := range s.New {
+			if !strings.Contains(f.Path, "SMALL") {
+				t.Fatal(f)
+			}
+		}
+		run("unreplace", Choice{Rows: []string{s.ID}})
+		x.sync()
+		if now := x.names(); now != before {
+			t.Fatalf("not as it was:\n%s\n---\n%s", before, now)
+		}
+		if ref := x.e.Lib().Scope(row).T.Refs[0]; len(ref.Files) == 0 || strings.Contains(ref.Files[0].Path, "SMALL") {
+			t.Fatalf("the manager does not have the old file again: %+v", ref.Files)
+		}
+	}
+}
+
+// names lists every file in the library folder.
+func (x *labT) names() string {
+	var out []string
+	filepath.Walk(x.media+"/library", func(p string, i os.FileInfo, err error) error {
+		if err == nil && !i.IsDir() && !strings.Contains(p, fsx.BinDir) && strings.HasSuffix(p, ".mkv") {
+			out = append(out, p+" "+Bytes(i.Size()))
+		}
+		return nil
+	})
+	return strings.Join(out, "\n")
+}

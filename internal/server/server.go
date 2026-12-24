@@ -592,6 +592,23 @@ func (s *Server) routes() map[string]route {
 			}
 			return s.planShow(p), nil
 		}},
+		"GET slim":        {Operator, func(c *call) (any, error) { return s.E.Slim(), nil }},
+		"GET slim/offers": {Operator, func(c *call) (any, error) { return s.E.Smaller(c.Context(), c.URL.Query().Get("row")) }},
+		"POST preview/swap": {Operator, func(c *call) (any, error) { // back undoes a swap from wherever it has got to
+			var x struct{ Row, Get, Back string }
+			if err := c.into(&x); err != nil {
+				return nil, err
+			}
+			kind, ch := "replace", core.Choice{Rows: []string{x.Row}, Get: x.Get}
+			if x.Back != "" {
+				kind, ch = "unreplace", core.Choice{Rows: []string{x.Back}}
+			}
+			p, err := s.E.PreviewSwap(c.Context(), c.Who.Name, kind, ch)
+			if err != nil {
+				return nil, err
+			}
+			return s.planShow(p), nil
+		}},
 		"POST preview/join": {Operator, func(c *call) (any, error) {
 			var x struct{ Pairs [][2]string }
 			if err := c.into(&x); err != nil {

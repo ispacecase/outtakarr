@@ -70,6 +70,9 @@ def tv():
         n = f"{show}.S{s:02d}.1080p.WEB-DL.x264-LAB"
         for e in range(1, eps + 1): video(f"{SEED}/{n}/{show}.S{s:02d}E{e:02d}.1080p.WEB-DL.x264-LAB.mkv", mins, 1080)
         torrent(n, 5000)
+    n = "The.Lucy.Show.S01.720p.WEB-DL.x264-SMALL"
+    for e in (1, 2): video(f"{SEED}/{n}/The.Lucy.Show.S01E{e:02d}.720p.WEB-DL.x264-SMALL.mkv", 25, 720, kbps=16)
+    torrent(n, 5000)
     n = "One.Step.Beyond.S02E01E02.1080p.WEB-DL.x264-LAB"; video(f"{SEED}/{n}/{n}.mkv", 50, 1080); torrent(n, 5000)
     n = "The.Lucy.Show.S02E01.1080p.WEB-DL.x264-LAB"; video(f"{SEED}/{n}/{n}.mkv", 25, 1080); nzb(n, 5000)
 def usenet():

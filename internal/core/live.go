@@ -19,6 +19,7 @@ func (e *Engine) Live(ctx context.Context) {
 			e.Expire(ctx)
 			e.DB.Prune("plan", e.Clock().Add(-24*time.Hour))
 		}
+		e.Follow(ctx)
 		e.Automate(ctx)
 	})
 }

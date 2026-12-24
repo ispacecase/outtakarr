@@ -254,12 +254,30 @@ func (e *Engine) do(ctx context.Context, op *Op, s *Step) error {
 				return x.Rescan(ctx, s.Target)
 			case "askfile":
 				return x.RemoveFile(ctx, s.Target)
-			case "replace":
-				t, err := x.Title(ctx, s.Target)
-				if err != nil || t == nil {
-					return fmt.Errorf("the title could not be read: %v", err)
+			case "grab", "place":
+				w, ok := a.(adapter.Swapper)
+				if !ok {
+					return adapter.ErrUnsupported
 				}
-				return x.Replace(ctx, *t, s.Units, int(s.Alloc))
+				if s.Kind == "grab" {
+					var r model.Release
+					if err := e.DB.Get("offer", s.Dest, &r); err != nil {
+						return errors.New("that version is no longer on the list")
+					}
+					if err := w.Grab(ctx, r); err != nil {
+						return err
+					}
+					s.IDs = map[string]string{"sent": "yes"} // it said yes; the queue may take a minute to show it
+					return nil
+				}
+				t, err := x.Title(ctx, s.Target)
+				if err != nil {
+					return err
+				}
+				if t == nil {
+					return errors.New("the title is no longer there")
+				}
+				return w.Place(ctx, *t, s.Dest, s.Units)
 			}
 		case adapter.Player:
 			if s.Kind == "refresh" {
@@ -428,8 +446,39 @@ func (e *Engine) check(ctx context.Context, op *Op, s *Step) (bool, error) {
 				return t == nil, nil
 			case "readd":
 				return t != nil, nil
-			case "replace":
-				return t != nil && t.ProfileID == int(s.Alloc), nil
+			case "grab":
+				if s.IDs["sent"] == "yes" {
+					return true, nil
+				}
+				q, err := x.Queue(ctx)
+				for _, i := range q {
+					if i.TitleID == s.Target && i.Name == s.Name {
+						return true, err
+					}
+				}
+				return false, err
+			case "place": // the old files are off its list and others are there for the same parts
+				if t == nil {
+					return false, nil
+				}
+				old, have := map[string]bool{}, map[string]bool{}
+				for _, id := range s.Paths {
+					old[id] = true
+				}
+				for _, f := range t.Files {
+					if old[f.ID] {
+						return false, nil
+					}
+					for _, u := range f.Units {
+						have[u] = true
+					}
+				}
+				for _, u := range s.Units {
+					if !have[u] {
+						return false, nil
+					}
+				}
+				return len(t.Files) > 0, nil
 			}
 			on := s.Kind == "monitor"
 			if t == nil {
@@ -566,6 +615,7 @@ func (e *Engine) finish(ctx context.Context, op *Op) {
 	}
 	op.Ended = model.P(e.Clock())
 	e.afterOp(ctx, op) // before the last save, so "done" on screen means the list is up to date too
+	e.swapped(op)
 	e.saveOp(op)
 	e.rebuild()
 	now, later, _, _ := op.Plan.Totals()

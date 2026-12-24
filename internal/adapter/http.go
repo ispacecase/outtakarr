@@ -331,4 +331,14 @@ func langs(ss ...string) []string {
 	return model.Uniq(out)
 }
 
-var lang3 = map[string]string{"en": "eng", "es": "spa", "fr": "fra", "fre": "fra", "de": "deu", "ger": "deu", "it": "ita", "ja": "jpn", "ko": "kor", "zh": "zho", "chi": "zho", "pt": "por", "ru": "rus", "nl": "nld", "dut": "nld", "sv": "swe", "da": "dan", "no": "nor", "fi": "fin", "pl": "pol", "english": "eng", "spanish": "spa", "french": "fra", "german": "deu", "japanese": "jpn", "italian": "ita"}
+// LangName is a language as a person says it.
+func LangName(code string) string {
+	for n, c := range lang3 {
+		if c == code && len(n) > 3 {
+			return strings.ToUpper(n[:1]) + n[1:]
+		}
+	}
+	return code
+}
+
+var lang3 = map[string]string{"en": "eng", "es": "spa", "fr": "fra", "fre": "fra", "de": "deu", "ger": "deu", "it": "ita", "ja": "jpn", "ko": "kor", "zh": "zho", "chi": "zho", "pt": "por", "ru": "rus", "nl": "nld", "dut": "nld", "sv": "swe", "da": "dan", "no": "nor", "fi": "fin", "pl": "pol", "english": "eng", "spanish": "spa", "french": "fra", "german": "deu", "japanese": "jpn", "italian": "ita", "korean": "kor", "chinese": "zho", "portuguese": "por", "russian": "rus", "dutch": "nld", "swedish": "swe", "danish": "dan", "norwegian": "nor", "finnish": "fin", "polish": "pol"}

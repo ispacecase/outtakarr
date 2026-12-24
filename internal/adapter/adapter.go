@@ -56,12 +56,11 @@ type Manager interface {
 	SetMonitored(ctx context.Context, t model.Title, units []string, on bool) error // no units means the whole title
 	Exclude(ctx context.Context, t model.Title) error
 	Excluded(ctx context.Context, t model.Title) (bool, error)
-	RemoveTitle(ctx context.Context, id string, block bool) error // never deletes files // forgets the title, never its files
+	RemoveTitle(ctx context.Context, id string, block bool) error // forgets the title, never its files
 	Rescan(ctx context.Context, id string) error
 	RemoveFile(ctx context.Context, fileID string) error // only used when files cannot be reached directly
 	Raw(ctx context.Context, id string) ([]byte, error)  // everything needed to add it back
 	PutBack(ctx context.Context, raw []byte) (string, error)
-	Replace(ctx context.Context, t model.Title, units []string, profile int) error
 	Unexclude(ctx context.Context, t model.Title) error
 	Queue(ctx context.Context) ([]model.QueueItem, error)
 }
@@ -109,6 +108,7 @@ type Kind struct {
 	URL    string   `json:"url"`    // example
 	// BlocksOnlyRemoved: it can only block a title while taking it off its list, not on its own.
 	BlocksOnlyRemoved bool               `json:"-"`
+	Holds             bool               `json:"-"` // it can describe downloads although it is not a download program
 	Asks              []Ask              `json:"asks,omitempty"`
 	New               func(Conn) Adapter `json:"-"`
 }

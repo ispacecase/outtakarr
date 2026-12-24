@@ -1,0 +1,164 @@
+package demo
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ispacecase/reclaimarr/internal/core"
+)
+
+// pickSmaller starts replacing a title with the first smaller version on offer and returns the plan.
+func (r *rig) pickSmaller(row string) *core.Plan {
+	r.Helper()
+	o, err := r.e.Smaller(bg, row)
+	if err != nil {
+		r.Fatal(err)
+	}
+	if len(o.Releases) != 2 || o.Bigger != 1 {
+		r.Fatalf("offers: %+v", o)
+	}
+	p, err := r.e.PreviewSwap(bg, "me", "replace", core.Choice{Rows: []string{row}, Get: o.Releases[1].Conn + "|" + o.Releases[1].ID})
+	if err != nil {
+		r.Fatal(err)
+	}
+	return p
+}
+
+// follow lets time pass until the swap is no longer on its way.
+func (r *rig) follow() core.Swap {
+	r.Helper()
+	for i := 0; i < 12; i++ {
+		s := r.e.Swaps()[0]
+		if s.State != "fetching" && s.State != "placing" && s.State != "checking" {
+			return s
+		}
+		r.w.Now = r.w.Now.Add(time.Minute)
+		r.e.Follow(bg)
+	}
+	return r.e.Swaps()[0]
+}
+
+func swappable(r *rig) *core.Row {
+	for _, x := range r.e.Lib().Rows("title") {
+		if o, err := r.e.Smaller(bg, x.Key); err == nil && len(o.Have) == 1 && len(o.Releases) == 2 {
+			keep := false
+			for _, q := range x.Reasons {
+				keep = keep || q.Code == "keep" || q.Code == "playing"
+			}
+			if !keep {
+				return x
+			}
+		}
+	}
+	r.Fatal("nothing can be swapped")
+	return nil
+}
+
+func TestSwapForSmaller(t *testing.T) {
+	r := newRig(t)
+	r.w.Now = r.e.Clock()
+	r.e.Clock = func() time.Time { return r.w.Now }
+	row := swappable(r)
+	before := r.w.Shown()
+	p := r.pickSmaller(row.Key)
+	if len(p.Blocks) > 0 || p.Steps[0].Kind != "hold" || p.Steps[len(p.Steps)-1].Kind != "grab" {
+		t.Fatalf("plan: %+v", p)
+	}
+	if o := r.wait(r.e.Run(bg, "me", p.ID)); o.State != "done" {
+		t.Fatalf("%+v", o)
+	}
+	if r.w.Shown() != before {
+		t.Fatal("fetching changed the files")
+	}
+	// while it is on its way, neither the title nor its safety copy can be removed
+	if p := r.plan(with(full, row.Key)); len(p.Blocks) == 0 {
+		t.Fatal("a cleanup was allowed in the middle of a replacement")
+	}
+	held := r.e.Swaps()[0].Old[0].Bin
+	if p, _ := r.e.PreviewBin(bg, "me", "empty", core.Choice{Rows: []string{held}}); len(p.Blocks) == 0 {
+		t.Fatal("the safety copy could be emptied")
+	}
+	s := r.follow()
+	if s.State != "ready" || len(s.New) != 1 {
+		t.Fatalf("%+v", s)
+	}
+	if strings.Contains(r.w.Shown(), s.Old[0].Here+" ") {
+		t.Fatal("the old file is still in the library")
+	}
+	t.Log(s.Note)
+	// and all the way back
+	b, err := r.e.PreviewSwap(bg, "me", "unreplace", core.Choice{Rows: []string{s.ID}})
+	if err != nil || len(b.Blocks) > 0 {
+		t.Fatal(err, b)
+	}
+	if o := r.wait(r.e.Run(bg, "me", b.ID)); o.State != "done" {
+		t.Fatalf("%+v", o)
+	}
+	if r.w.Shown() != before {
+		t.Fatalf("not as it was:\n%s\n---\n%s", before, r.w.Shown())
+	}
+	for _, x := range r.w.TitlesL {
+		if x.Name == row.Title && x.Monitored != nil && !*x.Monitored {
+			t.Fatal("the manager no longer watches for it")
+		}
+	}
+	if r.e.Swaps()[0].State != "over" {
+		t.Fatal(r.e.Swaps()[0])
+	}
+}
+
+func TestSwapThatLosesALanguage(t *testing.T) {
+	r := newRig(t)
+	r.w.Now = r.e.Clock()
+	r.e.Clock = func() time.Time { return r.w.Now }
+	row := swappable(r)
+	for i := range r.w.TitlesL {
+		for f := range r.w.TitlesL[i].Files {
+			r.w.TitlesL[i].Files[f].Audio = []string{"eng", "spa"}
+		}
+	}
+	r.e.SyncAll(bg)
+	r.w.Poor = true
+	p := r.pickSmaller(row.Key)
+	r.wait(r.e.Run(bg, "me", p.ID))
+	s := r.follow()
+	if s.State != "worse" || !strings.Contains(s.Note, "Spanish") {
+		t.Fatalf("%+v", s)
+	}
+	r.w.Now = r.w.Now.Add(400 * 24 * time.Hour)
+	r.e.Expire(bg)
+	for _, b := range r.e.Bin() {
+		if b.ID == s.Old[0].Bin {
+			return
+		}
+	}
+	t.Fatal("the only copy with Spanish expired from the bin")
+}
+
+func TestSwapCalledOff(t *testing.T) {
+	r := newRig(t)
+	row := swappable(r)
+	before := r.w.Shown()
+	r.wait(r.e.Run(bg, "me", r.pickSmaller(row.Key).ID))
+	b, err := r.e.PreviewSwap(bg, "me", "unreplace", core.Choice{Rows: []string{r.e.Swaps()[0].ID}})
+	if err != nil || len(b.Blocks) > 0 {
+		t.Fatal(err, b)
+	}
+	if o := r.wait(r.e.Run(bg, "me", b.ID)); o.State != "done" || r.w.Shown() != before || len(r.e.Bin()) != 0 {
+		t.Fatalf("%+v %d", o, len(r.e.Bin()))
+	}
+}
+
+func TestSwapFetchRefused(t *testing.T) {
+	r := newRig(t)
+	row := swappable(r)
+	before := r.w.Shown()
+	p := r.pickSmaller(row.Key)
+	r.w.Fail["grab"] = errors.New("no")
+	r.wait(r.e.Run(bg, "me", p.ID))
+	if s := r.e.Swaps()[0]; s.State != "stuck" || r.w.Shown() != before {
+		t.Fatalf("%+v", s)
+	}
+}

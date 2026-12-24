@@ -16,25 +16,27 @@ type Source struct {
 	ID, Kind, Name, Family, Host string
 	Mappings                     []model.Mapping
 	Optional                     bool
+	Holds                        bool   // it can have downloads
 	Trouble                      string // why the last refresh failed; empty when fine
 	Snap                         *model.Snapshot
 }
 
 // World is every fact the engine has at one moment.
 type World struct {
-	Now     time.Time
-	Set     Settings
-	Sources []*Source
-	Roots   []fsx.RootInfo
-	Inv     map[string][]fsx.Entry // by root id
-	InvAt   map[string]time.Time
-	Streams map[string][]model.Stream // by source, only when just asked
-	StreamX map[string]string         // sources whose streams could not be read
-	Marks   []Mark
-	Pins    map[string]uint64    // object key -> extra names we ourselves are holding it by
-	Ends    map[string]time.Time // request key -> end date
-	Locks   map[string]string    // resource -> operation
-	Paid    map[string][]string  // title -> streaming services the owner pays for that also have it
+	Swapping map[string]bool // titles with a replacement under way
+	Now      time.Time
+	Set      Settings
+	Sources  []*Source
+	Roots    []fsx.RootInfo
+	Inv      map[string][]fsx.Entry // by root id
+	InvAt    map[string]time.Time
+	Streams  map[string][]model.Stream // by source, only when just asked
+	StreamX  map[string]string         // sources whose streams could not be read
+	Marks    []Mark
+	Pins     map[string]uint64    // object key -> extra names we ourselves are holding it by
+	Ends     map[string]time.Time // request key -> end date
+	Locks    map[string]string    // resource -> operation
+	Paid     map[string][]string  // title -> streaming services the owner pays for that also have it
 }
 
 func (w *World) source(id string) *Source {

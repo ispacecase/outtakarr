@@ -45,6 +45,14 @@ func (e *Engine) binPlan(ctx context.Context, kind string, c Choice) (*Plan, err
 	sums := map[string]*PoolSum{}
 	ops := map[string]bool{}
 	going := map[string]map[string]bool{}
+	swaps := map[string]Swap{}
+	for _, x := range e.Swaps() {
+		for _, o := range x.Old {
+			if x.open() {
+				swaps[o.Bin] = x
+			}
+		}
+	}
 	for _, id := range c.Rows {
 		b, ok := all[id]
 		if !ok {
@@ -53,6 +61,11 @@ func (e *Engine) binPlan(ctx context.Context, kind string, c Choice) (*Plan, err
 		}
 		p.Titles = append(p.Titles, b.Title)
 		ops[b.Op] = true
+		if x, ok := swaps[id]; ok && (x.busy() || kind == "restore") {
+			p.Blocks = append(p.Blocks, Block{Code: "swap", Title: b.Title, Text: b.Shown + " is the safety copy of something being replaced.", Fix: "Go through its replacement under Slim down instead."})
+		} else if ok && x.State != "ready" {
+			p.Warn = append(p.Warn, b.Title+": "+x.Note+" This is the only good copy of the old one.")
+		}
 		p.Locks = append(p.Locks, "b:"+b.ID)
 		f := e.FS(b.Host)
 		if f == nil {
@@ -193,9 +206,15 @@ func (e *Engine) Expire(ctx context.Context) {
 		return
 	}
 	e.checkPins(ctx)
+	waits := map[string]bool{} // held for a replacement that has not proven itself
+	for _, x := range e.Swaps() {
+		for _, o := range x.Old {
+			waits[o.Bin] = waits[o.Bin] || x.open() && x.State != "ready"
+		}
+	}
 	var due []string
 	for _, b := range e.Bin() {
-		if b.Pin {
+		if b.Pin || waits[b.ID] {
 			continue // these have their own rule
 		}
 		if b.State == "here" && e.Clock().After(b.Expires) {
@@ -336,10 +355,6 @@ func (e *Engine) PreviewJoin(ctx context.Context, user string, pairs ...string) 
 		return nil, err
 	}
 	return e.freeze(user, p)
-}
-
-func (e *Engine) replacePlan(ctx context.Context, c Choice) (*Plan, error) {
-	return nil, errors.New("not available")
 }
 
 // HostConf is another machine whose files are reached through a helper running there.

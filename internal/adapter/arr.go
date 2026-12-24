@@ -76,7 +76,7 @@ func (a *arr) Probe(ctx context.Context) (Probe, error) {
 			return Probe{}, fmt.Errorf("this is Whisparr %s, which is the %s version; choose that kind instead", s.Version, map[bool]string{true: "movie", false: "series"}[v3])
 		}
 	}
-	p := Probe{Product: s.AppName, Version: s.Version, Can: map[string]string{"read": "yes", "stop monitoring": "yes", "remove title": "yes", "keep from being added again": "yes", "get a replacement": "yes"}}
+	p := Probe{Product: s.AppName, Version: s.Version, Can: map[string]string{"read": "yes", "stop monitoring": "yes", "remove title": "yes", "keep from being added again": "yes", "swap for a smaller version": "yes"}}
 	var roots []struct{ Path string }
 	if err := a.get(ctx, a.p("rootfolder"), nil, &roots); err != nil {
 		return p, err
@@ -336,6 +336,7 @@ func (a *arr) queue(ctx context.Context, s *model.Snapshot) error {
 				Title, DownloadID, OutputPath, Status       string
 				TrackedDownloadState, TrackedDownloadStatus string
 				ErrorMessage                                string
+				Sizeleft                                    float64
 				StatusMessages                              []struct {
 					Title    string
 					Messages []string
@@ -347,7 +348,7 @@ func (a *arr) queue(ctx context.Context, s *model.Snapshot) error {
 			return err
 		}
 		for _, r := range q.Records {
-			i := model.QueueItem{Conn: a.c.ID, ID: string(r.ID), TitleID: string(r.MovieID + r.SeriesID + r.ArtistID + r.AuthorID), DownloadID: strings.ToLower(r.DownloadID), Name: r.Title, Path: r.OutputPath, State: "downloading"}
+			i := model.QueueItem{Conn: a.c.ID, ID: string(r.ID), TitleID: string(r.MovieID + r.SeriesID + r.ArtistID + r.AuthorID), DownloadID: strings.ToLower(r.DownloadID), Name: r.Title, Path: r.OutputPath, State: "downloading", Left: int64(r.Sizeleft)}
 			switch strings.ToLower(r.TrackedDownloadState) {
 			case "importpending", "importing", "imported":
 				i.State = "importing"
@@ -657,35 +658,8 @@ func (a *arr) PutBack(ctx context.Context, raw []byte) (string, error) {
 	return string(out.ID), err
 }
 
-func (a *arr) Replace(ctx context.Context, t model.Title, units []string, profile int) error {
-	if err := a.edit(ctx, t.ID, func(m map[string]any) { m["qualityProfileId"], m["monitored"] = profile, true }); err != nil {
-		return err
-	}
-	n, _ := strconv.Atoi(t.ID)
-	m := map[string]any{}
-	switch a.f.title {
-	case "movie":
-		m["movieIds"] = []int{n}
-	case "series":
-		if err := a.SetMonitored(ctx, t, units, true); err != nil {
-			return err
-		}
-		m["episodeIds"] = ints(units)
-	default:
-		var gs []string
-		for _, u := range t.Units {
-			for _, x := range units {
-				if u.ID == x {
-					gs = append(gs, u.GroupID)
-				}
-			}
-		}
-		m[a.f.group+"Ids"] = ints(model.Uniq(gs))
-	}
-	return a.command(ctx, a.f.search, m)
-}
-
 func (a *arr) Queue(ctx context.Context) ([]model.QueueItem, error) {
+	_ = a.send(ctx, "POST", a.p("command"), nil, map[string]any{"name": "RefreshMonitoredDownloads"}, nil) // it looks by itself too, only later
 	var s model.Snapshot
 	err := a.queue(ctx, &s)
 	return s.Queue, err
