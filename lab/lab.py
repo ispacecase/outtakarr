@@ -170,6 +170,19 @@ MOV = [("Night of the Living Dead", 1968), ("His Girl Friday", 1940), ("Charade"
 def setup_radarr():
     a = setup_arr("radarr", "radarr", "/data/library/movies", "radarr", "movieCategory", [2000]); add_movies(a, MOV)
     wait(lambda: sum(1 for m in a("movie") if m["hasFile"]) >= len(MOV), 420, 5, "radarr imports"); print("radarr imported", len(MOV))
+def add_series(a, title, year, root="/data/library/tv", search=True):
+    m = next(x for x in a("series/lookup?term=" + u.quote(title)) if x["title"] == title and x["year"] == year)
+    if any(x["tvdbId"] == m["tvdbId"] for x in a("series")): return
+    prof = next(p for p in a("qualityprofile") if p["name"] == "HD-1080p")["id"]
+    m.update(qualityProfileId=prof, languageProfileId=1, rootFolderPath=root, monitored=True, seasonFolder=True, addOptions={"searchForMissingEpisodes": search, "monitor": "all"}); a("series", m)
+def setup_sonarr():
+    a = setup_arr("sonarr", "sonarr", "/data/library/tv", "sonarr", "tvCategory", [5000])
+    if not any(x["name"] == "nzb" for x in a("indexer")):
+        fill(a, "indexer", "Newznab", "nzb", {"baseUrl": "http://hub:6969/newznab", "apiPath": "/api", "categories": [5000]}, enableRss=True, enableAutomaticSearch=True, enableInteractiveSearch=True, protocol="usenet", priority=2)
+        k = conn("sabnzbd")["apiKey"] if "sabnzbd" in json.load(open(LAB)) else ""
+        if k: fill(a, "downloadclient", "Sabnzbd", "sab", {"host": "sabnzbd", "port": 8080, "apiKey": k, "tvCategory": "sonarr"}, protocol="usenet", priority=1, removeCompletedDownloads=False, removeFailedDownloads=False)
+    add_series(a, "One Step Beyond", 1959); add_series(a, "The Lucy Show", 1962)
+    n = lambda: sum(x["statistics"]["episodeFileCount"] for x in a("series")); wait(lambda: n() >= 7, 300, 5, "sonarr imports"); print("sonarr files", n())
 # ---- Jellyfin
 def jf(path, data=None, method=None, token=None, base="http://127.0.0.1:19096", raw=False):
     h = {"Authorization": 'MediaBrowser Client="lab", Device="lab", DeviceId="lab1", Version="1"' + (f', Token="{token}"' if token else "")}

@@ -238,15 +238,13 @@ func (r *rtor) keeps(ctx context.Context) error {
 	if err != nil {
 		return errors.New("this server will not say whether it also deletes files when a download is removed. If you know it does not, say so in this connection's settings")
 	}
-	var bad []string
-	if v.Struct == nil && v.s() != "" {
-		bad = append(bad, "event.download.erased")
+	if v.Struct == nil {
+		return errors.New("this server gave an answer that could not be understood when asked whether it also deletes files with a download. If you know it does not, say so in this connection's settings")
 	}
-	if v.Struct != nil {
-		for _, m := range v.Struct.M {
-			if b := flat(m.Value); b != "" && !harmless.MatchString(b) {
-				bad = append(bad, m.Name)
-			}
+	var bad []string
+	for _, m := range v.Struct.M {
+		if b, ok := flat(m.Value); !ok || b != "" && !harmless.MatchString(b) {
+			bad = append(bad, m.Name)
 		}
 	}
 	if len(bad) > 0 {
@@ -255,12 +253,20 @@ func (r *rtor) keeps(ctx context.Context) error {
 	return nil
 }
 
-func flat(v xval) string {
+// flat gives a command as text. ok is false for anything that is not plain text.
+func flat(v xval) (string, bool) {
+	if v.Struct != nil || v.B64 != nil {
+		return "", false
+	}
 	s := v.s()
 	for _, x := range v.list() {
-		s += " " + flat(x)
+		t, ok := flat(x)
+		if !ok {
+			return "", false
+		}
+		s += " " + t
 	}
-	return strings.TrimSpace(s)
+	return strings.TrimSpace(s), true
 }
 
 func atoi(s string) int64 { n, _ := strconv.ParseInt(strings.TrimSpace(s), 10, 64); return n }

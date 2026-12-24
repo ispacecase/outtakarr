@@ -25,6 +25,8 @@ func TestRTorrentErase(t *testing.T) {
 		{name: "marked for data deletion", hook: "cat=", five: "1"},
 		{name: "mark cannot be read", hook: "cat=", five: "FAULT"},
 		{name: "server will not say", hook: "FAULT"},
+		{name: "odd answer", hook: "RAW<array><data><value><string>cat=</string></value></data></array>"},
+		{name: "odd part inside", hook: "RAW<struct><member><name>x</name><value><base64>cm0=</base64></value></member></struct>"},
 		{name: "server will not say, owner confirms", hook: "FAULT", trust: true, ok: true},
 		{name: "owner confirms but marked", hook: "FAULT", trust: true, five: "2"},
 	} {
@@ -43,6 +45,8 @@ func TestRTorrentErase(t *testing.T) {
 				case strings.Contains(s, "method.get"):
 					if c.hook == "FAULT" {
 						say("FAULT")
+					} else if raw, ok := strings.CutPrefix(c.hook, "RAW"); ok {
+						say(raw)
 					} else {
 						say(`<struct><member><name>x</name><value><string>` + c.hook + `</string></value></member></struct>`)
 					}

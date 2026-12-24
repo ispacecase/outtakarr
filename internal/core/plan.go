@@ -292,10 +292,10 @@ func (x *planner) guard(s *Scope, files bool) {
 func hidden(j *JobN) bool { return !j.Usenet && !j.FilesKnown && (j.Size > 0 || j.Complete) }
 
 func (x *planner) couldUse(j *JobN, src *Source, s *Scope) bool {
-	dir, _ := model.Translate(src.Mappings, j.Dir)
+	dir, ok := model.Translate(src.Mappings, j.Dir)
 	for _, o := range s.Objs {
 		for _, p := range o.Paths {
-			if j.Dir == "" || p.Host == src.Host && model.Under(p.Path, dir) {
+			if j.Dir == "" || p.Host == src.Host && (!ok || model.Under(p.Path, dir)) { // an unmatched folder could be anywhere
 				return true
 			}
 		}
