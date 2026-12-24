@@ -1,0 +1,27 @@
+# The Bureau of Unasked Questions
+by: Jeeves
+likes: mystery, letters, clock, book, conversation
+
+== landing: The landing
+A little ticket machine stands under an awning. It has two buttons: ASK and ANSWER. The second is worn to the metal. The first still has its paint.
+> north: bureau
+> east: garden
+? machine: There is no slot for money. It dispenses a number that nobody has to wait for.
+? awning: Water falls off one edge into a tin full of water that fell off another day.
+
+== bureau: The bureau
+A *clerk* sits behind a desk with a telephone that has no dial. On the wall is a card for {A}, with a space beside it the size of a good question.
+> south: landing
+@ clerk: “The answers department is very efficient,” says the clerk. “Sometimes they send them out before anybody has asked.” | “There used to be a drawer marked STUPID QUESTIONS. We opened it. It was full of perfectly good questions in the wrong drawer.” | “There is a card for {B}, too. Nobody ever asks how the people in that one are doing after the end.”
+? telephone: It can receive calls. They removed the dial when the clerk kept calling people to see whether they needed anything.
+? card: There is enough room for a sentence, or for a small silence.
+! “This one has been waiting for somebody who knows it,” says the clerk, turning a blank ticket over. “Could we start with its name? {ask}”
+* The clerk writes it down, then turns the ticket over again. “What did you notice that nobody else did?” They pull up a chair. For once, the telephone does not ring.
+~ blank ticket: It has a question mark on one side. The other side is yours.
+
+== garden: The garden behind the bureau
+There is a bench facing a wall that has been taken down. A *gardener* is trimming the hedge on the side that nobody sees.
+> west: landing
+@ gardener: “The view improved when we stopped explaining it,” says the gardener. | “You can sit here with a question for as long as you need. Nobody will move you on.”
+? bench: The middle board is a little lower than the others, from years of somebody thinking.
+? hedge: One leaf has got away and is doing well.
