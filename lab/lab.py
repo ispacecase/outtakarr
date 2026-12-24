@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Drives the disposable lab: `lab.py up radarr qbittorrent`, `lab.py setup radarr`, `lab.py down`.
 Connection details land in lab/.data/lab.json. Every password here is a made-up lab password."""
-import base64, http.cookiejar as cookies, json, os, re, subprocess, sys, time, urllib.error, urllib.parse as u, urllib.request as r
+import base64, http.cookiejar as cookies, json, os, re, shutil, subprocess, sys, time, urllib.error, urllib.parse as u, urllib.request as r
 HERE = os.path.dirname(os.path.abspath(__file__)); D = HERE + "/.data"; PW = "lab-password-1"
 LAB = D + "/lab.json"
 def dc(*a, **k): return subprocess.run(["docker", "compose", "--progress", "quiet", *a], cwd=HERE, check=True, text=True, **k)
@@ -60,8 +60,79 @@ def setup_seeder():
         if x["kind"] == "torrent" and not x["cross"]:
             tr("torrent-add", metainfo=base64.b64encode(open(f"{D}/hub/dl/{x['file']}", "rb").read()).decode(), **{"download-dir": "/data/seed"})
     print("seeding", len(tr("torrent-get", fields=["id"])["arguments"]["torrents"]))
+# ---- the other download programs: each gets its own copy of two made-up releases, already complete
+TWO = ("D.O.A.1949.1080p.BluRay.x264-LAB", "Night.of.the.Living.Dead.1968.720p.WEB-DL.x264-SMALL")
+def own(c):
+    d = f"{D}/media/clients/{c}"; os.makedirs(d, exist_ok=True); out = []
+    for n in TWO:
+        if not os.path.isdir(f"{d}/{n}"): shutil.copytree(f"{D}/media/seed/{n}", f"{d}/{n}")
+        out.append((n, open(f"{D}/hub/dl/{n}.torrent", "rb").read()))
+    return out
+def b64(b): return base64.b64encode(b).decode()
+def trlike(name, port, user, kind):
+    base = f"http://127.0.0.1:{port}"; auth = f"{user}:{PW}" if user else None; wait(lambda: tr("session-get", base, auth), what=name)
+    for n, t in own(name): tr("torrent-add", base, auth, metainfo=b64(t), **{"download-dir": f"/data/clients/{name}", "labels": ["movies"]})
+    save(name, kind=kind, url=base, username=user, password=PW if user else "", mappings=MAP)
+def setup_transmission(): trlike("transmission", 19091, "lab", "transmission")
+def setup_biglybt(): trlike("biglybt", 19092, "lab", "biglybt")
+def rx(method, *a, url="http://127.0.0.1:19000/RPC2"):
+    import xmlrpc.client as x
+    return x.loads(http(url, None, raw=True) if 0 else r.urlopen(r.Request(url, x.dumps(a, method).encode(), {"Content-Type": "text/xml"}), timeout=30).read())[0][0]
+def setup_rtorrent():
+    import xmlrpc.client as x
+    wait(lambda: rx("system.client_version"), what="rtorrent")
+    for n, t in own("rtorrent"): rx("load.raw_start_verbose", "", x.Binary(t), 'd.directory.set="/downloads/clients/rtorrent"', 'd.custom1.set="movies"')
+    m = [{"remote": "/downloads", "local": D + "/media"}]
+    save("rtorrent", kind="rtorrent", url="http://127.0.0.1:19000/RPC2", mappings=m); save("rutorrent", kind="rutorrent", url="http://127.0.0.1:19001", mappings=m, options={"keepsData": "yes"})
+def setup_deluge():
+    o = r.build_opener(r.HTTPCookieProcessor(http_jar())); base = "http://127.0.0.1:19112"
+    def d(m, *a):
+        x = http(base + "/json", {"id": 1, "method": m, "params": list(a)}, opener=o)
+        if x["error"]: raise RuntimeError(x["error"])
+        return x["result"]
+    wait(lambda: d("auth.login", "deluge"), what="deluge")
+    if not d("web.connected"): d("web.connect", wait(lambda: d("web.get_hosts"))[0][0])
+    wait(lambda: d("web.connected"))
+    d("core.enable_plugin", "Label")
+    have = d("core.get_torrents_status", {}, ["name"])
+    for n, t in own("deluge"):
+        if not any(v["name"] == n for v in have.values()):
+            i = d("core.add_torrent_file", n + ".torrent", b64(t), {"download_location": "/data/clients/deluge"})
+            try: d("label.add", "movies")
+            except RuntimeError: pass
+            d("label.set_torrent", i, "movies")
+    save("deluge", kind="deluge", url=base, password="deluge", mappings=MAP)
+def setup_utorrent():
+    base = "http://127.0.0.1:19081/gui/"; o = r.build_opener(r.HTTPCookieProcessor(http_jar())); h = {"Authorization": "Basic " + b64(b"admin:")}
+    tok = wait(lambda: re.search(r">([^<]+)</div>", http(base + "token.html", headers=h, opener=o))[1], what="utorrent")
+    for n, t in own("utorrent"):
+        b = b"--lab\r\nContent-Disposition: form-data; name=\"torrent_file\"; filename=\"a.torrent\"\r\nContent-Type: application/x-bittorrent\r\n\r\n" + t + b"\r\n--lab--\r\n"
+        print(o.open(r.Request(base + f"?token={u.quote(tok)}&action=add-file", b, {**h, "Content-Type": "multipart/form-data; boundary=lab"}), timeout=30).read()[:200])
+    save("utorrent", kind="utorrent", url="http://127.0.0.1:19081/gui/", username="admin", password="", mappings=MAP)
+KID = "The.Kid.1921.1080p.WEB-DL.x264-LAB"
+def setup_sabnzbd():
+    ini = D + "/sabnzbd/sabnzbd.ini"; wait(lambda: "api_key" in open(ini).read(), what="sab ini"); key = re.search(r"^api_key = (\w+)", open(ini).read(), re.M)[1]; base = "http://127.0.0.1:19082"
+    s = lambda **k: http(base + "/api?" + u.urlencode({"output": "json", "apikey": key, **k}))
+    wait(lambda: s(mode="version"), what="sab")
+    s(mode="set_config", section="servers", name="hub", host="hub", port=1119, connections=4, ssl=0, enable=1)
+    for k, v in (("download_dir", "/data/usenet/sab-incomplete"), ("complete_dir", "/data/usenet/sab")): s(mode="set_config", section="misc", keyword=k, value=v)
+    for c in ("movies", "tv", "radarr", "sonarr"): s(mode="set_config", section="categories", name=c, dir=c)
+    s(mode="set_config", section="misc", keyword="host_whitelist", value="sabnzbd,127.0.0.1,localhost")
+    if not s(mode="history")["history"]["slots"]: print(s(mode="addurl", name="http://hub:6969/dl/" + KID + ".nzb", cat="movies", nzbname=KID))
+    wait(lambda: any(x["status"] == "Completed" for x in s(mode="history")["history"]["slots"]), 60, what="sab download")
+    save("sabnzbd", kind="sabnzbd", url=base, apiKey=key, mappings=MAP)
+def setup_nzbget():
+    base = "http://127.0.0.1:19789"; h = {"Authorization": "Basic " + b64(f"lab:{PW}".encode())}
+    n = lambda m, *a: http(base + "/jsonrpc", {"method": m, "params": list(a), "id": 1}, h)["result"]
+    wait(lambda: n("version"), what="nzbget"); cfg = {x["Name"]: x["Value"] for x in n("loadconfig")}
+    if cfg.get("Server1.Host") != "hub":
+        cfg.update({"DestDir": "/data/usenet/nzbget", "InterDir": "/data/usenet/nzbget-incomplete", "Server1.Active": "yes", "Server1.Host": "hub", "Server1.Port": "1119", "Server1.Encryption": "no", "Server1.Connections": "4", "Server1.Level": "0", "Server1.Username": "", "Server1.Password": ""})
+        n("saveconfig", [{"Name": k, "Value": v} for k, v in cfg.items()]); n("reload"); time.sleep(5); wait(lambda: n("version"), what="nzbget again")
+    if not n("history", False): print("added", n("append", KID + ".nzb", b64(open(f"{D}/hub/dl/{KID}.nzb", "rb").read()), "movies", 0, False, False, "", 0, "SCORE", []))
+    print(wait(lambda: [x["Status"] for x in n("history", False)], 60, what="nzbget download"))
+    save("nzbget", kind="nzbget", url=base, username="lab", password=PW, mappings=MAP)
 # ---- Arr apps
-ARR = {"radarr": (19078, "v3"), "radarr4k": (19079, "v3"), "sonarr": (19089, "v3"), "lidarr": (19086, "v1"), "readarr": (19087, "v1"), "whisparr": (19069 + 0, "v3"), "whisparr3": (19071, "v3")}
+ARR = {"radarr": (19078, "v3"), "radarr4k": (19079, "v3"), "sonarr": (19089, "v3"), "lidarr": (19086, "v1"), "readarr": (19087, "v1"), "whisparr": (19069, "v3"), "whisparr3": (19071, "v3")}
 def arr(name):
     port, v = ARR[name]; key = re.search("<ApiKey>(.+?)<", open(f"{D}/{name}/config.xml").read())[1]
     f = lambda p, d=None, method=None: http(f"http://127.0.0.1:{port}/api/{v}/{p}", d, {"X-Api-Key": key}, method)
@@ -131,5 +202,5 @@ if __name__ == "__main__":
     elif c == "setup":
         for s in a: globals()["setup_" + s]()
     elif c == "down":
-        dc("down", "-v", "--remove-orphans"); import shutil
+        dc("down", "-v", "--remove-orphans")
         if "--data" in a: shutil.rmtree(D)

@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -26,12 +27,12 @@ func init() {
 			x.auth = func(r *http.Request) { r.SetBasicAuth(c.User, c.Secret["password"]) }
 		}
 	}
-	reg(Kind{ID: "rtorrent", Name: "rTorrent", Family: "downloads", Fields: []string{"user", "password"}, URL: "https://server.example/RPC2  or  scgi://127.0.0.1:5000  or  unix:/home/you/.rtorrent.sock", Hint: "The XML-RPC address (often ends in /RPC2), or the local SCGI port or socket from .rtorrent.rc. A ruTorrent web address is a different choice.", New: func(c Conn) Adapter {
+	reg(Kind{ID: "rtorrent", Name: "rTorrent", Family: "downloads", Fields: []string{"user", "password"}, URL: "https://server.example/RPC2  or  scgi://127.0.0.1:5000  or  unix:/home/you/.rtorrent.sock", Hint: "The XML-RPC address (often ends in /RPC2), or the local SCGI port or socket from .rtorrent.rc. A ruTorrent web address is a different choice.", Asks: []Ask{{ID: "keepsData", Text: "Nothing on this server deletes files when a download is removed", Why: "Reclaimarr checks this itself when it can. Some servers will not say, and then removing downloads stays off until you confirm it. If you are unsure, ask your provider."}}, New: func(c Conn) Adapter {
 		x := newClient(c)
 		auth(x, c)
 		return &rtor{client: x}
 	}})
-	reg(Kind{ID: "rutorrent", Name: "ruTorrent", Family: "downloads", Fields: []string{"user", "password"}, URL: "https://server.example/rutorrent", Hint: "The address you open ruTorrent at, and its login. It uses ruTorrent's own RPC or HTTPRPC plugin.", New: func(c Conn) Adapter {
+	reg(Kind{ID: "rutorrent", Name: "ruTorrent", Family: "downloads", Fields: []string{"user", "password"}, URL: "https://server.example/rutorrent", Hint: "The address you open ruTorrent at, and its login. It uses ruTorrent's own RPC or HTTPRPC plugin.", Asks: []Ask{{ID: "keepsData", Text: "Nothing on this server deletes files when a download is removed", Why: "Reclaimarr checks this itself when it can. Some servers will not say, and then removing downloads stays off until you confirm it. If you are unsure, ask your provider."}}, New: func(c Conn) Adapter {
 		x := newClient(c)
 		auth(x, c)
 		return &rtor{client: x, ru: true}
@@ -41,7 +42,7 @@ func init() {
 type rtor struct {
 	*client
 	ru   bool
-	mode string // rpc or httprpc, once known
+	door string // which ruTorrent plugin answers, once known
 }
 
 // --- XML-RPC, just enough of it
@@ -138,11 +139,7 @@ func (r *rtor) call(ctx context.Context, change bool, method string, args ...any
 	if strings.HasPrefix(r.c.URL, "scgi://") || strings.HasPrefix(r.c.URL, "unix:") {
 		out, err = r.scgi(ctx, b.Bytes(), change)
 	} else {
-		p := ""
-		if r.ru {
-			p = "/plugins/rpc/rpc.php"
-		}
-		out, _, err = r.do(ctx, req{method: "POST", path: p, body: b.Bytes(), ctype: "text/xml", change: change})
+		out, _, err = r.do(ctx, req{method: "POST", path: r.door, body: b.Bytes(), ctype: "text/xml", change: change})
 	}
 	if err != nil {
 		return xval{}, err
@@ -177,33 +174,27 @@ func (r *rtor) scgi(ctx context.Context, body []byte, change bool) ([]byte, erro
 	return nil, errors.New("rTorrent closed the connection without an answer")
 }
 
-// ruTorrent's other plugin, HTTPRPC, has its own small language.
-func (r *rtor) http(ctx context.Context, change bool, form string) (any, error) {
-	b, _, err := r.do(ctx, req{method: "POST", path: "/plugins/httprpc/action.php", body: []byte(form), ctype: "application/x-www-form-urlencoded", change: change})
-	if err != nil {
-		return nil, err
-	}
-	var v any
-	return v, decode(b, &v)
-}
-
+// pick finds which of ruTorrent's two RPC plugins answers. Both speak the same language.
 func (r *rtor) pick(ctx context.Context) error {
-	if r.mode != "" {
+	if r.door != "" || !r.ru {
 		return nil
 	}
-	_, err := r.call(ctx, false, "system.client_version")
-	if err == nil {
-		r.mode = "rpc"
-		return nil
+	var first error
+	for _, d := range []string{"/plugins/rpc/rpc.php", "/plugins/httprpc/action.php"} {
+		r.door = d
+		_, err := r.call(ctx, false, "system.client_version")
+		if err == nil || errors.Is(err, ErrAuth) {
+			if err != nil {
+				r.door = ""
+			}
+			return err
+		}
+		if first == nil {
+			first = err
+		}
 	}
-	if !r.ru || errors.Is(err, ErrAuth) {
-		return err
-	}
-	if _, e := r.http(ctx, false, "mode=list"); e != nil {
-		return fmt.Errorf("neither the RPC nor the HTTPRPC plugin of ruTorrent answered: %w", e)
-	}
-	r.mode = "httprpc"
-	return nil
+	r.door = ""
+	return fmt.Errorf("neither the RPC nor the HTTPRPC plugin of ruTorrent answered: %w", first)
 }
 
 func (r *rtor) Probe(ctx context.Context) (Probe, error) {
@@ -211,18 +202,13 @@ func (r *rtor) Probe(ctx context.Context) (Probe, error) {
 		return Probe{}, err
 	}
 	p := Probe{Product: "rTorrent", Can: map[string]string{"read": "yes", "stop": "yes", "remove": "yes", "put back": "yes"}}
-	if r.mode == "rpc" {
-		v, err := r.call(ctx, false, "system.client_version")
-		if err != nil {
-			return p, err
-		}
-		p.Version = v.s()
-		if h, err := r.hooks(ctx); err != nil || len(h) > 0 {
-			p.Can["remove"] = "no: something on that server runs extra commands when a download is removed (" + strings.Join(h, ", ") + ")"
-		}
-	} else {
-		p.Can["put back"] = "no"
-		p.Notes = append(p.Notes, "Connected through ruTorrent's HTTPRPC plugin.")
+	v, err := r.call(ctx, false, "system.client_version")
+	if err != nil {
+		return p, err
+	}
+	p.Version = v.s()
+	if err := r.keeps(ctx); err != nil {
+		p.Can["remove"] = "no: " + err.Error()
 	}
 	js, err := r.list(ctx)
 	if err != nil {
@@ -239,33 +225,34 @@ func (r *rtor) Probe(ctx context.Context) (Probe, error) {
 	return p, nil
 }
 
-// hooks lists commands that would delete files when a download is removed. ruTorrent's own erase plugin only
-// acts on downloads marked for it, which is checked separately, so it is not listed.
-func (r *rtor) hooks(ctx context.Context) ([]string, error) {
-	v, err := r.call(ctx, false, "method.list_keys", "", "event.download.erased")
+// What a standard rTorrent or ruTorrent does when a download is removed: bookkeeping, and deleting the
+// watched .torrent file. Anything else might delete the data, so it is refused.
+var harmless = regexp.MustCompile(`^(ui\.unfocus_download=|cat=|d\.delete_tied=|execute2?\.nothrow(\.bg)?=\{sh,-c,"?\\?"\$0\\?" \\?"\$@\\?" </dev/null >/dev/null 2>&1 &"?,php[0-9.]*,/[^,;&|` + "`" + `]*/plugins/(history|telegram|xmpp)/update\.php,[^;&|` + "`" + `]*\})$`)
+
+// keeps answers whether removing a download is certain to leave its data alone.
+func (r *rtor) keeps(ctx context.Context) error {
+	if r.c.Options["keepsData"] == "yes" {
+		return nil
+	}
+	v, err := r.call(ctx, false, "method.get", "", "event.download.erased")
 	if err != nil {
-		return nil, err
+		return errors.New("this server will not say whether it also deletes files when a download is removed. If you know it does not, say so in this connection's settings")
 	}
 	var bad []string
-	for _, k := range v.list() {
-		n := k.s()
-		if strings.HasPrefix(n, "!") || strings.HasPrefix(strings.ToLower(n), "erasedata") {
-			continue
-		}
-		c, err := r.call(ctx, false, "method.get", "", "event.download.erased")
-		body := ""
-		if err == nil && c.Struct != nil {
-			for _, m := range c.Struct.M {
-				if m.Name == n {
-					body = flat(m.Value)
-				}
+	if v.Struct == nil && v.s() != "" {
+		bad = append(bad, "event.download.erased")
+	}
+	if v.Struct != nil {
+		for _, m := range v.Struct.M {
+			if b := flat(m.Value); b != "" && !harmless.MatchString(b) {
+				bad = append(bad, m.Name)
 			}
 		}
-		if body == "" || strings.Contains(body, "rm ") || strings.Contains(body, "rm,") || strings.Contains(body, "delete") {
-			bad = append(bad, n)
-		}
 	}
-	return bad, nil
+	if len(bad) > 0 {
+		return errors.New("this server runs extra commands when a download is removed (" + Redact(strings.Join(bad, ", ")) + ") and they might delete its files. If you know they do not, say so in this connection's settings")
+	}
+	return nil
 }
 
 func flat(v xval) string {
@@ -273,19 +260,16 @@ func flat(v xval) string {
 	for _, x := range v.list() {
 		s += " " + flat(x)
 	}
-	return s
+	return strings.TrimSpace(s)
 }
 
 func atoi(s string) int64 { n, _ := strconv.ParseInt(strings.TrimSpace(s), 10, 64); return n }
 
-var rtFields = []string{"d.hash=", "d.name=", "d.directory=", "d.state=", "d.is_active=", "d.complete=", "d.hashing=", "d.ratio=", "d.up.total=", "d.down.total=", "d.size_bytes=", "d.timestamp.finished=", "d.load_date=", "d.timestamp.last_active=", "d.custom1=", "d.message=", "d.custom5=", "d.custom=addtime"}
+var rtFields = []string{"d.hash=", "d.name=", "d.directory=", "d.state=", "d.is_active=", "d.complete=", "d.hashing=", "d.ratio=", "d.up.total=", "d.down.total=", "d.size_bytes=", "d.timestamp.finished=", "d.load_date=", "d.custom1=", "d.message=", "d.custom5=", "d.custom=addtime"}
 
 func (r *rtor) list(ctx context.Context) ([]model.Job, error) {
 	if err := r.pick(ctx); err != nil {
 		return nil, err
-	}
-	if r.mode == "httprpc" {
-		return r.listHTTP(ctx)
 	}
 	args := []any{"", "main"}
 	for _, f := range rtFields {
@@ -302,11 +286,11 @@ func (r *rtor) list(ctx context.Context) ([]model.Job, error) {
 			return nil, errors.New("rTorrent answered with an incomplete list")
 		}
 		n := func(i int) int64 { return atoi(c[i].s()) }
-		j := model.Job{Conn: r.c.ID, ID: c[0].s(), Name: c[1].s(), Dir: c[2].s(), Complete: n(5) == 1, Ratio: ratio(float64(n(7)) / 1000), Uploaded: model.P(n(8)), Downloaded: model.P(n(9)), Size: n(10), DoneAt: unix(n(11)), AddedAt: unix(n(12)), ActiveAt: unix(n(13)), Category: unesc(c[14].s())}
-		if a := unix(n(17)); a != nil {
+		j := model.Job{Conn: r.c.ID, ID: c[0].s(), Name: c[1].s(), Dir: c[2].s(), Complete: n(5) == 1, Ratio: ratio(float64(n(7)) / 1000), Uploaded: model.P(n(8)), Downloaded: model.P(n(9)), Size: n(10), DoneAt: unix(n(11)), AddedAt: unix(n(12)), Category: unesc(c[13].s())}
+		if a := unix(n(16)); a != nil {
 			j.AddedAt = a
 		}
-		rtState(&j, n(3) == 1, n(4) == 1, n(6) != 0, c[15].s())
+		rtState(&j, n(3) == 1, n(4) == 1, n(6) != 0, c[14].s())
 		out = append(out, j)
 	}
 	return out, nil
@@ -326,9 +310,6 @@ func rtState(j *model.Job, started, active, hashing bool, msg string) {
 	if msg != "" && !strings.HasPrefix(msg, "Tracker:") {
 		j.Error = Redact(msg)
 	}
-	if j.DoneAt == nil && j.Complete {
-		j.DoneAt = nil // a zero completion time is unknown, never "just now"
-	}
 }
 
 func unesc(s string) string {
@@ -338,83 +319,25 @@ func unesc(s string) string {
 	return s
 }
 
-func (r *rtor) listHTTP(ctx context.Context) ([]model.Job, error) {
-	v, err := r.http(ctx, false, "mode=list")
-	if err != nil {
-		return nil, err
-	}
-	m, _ := v.(map[string]any)
-	ts, ok := m["t"].(map[string]any)
-	if !ok {
-		if l, is := m["t"].([]any); is && len(l) == 0 {
-			return nil, nil
-		}
-		return nil, errors.New("ruTorrent answered in an unexpected way")
-	}
-	var out []model.Job
-	for h, x := range ts {
-		c, _ := x.([]any)
-		if len(c) < 29 {
-			return nil, errors.New("ruTorrent answered with an incomplete list")
-		}
-		s := func(i int) string { return fmt.Sprint(c[i]) }
-		n := func(i int) int64 { return atoi(s(i)) }
-		// order fixed by ruTorrent: open, hashing, checked, active, name, size, done chunks, chunks, done bytes, up, ratio, ...
-		j := model.Job{Conn: r.c.ID, ID: h, Name: s(4), Size: n(5), Complete: n(6) == n(7) && n(7) > 0, Uploaded: model.P(n(9)), Downloaded: model.P(n(8)), Ratio: ratio(float64(n(10)) / 1000), Category: unesc(s(14)), DoneAt: nil, AddedAt: nil}
-		j.Dir = s(25)
-		if len(c) > 26 {
-			j.AddedAt = unix(n(26))
-		}
-		rtState(&j, n(0) == 1, n(3) == 1, n(1) != 0, s(29%len(c)))
-		out = append(out, j)
-	}
-	return out, nil
-}
-
 func (r *rtor) files(ctx context.Context, j *model.Job) error {
-	if r.mode == "httprpc" {
-		v, err := r.http(ctx, false, "mode=fls&hash="+j.ID)
-		if err != nil {
-			return err
+	v, err := r.call(ctx, false, "f.multicall", j.ID, "", "f.path=", "f.size_bytes=")
+	if err != nil {
+		return err
+	}
+	for _, f := range v.list() {
+		if c := f.list(); len(c) == 2 {
+			j.Files = append(j.Files, model.JobFile{Path: path.Join(j.Dir, c[0].s()), Size: atoi(c[1].s())})
 		}
-		l, _ := v.([]any)
-		for _, x := range l {
-			if f, ok := x.([]any); ok && len(f) > 3 {
-				j.Files = append(j.Files, model.JobFile{Path: path.Join(j.Dir, fmt.Sprint(f[0])), Size: atoi(fmt.Sprint(f[3]))})
-			}
-		}
-		if v, err = r.http(ctx, false, "mode=trk&hash="+j.ID); err != nil {
-			return err
-		}
-		l, _ = v.([]any)
-		for _, x := range l {
-			if t, ok := x.([]any); ok && len(t) > 4 {
-				j.Trackers = append(j.Trackers, trackerHost(fmt.Sprint(t[0])))
-				if s := int(atoi(fmt.Sprint(t[4]))); s > 0 {
-					j.Seeders = &s
-				}
-			}
-		}
-	} else {
-		v, err := r.call(ctx, false, "f.multicall", j.ID, "", "f.path=", "f.size_bytes=")
-		if err != nil {
-			return err
-		}
-		for _, f := range v.list() {
-			if c := f.list(); len(c) == 2 {
-				j.Files = append(j.Files, model.JobFile{Path: path.Join(j.Dir, c[0].s()), Size: atoi(c[1].s())})
-			}
-		}
-		if v, err = r.call(ctx, false, "t.multicall", j.ID, "", "t.url=", "t.scrape_complete=", "t.scrape_time_last="); err != nil {
-			return err
-		}
-		for _, f := range v.list() {
-			if c := f.list(); len(c) == 3 {
-				j.Trackers = append(j.Trackers, trackerHost(c[0].s()))
-				if atoi(c[2].s()) > 0 {
-					s := int(atoi(c[1].s()))
-					j.Seeders = &s
-				}
+	}
+	if v, err = r.call(ctx, false, "t.multicall", j.ID, "", "t.url=", "t.scrape_complete=", "t.scrape_time_last="); err != nil {
+		return err
+	}
+	for _, f := range v.list() {
+		if c := f.list(); len(c) == 3 {
+			j.Trackers = append(j.Trackers, trackerHost(c[0].s()))
+			if atoi(c[2].s()) > 0 {
+				s := int(atoi(c[1].s()))
+				j.Seeders = &s
 			}
 		}
 	}
@@ -455,10 +378,6 @@ func (r *rtor) StopJob(ctx context.Context, id string) error {
 	if err := r.pick(ctx); err != nil {
 		return err
 	}
-	if r.mode == "httprpc" {
-		_, err := r.http(ctx, true, "mode=stop&hash="+id)
-		return err
-	}
 	if _, err := r.call(ctx, true, "d.stop", id); err != nil {
 		return err
 	}
@@ -476,25 +395,30 @@ func (r *rtor) RemoveJob(ctx context.Context, id string, withData bool) error {
 	if err := r.pick(ctx); err != nil {
 		return err
 	}
-	if r.mode == "httprpc" {
-		_, err := r.http(ctx, true, "mode=remove&hash="+id)
+	if err := r.keeps(ctx); err != nil {
 		return err
 	}
-	if h, err := r.hooks(ctx); err != nil {
+	v, err := r.call(ctx, false, "d.custom5", id) // how ruTorrent marks "delete the data too"
+	if err != nil {
 		return fmt.Errorf("it could not be checked whether removing this would also delete its data: %w", err)
-	} else if len(h) > 0 {
-		return errors.New("that server runs extra commands when a download is removed (" + strings.Join(h, ", ") + "), so keeping the data cannot be promised")
 	}
-	if v, err := r.call(ctx, false, "d.custom5", id); err == nil && v.s() != "" && v.s() != "0" {
+	if v.s() != "" && v.s() != "0" {
 		return errors.New("this download is marked to delete its data when removed")
 	}
-	_, err := r.call(ctx, true, "d.erase", id)
+	_, err = r.call(ctx, true, "d.erase", id)
 	return err
 }
 
 func (r *rtor) ExportJob(ctx context.Context, id string) ([]byte, error) {
-	if err := r.pick(ctx); err != nil || r.mode != "rpc" {
-		return nil, ErrUnsupported
+	if err := oneID(id); err != nil {
+		return nil, err
+	}
+	if r.ru {
+		b, _, err := r.do(ctx, req{method: "POST", path: "/plugins/source/action.php", body: []byte("hash=" + strings.ToUpper(id)), ctype: "application/x-www-form-urlencoded"})
+		if err == nil && !bytes.HasPrefix(b, []byte("d")) {
+			err = ErrUnsupported
+		}
+		return b, err
 	}
 	p, err := r.call(ctx, false, "session.path")
 	if err != nil || p.s() == "" {

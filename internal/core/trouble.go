@@ -159,6 +159,15 @@ func (e *Engine) Trouble() []Finding {
 			orphans = nil
 		}
 	}
+	for _, j := range l.Jobs { // a download whose files are not known could be the one using them
+		if s := l.W.source(j.Conn); hidden(j) && s != nil {
+			for id, f := range orphans {
+				if o := l.Objs[strings.TrimPrefix(f.Rows[0], "f:")]; o != nil && o.Host == s.Host {
+					delete(orphans, id)
+				}
+			}
+		}
+	}
 	for _, k := range sortedKeys(orphans) {
 		out = append(out, *orphans[k])
 	}

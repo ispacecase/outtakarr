@@ -78,6 +78,7 @@ func (e *Engine) binPlan(ctx context.Context, kind string, c Choice) (*Plan, err
 		if r := rootFor(w, b.Host, b.Path); r != nil {
 			pool, fuzzy = b.Host+"/"+r.Pool, fuzzy || r.Fuzzy
 		}
+		p.Blocks = append(p.Blocks, e.folderRules(b.Host, b.Path, b.Shown)...)
 		s := Step{Host: b.Host, Path: b.Path, Bin: b.Bin, Want: b.Want, Shown: b.Shown, Name: b.Title, Target: b.ID, Alloc: b.Alloc}
 		if kind == "restore" {
 			s.Kind, s.Text = "restore", "Put "+b.Shown+" back"
@@ -211,6 +212,23 @@ func (e *Engine) Expire(ctx context.Context) {
 	}
 }
 
+func (e *Engine) folderRules(host, p, shown string) (out []Block) {
+	for _, r := range e.oldRoots() {
+		if r.Host != host || !model.Under(p, r.Path) {
+			continue
+		}
+		if r.LookOnly || !r.OK {
+			out = append(out, Block{Code: "folder", Title: shown, Text: shown + " is in a folder that cannot be changed."})
+		}
+		for _, d := range r.Protected {
+			if model.Under(p, model.Clean(r.Path+"/"+d)) {
+				out = append(out, Block{Code: "folder", Title: shown, Text: shown + " is in a protected folder."})
+			}
+		}
+	}
+	return out
+}
+
 // joinPlan previews turning two identical copies into one shared file. Both paths are named exactly.
 func (e *Engine) joinPlan(ctx context.Context, keep, other string) (*Plan, error) {
 	l := e.fresh(ctx, nil)
@@ -245,18 +263,7 @@ func (e *Engine) joinPlan(ctx context.Context, keep, other string) (*Plan, error
 				}
 			}
 		}
-		for _, r := range e.oldRoots() {
-			if r.Host == x.Host && model.Under(x.Path, r.Path) {
-				if r.LookOnly || !r.OK {
-					p.Blocks = append(p.Blocks, Block{Code: "folder", Text: l.Show(x) + " is in a folder that cannot be changed."})
-				}
-				for _, d := range r.Protected {
-					if model.Under(x.Path, model.Clean(r.Path+"/"+d)) {
-						p.Blocks = append(p.Blocks, Block{Code: "folder", Text: l.Show(x) + " is in a protected folder."})
-					}
-				}
-			}
-		}
+		p.Blocks = append(p.Blocks, e.folderRules(x.Host, x.Path, l.Show(x))...)
 	}
 	name := base(b.Path)
 	if len(b.Obj.Ts) > 0 {

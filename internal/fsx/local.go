@@ -55,17 +55,22 @@ func (l *Local) change(p string) (Root, string, error) {
 	if err != nil {
 		return r, rel, err
 	}
-	for _, any := range l.Roots() { // a look-only or protected folder nested anywhere above it wins
+	return r, rel, l.rules(p)
+}
+
+// rules refuses a path with a look-only or protected folder anywhere above it.
+func (l *Local) rules(p string) error {
+	for _, any := range l.Roots() {
 		if any.LookOnly && under(p, clean(any.Path)) {
-			return r, rel, ErrLookOnly
+			return ErrLookOnly
 		}
 		for _, s := range any.Protected {
 			if under(p, clean(any.Path+"/"+s)) {
-				return r, rel, ErrProtected
+				return ErrProtected
 			}
 		}
 	}
-	return r, rel, nil
+	return nil
 }
 
 func rootIdent(fd int) (string, error) {
@@ -649,8 +654,11 @@ func (l *Local) Purge(ctx context.Context, m Move) error {
 	if err != nil {
 		return err
 	}
-	if r.LookOnly {
-		return ErrLookOnly
+	// rules may have been added since it went into the bin: they hold for the bin and for where it came from
+	for _, p := range []string{m.Bin, m.Dest} {
+		if err := l.rules(p); p != "" && err != nil {
+			return err
+		}
 	}
 	root, err := openRoot(r)
 	if err != nil {

@@ -296,7 +296,7 @@ func (e *Engine) do(ctx context.Context, op *Op, s *Step) error {
 	case "restore":
 		return f.Restore(ctx, fsx.Move{Bin: s.Bin, Dest: s.Path, Want: s.Want})
 	case "purge":
-		return f.Purge(ctx, fsx.Move{Bin: s.Bin, Want: s.Want})
+		return f.Purge(ctx, fsx.Move{Bin: s.Bin, Dest: s.Path, Want: s.Want})
 	case "tidy":
 		_, err := f.Tidy(ctx, s.Paths)
 		return err

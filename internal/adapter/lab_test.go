@@ -23,11 +23,12 @@ func labConns(t *testing.T) map[string]Conn {
 	var raw map[string]struct {
 		Kind, URL, Username, Password, APIKey string
 		Mappings                              []model.Mapping
+		Options                               map[string]string
 	}
 	json.Unmarshal(b, &raw)
 	out := map[string]Conn{}
 	for n, c := range raw {
-		out[n] = Conn{ID: n, Kind: c.Kind, Name: n, URL: c.URL, User: c.Username, Mappings: c.Mappings, Secret: map[string]string{"password": c.Password, "apiKey": c.APIKey}}
+		out[n] = Conn{ID: n, Kind: c.Kind, Name: n, URL: c.URL, User: c.Username, Mappings: c.Mappings, Options: c.Options, Secret: map[string]string{"password": c.Password, "apiKey": c.APIKey}}
 	}
 	return out
 }

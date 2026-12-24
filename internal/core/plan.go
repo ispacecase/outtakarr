@@ -280,7 +280,27 @@ func (x *planner) guard(s *Scope, files bool) {
 				x.fresh(d.ID, s.Row, name, false)
 			}
 		}
+		for _, j := range l.Jobs {
+			if src := l.W.source(j.Conn); hidden(j) && src != nil && sameHost(src.Host, s) && x.couldUse(j, src, s) {
+				x.block("unknown", "j:"+j.Key(), j.Name, "“"+j.Name+"” in "+src.Name+" may use these files, but it does not say which files it has.", "Wait until it does, or remove that download first.")
+			}
+		}
 	}
+}
+
+// hidden: a download that has data but does not say where. A magnet still waiting for its details has none yet.
+func hidden(j *JobN) bool { return !j.Usenet && !j.FilesKnown && (j.Size > 0 || j.Complete) }
+
+func (x *planner) couldUse(j *JobN, src *Source, s *Scope) bool {
+	dir, _ := model.Translate(src.Mappings, j.Dir)
+	for _, o := range s.Objs {
+		for _, p := range o.Paths {
+			if j.Dir == "" || p.Host == src.Host && model.Under(p.Path, dir) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func sameHost(h string, s *Scope) bool {

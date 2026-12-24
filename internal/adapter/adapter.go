@@ -91,7 +91,15 @@ type Kind struct {
 	Fields []string           `json:"fields"` // which sign-in fields it needs: user, password, apiKey
 	Hint   string             `json:"hint"`   // where to find the address and key
 	URL    string             `json:"url"`    // example
+	Asks   []Ask              `json:"asks,omitempty"`
 	New    func(Conn) Adapter `json:"-"`
+}
+
+// Ask is a yes/no question only the owner can answer. It is stored as "yes" in Conn.Options.
+type Ask struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
+	Why  string `json:"why"`
 }
 
 var Kinds []Kind

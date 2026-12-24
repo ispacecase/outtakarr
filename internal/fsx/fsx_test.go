@@ -297,3 +297,26 @@ func TestUnapprovedRoot(t *testing.T) {
 	x.want(err, ErrRoot)
 	x.body(a, "hello")
 }
+
+func TestPurgeObeysLaterRules(t *testing.T) { // rules added after something went into the bin
+	for _, c := range []struct {
+		want error
+		rule func(x *lab)
+	}{
+		{ErrProtected, func(x *lab) { x.rs[0].Protected = []string{"dl"} }},
+		{ErrLookOnly, func(x *lab) { x.rs[0].LookOnly = true }},
+		{ErrLookOnly, func(x *lab) { x.rs = append(x.rs, Root{ID: "up", Path: x.dir, LookOnly: true}) }},
+	} {
+		x := newLab(t)
+		p := x.write("media/dl/a.mkv", "data")
+		id := x.stat(p).ID
+		o, err := x.l.Discard(bg, Discard{Op: "op1", Path: p, Want: id, Nlink: 1})
+		bin := o.BinPath
+		if err != nil {
+			x.Fatal(err)
+		}
+		c.rule(x)
+		x.want(x.l.Purge(bg, Move{Bin: bin, Dest: p, Want: id}), c.want)
+		x.body(bin, "data")
+	}
+}

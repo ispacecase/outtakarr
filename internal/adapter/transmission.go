@@ -222,7 +222,7 @@ func (t *trans) list(ctx context.Context, ids []string) ([]model.Job, error) {
 		if x.Hash == "" {
 			return nil, errors.New("a download came back without its id")
 		}
-		j := model.Job{Conn: t.c.ID, ID: strings.ToLower(x.Hash), Name: x.Name, Dir: x.Dir, Size: x.Size, Complete: x.Left == 0 && x.Done >= 1, Ratio: ratio(x.Ratio), Uploaded: &x.Up, Downloaded: &x.Down, SeedSecs: x.Seeding, AddedAt: unix(x.Added), DoneAt: unix(x.Finished), ActiveAt: unix(x.Active)}
+		j := model.Job{Conn: t.c.ID, ID: x.Hash, Name: x.Name, Dir: x.Dir, Size: x.Size, Complete: x.Left == 0 && x.Done >= 1, Ratio: ratio(x.Ratio), Uploaded: &x.Up, Downloaded: &x.Down, SeedSecs: x.Seeding, AddedAt: unix(x.Added), DoneAt: unix(x.Finished), ActiveAt: unix(x.Active)}
 		if x.Down == 0 { // a ratio over nothing downloaded proves nothing
 			j.Ratio = nil
 			if x.Size > 0 && j.Complete {
@@ -230,7 +230,7 @@ func (t *trans) list(ctx context.Context, ids []string) ([]model.Job, error) {
 			}
 		}
 		for _, l := range x.Labels {
-			if s, ok := l.(string); ok && j.Category == "" {
+			if s, ok := l.(string); ok && j.Category == "" && !t.bigly { // BiglyBT puts its own status words here
 				j.Category = s
 			}
 		}
@@ -303,8 +303,24 @@ func (t *trans) Job(ctx context.Context, id string) (*model.Job, error) {
 	return nil, nil
 }
 
+// only makes sure the program understands this id as exactly one download. BiglyBT is particular about how ids
+// are written, and answers with everything it has when it does not understand one.
+func (t *trans) only(ctx context.Context, id string) error {
+	js, err := t.list(ctx, []string{id})
+	if err != nil {
+		return err
+	}
+	if len(js) > 1 || len(js) == 1 && !strings.EqualFold(js[0].ID, id) {
+		return errors.New("it did not understand which single download was meant")
+	}
+	return nil
+}
+
 func (t *trans) StopJob(ctx context.Context, id string) error {
 	if err := oneID(id); err != nil {
+		return err
+	}
+	if err := t.only(ctx, id); err != nil {
 		return err
 	}
 	return t.call(ctx, true, "torrent-stop", map[string]any{"ids": []string{id}}, nil)
@@ -312,6 +328,9 @@ func (t *trans) StopJob(ctx context.Context, id string) error {
 
 func (t *trans) RemoveJob(ctx context.Context, id string, withData bool) error {
 	if err := oneID(id); err != nil { // no id would mean every torrent
+		return err
+	}
+	if err := t.only(ctx, id); err != nil {
 		return err
 	}
 	return t.call(ctx, true, "torrent-remove", map[string]any{"ids": []string{id}, "delete-local-data": withData}, nil)
