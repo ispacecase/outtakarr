@@ -2,7 +2,7 @@
 import { h, put, api, bytes, many, cover, fan, ago, day, when, up, oops, busy, say, now } from './lib.js';
 import { trends } from './trends.js';
 import { openTitle } from './title.js';
-import { review, confirmPlan } from './review.js';
+import { review, confirmPlan, emptyEarly } from './review.js';
 
 const states = { running: 'Running', done: 'Done', partial: 'Partly done', failed: 'Stopped', interrupted: 'Cut off', unsure: 'Unclear' };
 const tick = { done: '✓', failed: '!', unsure: '?', skipped: '–' };
@@ -43,14 +43,15 @@ export async function op(main, ctx, id) {
 }
 
 export async function bin(main, ctx) {
-  const all = await api('bin'), here = all.filter(b => b.state === 'here' && !b.pin), pins = all.filter(b => b.pin), odd = all.filter(b => b.state !== 'here'), chosen = new Set();
+  const [all, home] = await Promise.all([api('bin'), api('home')]), here = all.filter(b => b.state === 'here' && !b.pin), pins = all.filter(b => b.pin), odd = all.filter(b => b.state !== 'here'), chosen = new Set();
   const size = bs => [...new Map(bs.map(b => [b.file, b.size])).values()].reduce((a, b) => a + b, 0); // two names, one file, one size
   const groups = Object.values(Object.groupBy(here, b => b.op + b.row)), ids = gs => gs.flat().map(b => b.id), total = bytes(size(here));
   const empty = gs => confirmPlan('preview/bin', { kind: 'empty', rows: ids(gs) }, 'Delete for good', `Delete ${many(gs.length, 'title')} for good`, ctx, true);
   const back = gs => confirmPlan('preview/bin', { kind: 'restore', rows: ids(gs) }, 'Put back', `Put back ${many(gs.length, 'title')}`, ctx);
   const tray = () => { const gs = [...chosen]; ctx.tray(gs.length ? [fan(gs.map(g => g[0])), h('div', {}, h('b', {}, bytes(size(gs.flat()))), h('div', { class: 'soft small' }, many(gs.length, 'title'))), h('div', { class: 'end' }, h('button', { class: 'btn', onclick: () => empty(gs) }, 'Delete for good'), h('button', { class: 'btn main', onclick: () => back(gs) }, 'Put back'))] : null); };
   put(main, h('h1', {}, here.length ? `${total} waiting here` : 'The recycle bin is empty'),
-    h('p', { class: 'lead' }, here.length ? 'Still on your drive, so the space has not come back yet. Put anything back, or empty the bin to get the room.' : 'What you clean up waits here first, unless you choose to delete it for good.'),
+    h('p', { class: 'lead' }, here.length ? 'Still on your drive, so none of this space has come back yet. It does when the bin is emptied, by you or when the time is up. Until then you can put anything back.' : 'What you clean up waits here first, unless you choose to delete it for good.'),
+    home.shelves.filter(s => s.early).map(s => emptyEarly(s, ctx)),
     here.length ? h('div', { class: 'bar' }, h('button', { class: 'btn danger', onclick: () => empty(groups) }, `Empty it and get ${total} back`)) : null,
     h('ul', { class: 'rowlist sect' }, groups.map(g => h('li', { style: { 'grid-template-columns': '24px auto minmax(0, 1fr) auto' } }, h('input', { type: 'checkbox', 'aria-label': 'Choose ' + g[0].title, onchange: e => { e.target.checked ? chosen.add(g) : chosen.delete(g); tray(); } }), cover(g[0].row, g[0].title),
       h('div', {}, h('div', { class: 'name film' }, g[0].title), h('div', { class: 'small' }, `Gone for good ${ago(g[0].expires)}, on ${day(g[0].expires)}`), h('details', { class: 'small soft' }, h('summary', {}, `From ${many(g.length, 'place')}`), g.slice(0, 40).map(b => h('div', { class: 'path' }, b.shown)))), h('span', { class: 'size' }, bytes(size(g)))))),

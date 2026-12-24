@@ -475,6 +475,11 @@ func (s *Server) home(c *call) (any, error) {
 		}
 	}
 	sh := s.E.Shelves()
+	for i := range sh {
+		if c.Who.Level >= Operator && sh[i].Waiting > 0 {
+			sh[i].Early = s.E.Early(c.Context(), sh[i].Pool)
+		}
+	}
 	if c.Who.Level < Operator {
 		for i := range sh {
 			for j := range sh[i].Spines {

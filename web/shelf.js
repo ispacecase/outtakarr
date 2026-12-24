@@ -2,7 +2,7 @@
 // first, and a bookend takes whatever it is pushed past.
 import { h, put, api, bytes, G, ago, many, saved, cover, fan, up } from './lib.js';
 import { openTitle } from './title.js';
-import { review } from './review.js';
+import { review, emptyEarly } from './review.js';
 
 let home, pool, n = 0, said = new Map(), short = 0; // n: how many covers the bookend has passed. said: titles taken or kept by hand.
 const id = s => s.rows[0];
@@ -113,7 +113,7 @@ export async function shelf(main, ctx) {
     count(pool.free + got);
     head.querySelector('.after').textContent = out.length ? ` free, once ${out.length === 1 ? 'this one goes' : `these ${out.length} go`}` : ' free';
     put(head.querySelector('.lead'), out.length ? `${bytes(pool.free)} free now.` : can.length ? 'Need more room? Push the bookend along the shelf. What would be missed least stands first.' : stay.length ? 'Nothing may go from this drive right now.' : 'There are no titles on this drive.',
-      pool.waiting ? [' ', h('a', { href: '#/bin' }, `${bytes(pool.waiting)} waits in the recycle bin`), '.'] : null, !out.length && ctx.level >= 2 ? [' Or ', h('a', { href: '#/slim' }, 'keep them all, in less room'), '.'] : null);
+      pool.waiting ? [' ', h('a', { href: '#/bin' }, `${bytes(pool.waiting)} waits in the recycle bin`), ' and comes back when that is emptied.'] : null, !out.length && ctx.level >= 2 ? [' Or ', h('a', { href: '#/slim' }, 'keep them all, in less room'), '.'] : null);
     note.classList.toggle('hide', !short); put(note, `That is everything that can safely go, and it is ${bytes(short)} short.`);
     end.setAttribute('aria-valuemax', can.length); end.setAttribute('aria-valuenow', n); end.setAttribute('aria-valuetext', out.length ? `${many(out.length, 'title')}, ${bytes(got)}. Enter to look it over` : 'nothing goes');
     end.firstChild.textContent = got ? '+' + bytes(got) : 'Push me'; end.classList.toggle('hide', !can.length);
@@ -146,6 +146,7 @@ function notices(ctx) {
   for (const s of home.sources) if (s.held) n.push(h('div', { class: 'notice' }, h('span', {}, h('b', {}, s.name), ' suddenly reported far less than before, so its last good list is still being used.'), h('button', { class: 'link', onclick: async () => { await api('believe', { ID: s.id }); ctx.again(); } }, 'It is right, use the new list')));
     else if (s.trouble) n.push(h('div', { class: 'notice' }, h('span', {}, h('b', {}, s.name), ` cannot be reached: ${s.trouble}. What it holds stays put until it answers.`), h('a', { href: '#/settings/programs' }, 'Check it')));
   for (const m of (home.asks || []).slice(0, 5)) n.push(h('div', { class: 'notice' }, h('span', {}, h('b', {}, m.by), ' would like to keep ', h('span', { class: 'film' }, m.name), m.why ? `: “${m.why}”` : '.'), h('button', { class: 'link', onclick: async () => { await api('mark', { kind: 'keep', row: m.row, why: m.by + ' asked for it' }); await api('unmark', { ID: m.id }); ctx.again(); } }, 'Keep it'), h('button', { class: 'link', onclick: async () => { await api('unmark', { ID: m.id }); ctx.again(); } }, 'No, it may go')));
+  for (const s of home.shelves) if (s.early) n.push(emptyEarly(s, ctx));
   if (home.leaving) n.push(h('div', { class: 'notice' }, h('span', {}, h('b', {}, 'Some titles are leaving soon. '), 'There is still time to save them.'), h('a', { href: '#/soon' }, 'See which')));
   return n.length < 2 ? n : [n[0], h('details', { class: 'notes' }, h('summary', {}, `${n.length - 1} more to know`), n.slice(1))];
 }

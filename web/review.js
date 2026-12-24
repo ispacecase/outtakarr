@@ -87,3 +87,7 @@ export async function confirmPlan(path, body, title, verb, ctx, danger) {
   };
   show(p);
 }
+
+// emptyEarly offers the oldest things in the bin when their drive is nearly full.
+export const emptyEarly = (s, ctx) => h('div', { class: 'notice early' }, h('span', {}, h('b', {}, `${s.name} is nearly full. `), `The oldest ${s.early.titles === 1 ? 'title' : s.early.titles + ' titles'} in the recycle bin would give ${bytes(s.early.bytes)} back now, instead of waiting out ${s.early.titles === 1 ? 'its' : 'their'} time.${s.early.enough ? '' : ' That helps, but it takes more to be out of trouble.'}`),
+  h('button', { class: 'link', onclick: () => confirmPlan('preview/bin', { kind: 'empty', rows: s.early.rows }, 'Empty the oldest early', `Delete ${many(s.early.titles, 'title')} for good`, ctx, true) }, s.early.titles === 1 ? 'Look at it' : 'Look at them'));

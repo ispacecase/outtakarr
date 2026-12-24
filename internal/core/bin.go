@@ -200,18 +200,24 @@ func (e *Engine) PreviewBin(ctx context.Context, user, kind string, c Choice) (*
 // idle waits until nothing is being changed.
 func (e *Engine) idle() { e.run.Lock(); e.run.Unlock() } //nolint
 
+// waits lists what is held for a replacement that has not proven itself.
+func (e *Engine) waits() map[string]bool {
+	out := map[string]bool{}
+	for _, x := range e.Swaps() {
+		for _, o := range x.Old {
+			out[o.Bin] = out[o.Bin] || x.open() && x.State != "ready"
+		}
+	}
+	return out
+}
+
 // Expire removes what has waited in the bin for as long as the owner chose.
 func (e *Engine) Expire(ctx context.Context) {
 	if e.Settings().Automatic.Stop {
 		return
 	}
 	e.checkPins(ctx)
-	waits := map[string]bool{} // held for a replacement that has not proven itself
-	for _, x := range e.Swaps() {
-		for _, o := range x.Old {
-			waits[o.Bin] = waits[o.Bin] || x.open() && x.State != "ready"
-		}
-	}
+	waits := e.waits()
 	var due []string
 	for _, b := range e.Bin() {
 		if b.Pin || waits[b.ID] {

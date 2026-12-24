@@ -260,3 +260,4 @@ input.big { width: min(100%, 420px); }
 .pickrow .cover { width: 38px; } .pickrow .film { font-size: 18px; line-height: 1.2; } .pickrow .small { display: block; } .pickrow:hover .film { text-decoration: underline; text-underline-offset: 3px; }
 .differs { color: var(--warn); font-weight: 600; } .ownhow { padding: 0 0 14px 52px; }
 @media (max-width: 760px) { .ownhow { padding-left: 0; } .picked li.own::before { left: -9px; } }
+.early { margin-top: 14px; }

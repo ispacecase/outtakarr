@@ -33,6 +33,7 @@ type Shelf struct {
 	Other   int64   `json:"other"`   // space used by things that are not titles
 	Spines  []Spine `json:"spines"`  // staying first, then the least missed last
 	Trouble string  `json:"trouble,omitempty"`
+	Early   *Early  `json:"early,omitempty"` // when it is nearly full and the bin could help
 }
 
 // Shelves lays out every pool. The end of each shelf holds what would be missed the least.
