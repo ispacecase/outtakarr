@@ -48,7 +48,8 @@ export async function welcome(main, ctx) {
           catch (e) { note.className = 'small bad'; note.textContent = e.message; } }) }, 'Connect')));
       };
       put(body, h('h1', {}, found.length ? `Found ${many(found.length, 'program')}.` : have.length ? 'Your programs.' : 'Which programs do you use?'),
-        h('p', { class: 'lead' }, found.length ? 'Connecting only reads from them. Nothing is changed or removed.' : have.length ? 'Add as many as you like, even several of the same kind.' : 'None left their settings where Outtakarr can read them, so point it to them. Start with your download program.'),
+        h('p', { class: 'lead' }, ctx.away ? '' : found.length ? 'Connecting only reads from them. Nothing is changed or removed.' : have.length ? 'Add as many as you like, even several of the same kind.' : 'None left their settings where Outtakarr can read them, so point it to them. Start with your download program.'),
+        have.length ? null : h('p', { class: 'soft' }, 'Is Outtakarr already running next to your files, on a server or a seedbox? ', h('a', { href: '#/settings/copies' }, 'Bring this copy together with that one')),
         have.length ? h('ul', { class: 'picks sect' }, have.map(c => h('li', {}, h('div', {}, h('b', { class: 'big' }, c.name), h('div', { class: 'good small' }, 'Connected'))))) : null,
         easy().length > 1 ? h('div', { class: 'bar' }, h('button', { class: 'btn main', onclick: busy(null, async () => {
           const got = []; for (const f of easy()) try { await api('find/take', { ID: f.id, Name: f.name, Secret: {} }); got.push(f.name); found.splice(found.indexOf(f), 1); } catch (e) { f.wrong = e.message; }

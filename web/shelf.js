@@ -2,7 +2,7 @@
 // first, and a bookend takes whatever it is pushed past.
 import { h, put, api, bytes, G, ago, many, saved, cover, fan, up } from './lib.js';
 import { openTitle } from './title.js';
-import { review, emptyEarly } from './review.js';
+import { review, emptyEarly, wishes } from './review.js';
 
 let home, pool, n = 0, said = new Map(), short = 0; // n: how many covers the bookend has passed. said: titles taken or kept by hand.
 const id = s => s.rows[0];
@@ -20,7 +20,8 @@ export async function shelf(main, ctx) {
   const end = h('div', { class: 'bookend', role: 'slider', tabindex: 0, 'aria-label': 'Bookend: how many titles go', 'aria-valuemin': 0, onpointerdown: grab, onkeydown: e => {
     if (e.key === 'Enter' && taken().length) { e.preventDefault(); return look(); }
     const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 5, PageDown: -5, Home: -1e9, End: 1e9 }[e.key]; if (d) { e.preventDefault(); push(n + d); end.scrollIntoView({ block: 'nearest' }); } } }, h('b'));
-  put(main, notices(ctx), head, h('div', { class: 'drive' }, band, parts), note, wall, rest, fresh(ctx));
+  const asked = h('div'); if (ctx.level >= 2) wishes(ctx).then(x => put(asked, x));
+  put(main, asked, notices(ctx), head, h('div', { class: 'drive' }, band, parts), note, wall, rest, fresh(ctx));
 
   function open() { // stand one drive on the shelf
     can = pool.spines.filter(s => s.ready).reverse(); stay = pool.spines.filter(s => !s.ready); cards = []; shown = 0; staying = 12; short = 0;

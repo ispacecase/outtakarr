@@ -279,6 +279,7 @@ func (s *Server) across(method, path string, rt route) route {
 					}
 				}
 				c.W.Header().Set("Cache-Control", "no-store")
+				c.W.Header().Set("X-Outtakarr-As-Of", "now")
 				c.W.WriteHeader(x.StatusCode)
 				io.Copy(c.W, x.Body)
 				return nil, nil

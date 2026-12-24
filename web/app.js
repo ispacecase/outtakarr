@@ -1,4 +1,4 @@
-import { $, h, put, add, api, clock, say, oops, saved } from './lib.js';
+import { $, h, put, add, api, ago, clock, say, oops, saved } from './lib.js';
 import { town } from './town.js';
 import { trail } from './trail.js';
 import { shelf } from './shelf.js';
@@ -48,12 +48,15 @@ async function go() {
 }
 
 addEventListener('hashchange', () => { document.querySelectorAll('dialog').forEach(d => d.close()); scrollTo(0, 0); go(); });
+// On the copy that is away from the files, what home last said is shown while home is out of reach, and it says so.
+let apart = null;
+addEventListener('asof', e => { if (e.detail === apart) return; apart = e.detail; put($('#asof'), apart ? h('p', { class: 'asof' }, h('b', {}, 'Home is out of reach.'), ` This is how it was ${ago(apart)}. What you decide now happens there once it is back.`) : null); });
 addEventListener('signedout', () => location.reload());
 
 async function begin() {
   me = await api('me');
   if (!me.name) { nav(); document.title = 'Outtakarr'; const main = h('div'); put($('#main'), main); return door(main, me, begin); }
-  Object.assign(ctx, { level: { viewer: 1, operator: 2, admin: 3 }[me.role] || 0, name: me.name, role: me.role, demo: me.demo, version: me.version, was: me.was, setup: me.setup, binDays: me.binDays, how: me.how });
+  Object.assign(ctx, { level: { viewer: 1, operator: 2, admin: 3 }[me.role] || 0, name: me.name, role: me.role, demo: me.demo, version: me.version, was: me.was, setup: me.setup, away: me.away, binDays: me.binDays, how: me.how });
   ctx.fields = await api('fields');
   if (me.setup && ctx.level >= 3 && !location.hash.startsWith('#/settings')) location.replace('#/welcome');
   await go();

@@ -30,6 +30,8 @@ export async function api(path, body) {
   } catch { throw new Problem(0, 'Outtakarr is not answering. Check that it is still running.'); }
   let j = null;
   try { j = await r.json(); } catch { throw new Problem(r.status, 'Outtakarr gave an answer this page could not read.'); }
+  const at = r.headers.get('X-Outtakarr-As-Of');
+  if (at) dispatchEvent(new CustomEvent('asof', { detail: at === 'now' ? null : at }));
   if (!r.ok) {
     if (r.status === 401 && path !== 'login') dispatchEvent(new Event('signedout'));
     throw new Problem(r.status, up(j.error || 'That did not work'), j.data);

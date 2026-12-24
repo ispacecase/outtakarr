@@ -77,7 +77,7 @@ func (r *rig) do(as, method, path string, body any) *httptest.ResponseRecorder {
 func TestEveryDoorIsGuarded(t *testing.T) {
 	r := open(t)
 	level, n := map[string]int{"": 0, "viewer": Viewer, "operator": Operator, "admin": Admin}, 0
-	open := map[string]bool{"GET me": true, "POST first": true, "POST login": true, "POST logout": true}
+	open := map[string]bool{"GET me": true, "POST first": true, "POST login": true, "POST logout": true, "POST link/open": true}
 	for k, x := range r.s.routes() {
 		if x.min == 0 && !open[k] {
 			t.Errorf("%s is open to anybody", k)

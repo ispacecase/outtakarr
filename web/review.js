@@ -1,5 +1,5 @@
 // Looking a cleanup over before it runs: what goes, what stays, what comes back, and how sure that is.
-import { h, put, api, bytes, many, fan, cover, sheet, busy, up, day, now, say, oops, steady } from './lib.js';
+import { h, put, api, bytes, many, fan, cover, sheet, busy, up, day, ago, now, say, oops, steady } from './lib.js';
 import { fate, choices, tell, same } from './how.js';
 
 export async function review(start, ctx) {
@@ -11,10 +11,12 @@ export async function review(start, ctx) {
   let sure = false, home = ctx.last(), turn = 0, listed = false, long = 60, open = '', steps = null;
   const load = async () => {
     const me = ++turn; let p;
-    try { p = await api('preview', { rows, ...how, own: Object.fromEntries([...own].filter(([r]) => rows.includes(r)).map(([r, x]) => [r, { ...how, ...x }])) }); }
+    try { p = await api('preview', picks()); asOf = p.asOf || null; p = p.plan || p; }
     catch (e) { if (me === turn) put(s.body, h('p', { class: 'verdict no' }, e.message)); return; }
     if (me === turn) steady(s.body, () => show(p));
   };
+  const picks = () => ({ rows, ...how, own: Object.fromEntries([...own].filter(([r]) => rows.includes(r)).map(([r, x]) => [r, { ...how, ...x }])) });
+  let asOf = null; // home is out of reach, so this is made of what is known here
   const change = f => { f(); sure = false; load(); };
   const all = x => change(() => { how = { ...how, ...x }; touched = true; });
 
@@ -25,10 +27,13 @@ export async function review(start, ctx) {
     const shelf = pool => home?.shelves.find(x => x.pool === pool);
     const ready = () => !blocks.length && p.steps.length && (sure || !gone.length);
     const go = h('button', { class: 'btn ' + (gone.length ? 'danger' : 'main'), disabled: !ready(), onclick: busy(null, async () => {
+      if (asOf) { try { await api('wish', picks()); s.close(); ctx.tray(null); say('Kept. It happens when home is back, if nothing changed by then.'); ctx.again(); } catch (e) { oops(e); } return; }
       try { const o = await api('run', { Plan: p.id }); s.close(); ctx.tray(null); location.hash = '#/op/' + o.id; }
       catch (e) { if (e.code === 409) { show(e.data, true); s.d.scrollTo(0, 0); } else oops(e); } }) },
       gone.length && binned.length ? `Delete ${gone.length.toLocaleString()} for good, move ${binned.length.toLocaleString()} to the bin` : gone.length ? `Delete ${many(gone.length, 'title')} for good` : binned.length ? `Move ${many(binned.length, 'title')} to the recycle bin` : 'Do it');
+    if (asOf) put(go, 'Do this when home is back');
     put(s.body,
+      asOf ? h('p', { class: 'verdict mid' }, h('b', {}, 'Home is out of reach.'), ` This is made of what was true ${ago(asOf)}. Once home is back, every file is checked again there. If anything is different by then, nothing happens until you have looked again.`) : null,
       changed ? h('p', { class: 'verdict mid' }, h('b', {}, 'Something changed since you looked, so nothing was done.'), h('br'), 'This is the new picture. Check it and confirm again.') : null,
       blocks.length ? h('div', { class: 'verdict no' }, h('b', {}, 'This cannot go ahead yet.'), blocks.map(b => h('p', {}, b.text, b.fix ? ' ' + b.fix : '', b.row && rows.length > 1 && rows.includes(b.row) ? [' ', h('button', { class: 'link', onclick: () => change(() => { rows = rows.filter(r => r !== b.row); }) }, `Leave ${b.title || 'it'} out`)] : null))) : null,
       h('div', { class: 'these' }, fan(rows.map(row => ({ row, title: '' })), 14), h('p', { class: 'film' }, items.slice(0, 4).map(i => i.title).join(', ') + (n > 4 ? ` and ${n - 4} more` : ''))),
@@ -91,3 +96,12 @@ export async function confirmPlan(path, body, title, verb, ctx, danger) {
 // emptyEarly offers the oldest things in the bin when their drive is nearly full.
 export const emptyEarly = (s, ctx) => h('div', { class: 'notice early' }, h('span', {}, h('b', {}, `${s.name} is nearly full. `), `The oldest ${s.early.titles === 1 ? 'title' : s.early.titles + ' titles'} in the recycle bin would give ${bytes(s.early.bytes)} back now, instead of waiting out ${s.early.titles === 1 ? 'its' : 'their'} time.${s.early.enough ? '' : ' That helps, but it takes more to be out of trouble.'}`),
   h('button', { class: 'link', onclick: () => confirmPlan('preview/bin', { kind: 'empty', rows: s.early.rows }, 'Empty the oldest early', `Delete ${many(s.early.titles, 'title')} for good`, ctx, true) }, s.early.titles === 1 ? 'Look at it' : 'Look at them'));
+
+// wishes are cleanups chosen while home was out of reach: some still on their way, some that need another look.
+export async function wishes(ctx) {
+  const ws = await api('wishes').catch(() => []), out = h('div');
+  const names = w => w.titles.slice(0, 3).join(', ') + (w.titles.length > 3 ? ` and ${w.titles.length - 3} more` : '');
+  const no = w => busy(null, async () => { await api('wish/no', { ID: w.id }); ctx.again(); });
+  return put(out, ws.filter(w => w.state !== 'done').map(w => h('div', { class: 'notice' }, h('span', {}, w.state === 'kept' ? [h('b', {}, 'Waiting for home: '), h('span', { class: 'film' }, names(w)), '. You chose this ', ago(w.at), '.'] : [h('b', {}, 'Please look again: '), h('span', { class: 'film' }, names(w)), '. ', up(w.why)]),
+    w.state === 'kept' ? null : h('button', { class: 'link', onclick: async () => { await api('wish/no', { ID: w.id }).catch(() => {}); review(w.choice, ctx); } }, 'Look at it'), h('button', { class: 'link', onclick: no(w) }, 'Never mind'))));
+}
