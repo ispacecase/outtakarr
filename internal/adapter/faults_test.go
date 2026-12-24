@@ -183,10 +183,18 @@ func TestLabFaults(t *testing.T) {
 				}
 				q.Header.Set("Accept-Encoding", "identity")
 			}
-			srv := httptest.NewServer(px)
+			// Every program also gets moved below a path of its own, as it is behind many a shared web address.
+			// Whatever forgets to ask there is noticed.
+			const below = "/my/apps/x"
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if !strings.HasPrefix(r.URL.Path, below) {
+					t.Errorf("%s forgot the path in front of it", r.URL.Path)
+				}
+				http.StripPrefix(below, px).ServeHTTP(w, r)
+			}))
 			defer srv.Close()
 			c := c
-			c.URL = srv.URL + at.Path
+			c.URL = srv.URL + below + at.Path
 			read := func() (*model.Snapshot, error) {
 				a, err := New(c)
 				if err != nil {

@@ -130,3 +130,52 @@ func TestHelperKeepsItsOwnLimits(t *testing.T) {
 		t.Error("the key itself travelled")
 	}
 }
+
+// A helper that comes back with another disk mounted where the media was is not believed, and nothing is removed.
+func TestHelperComesBackWithAnotherDisk(t *testing.T) {
+	top, _ := filepath.EvalSymlinks(t.TempDir())
+	media := top + "/media"
+	os.MkdirAll(media, 0o755)
+	os.WriteFile(media+"/a.bin", []byte("mine"), 0o644)
+	s := &Server{Key: NewKey(), Allowed: []Allow{{Path: media}}}
+	h := httptest.NewServer(s)
+	roots := []fsx.Root{{ID: "m", Path: media}}
+	at := h.URL
+	m, _ := Dial(at, s.Key, func() []fsx.Root { return roots })
+	is, err := m.Info(bg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots[0].Ident = is[0].Now
+	es, err := m.Scan(bg, "m")
+	if err != nil || len(es) == 0 {
+		t.Fatal(err)
+	}
+	st, _ := m.Stat(bg, []string{media + "/a.bin"})
+	h.Close() // out of reach
+	if _, err := m.Scan(bg, "m"); err == nil {
+		t.Fatal("a helper that is gone gave an answer")
+	}
+	if _, err := m.Discard(bg, fsx.Discard{Op: "op-1", Path: media + "/a.bin", Want: st[0].ID, Nlink: 1}); err == nil {
+		t.Fatal("removed through a helper that is gone")
+	}
+	os.Rename(media, top+"/unplugged")
+	os.MkdirAll(media, 0o755)
+	os.WriteFile(media+"/a.bin", []byte("else"), 0o644) // the same name, on what is now another disk
+	h = httptest.NewServer(&Server{Key: s.Key, Allowed: s.Allowed})
+	defer h.Close()
+	m, _ = Dial(h.URL, s.Key, func() []fsx.Root { return roots })
+	if is, err = m.Info(bg); err != nil || is[0].OK {
+		t.Fatal("another disk passed for the old one", err, is)
+	}
+	t.Log(is[0].Problem)
+	if es, err := m.Scan(bg, "m"); err == nil {
+		t.Fatal("it was read as if nothing had happened", es)
+	}
+	if _, err := m.Discard(bg, fsx.Discard{Op: "op-2", Path: media + "/a.bin", Want: st[0].ID, Nlink: 1}); err == nil {
+		t.Fatal("a file on the other disk was removed")
+	}
+	if b, _ := os.ReadFile(media + "/a.bin"); string(b) != "else" {
+		t.Fatal("it was touched")
+	}
+}
