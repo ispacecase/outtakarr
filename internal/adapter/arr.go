@@ -379,6 +379,20 @@ func (a *arr) queue(ctx context.Context, s *model.Snapshot) error {
 	}
 }
 
+// freeleech reads what the indexer said about a release. No flag at all means it said nothing, not that it counted.
+func freeleech(flags string) *bool {
+	var out *bool
+	for _, f := range strings.Split(strings.ToLower(flags), ",") {
+		switch strings.TrimPrefix(strings.TrimSpace(f), "g_") {
+		case "freeleech":
+			return model.P(true)
+		case "halfleech", "freeleech75", "freeleech25": // some of it counted
+			out = model.P(false)
+		}
+	}
+	return out
+}
+
 func (a *arr) history(ctx context.Context, s *model.Snapshot) error {
 	for page := 1; page <= 8; page++ {
 		var h struct {
@@ -402,7 +416,7 @@ func (a *arr) history(ctx context.Context, s *model.Snapshot) error {
 			t := strings.ToLower(r.EventType)
 			switch {
 			case t == "grabbed":
-				e.Type = "grabbed"
+				e.Type, e.Free = "grabbed", freeleech(str("indexerFlags"))
 			case strings.Contains(t, "imported") && !strings.Contains(t, "incomplete"):
 				e.Type, e.From, e.To = "imported", str("droppedPath"), str("importedPath")
 			case strings.HasSuffix(t, "filedeleted"):

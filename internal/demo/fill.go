@@ -163,6 +163,9 @@ func Fill(e *core.Engine, w *World, films []string) {
 				job.Seeders = model.P(1 + r(60))
 				w.JobsL = append(w.JobsL, job)
 				w.EventsL = append(w.EventsL, model.Event{Conn: conn, ID: "e" + job.ID, TitleID: id, Type: "imported", DownloadID: strings.ToLower(job.ID), At: at})
+				if n := len(w.JobsL); n%4 == 0 { // some trackers say what counts
+					w.EventsL[len(w.EventsL)-1].Free = model.P(n%8 == 0)
+				}
 			}
 		}
 		for _, x := range []struct {

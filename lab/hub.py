@@ -66,7 +66,7 @@ class H(http.server.BaseHTTPRequestHandler):
                 if want and not all(w in norm(r["title"]) for w in want.split()): continue
                 link = "http://%s/dl/%s" % (host, r["file"])
                 x = "newznab" if kind == "nzb" else "torznab"
-                attrs = "" if kind == "nzb" else '<torznab:attr name="seeders" value="5"/><torznab:attr name="peers" value="6"/><torznab:attr name="downloadvolumefactor" value="1"/>'
+                attrs = "" if kind == "nzb" else '<torznab:attr name="seeders" value="5"/><torznab:attr name="peers" value="6"/><torznab:attr name="downloadvolumefactor" value="%s"/>' % ("0" if r["title"].startswith(("Nosferatu", "One.Step")) else "0.5" if r["title"].startswith("Detour") else "1")
                 items += '<item><title>%s</title><guid>%s</guid><link>%s</link><size>%d</size><pubDate>%s</pubDate><category>%s</category><enclosure url="%s" length="%d" type="%s"/><%s:attr name="category" value="%s"/>%s</item>' % (escape(r["title"]), link, link, r["size"], time.strftime("%a, %d %b %Y %H:%M:%S +0000", time.gmtime(time.time() - 86400)), r["cat"], link, r["size"], "application/x-nzb" if kind == "nzb" else "application/x-bittorrent", x, r["cat"], attrs)
             return self.out('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel><title>lab</title>%s</channel></rss>' % items, "application/rss+xml")
         self.out('{"ok":true}')

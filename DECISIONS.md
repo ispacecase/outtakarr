@@ -69,3 +69,5 @@ Newest at the bottom of each section. Says what was chosen, why, and what failed
 **A file that cannot be asked about is never touched.** An attack on the real program (swap a file's folder for a link after the preview) showed that a failed check kept the old facts, so the plan still counted as unchanged. The disk layer refused the deletion, so nothing was lost, but the recheck should have. A file that cannot be checked now carries the reason and blocks. `lab/attack.py` repeats all 30 attacks.
 
 **A swap asks the download program too, not only the manager's queue.** Sonarr does not list a download it once imported, so taking a swap back and trying it again waited until it gave up.
+
+**Freeleech comes from the manager's history.** Torrent programs do not know it, but Radarr and Sonarr record what the indexer said when they fetched something, by name. Their flag numbers differ, so the names are read. Full freeleech is yes, partly counted is no, and no flag is unknown, because silence is not proof that it counted. This was missing until every row of docs/proof.md was checked against its test.

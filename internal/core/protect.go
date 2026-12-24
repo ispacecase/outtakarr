@@ -72,6 +72,7 @@ func touches(u *UnitN, os []*Obj) bool {
 	return false
 }
 
+// freeleech goes by the owner's mark, then by what the tracker said when a manager fetched it.
 func (l *Library) freeleech(j *JobN) Tri {
 	for _, m := range l.marks["j:"+j.Key()] {
 		if m.Kind == "freeleech" {
@@ -80,6 +81,9 @@ func (l *Library) freeleech(j *JobN) Tri {
 		if m.Kind == "notfree" {
 			return No
 		}
+	}
+	if j.Freeleech == nil && j.Got != nil {
+		return triP(j.Got.Free)
 	}
 	return triP(j.Freeleech)
 }

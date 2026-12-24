@@ -107,7 +107,8 @@ type JobN struct {
 	Objs []*Obj
 	At   []*Path
 	Ts   []*T
-	Why  string // evidence that ties it to its titles
+	Why  string       // evidence that ties it to its titles
+	Got  *model.Event // how a manager last fetched it, when the indexer said whether it was freeleech
 }
 
 type UnitN struct {
@@ -605,6 +606,7 @@ func Natural(a, b string) bool { // so Season 10 follows Season 9
 }
 
 func (l *Library) addJobs() {
+	got := map[string]*model.Event{}
 	hist := map[string][]*T{} // download id -> titles, as the managers recorded it
 	ref := map[string]*T{}
 	for _, t := range l.Ts {
@@ -616,7 +618,11 @@ func (l *Library) addJobs() {
 		if s.Snap == nil {
 			continue
 		}
-		for _, e := range s.Snap.Events {
+		for i := range s.Snap.Events {
+			e := &s.Snap.Events[i]
+			if k := strings.ToLower(e.DownloadID); e.Free != nil && k != "" && (got[k] == nil || e.At.After(got[k].At)) {
+				got[k] = e
+			}
 			if t := ref[e.Conn+"|"+e.TitleID]; t != nil && e.DownloadID != "" && (e.Type == "grabbed" || e.Type == "imported") {
 				hist[strings.ToLower(e.DownloadID)] = addT(hist[strings.ToLower(e.DownloadID)], t)
 			}
@@ -627,7 +633,7 @@ func (l *Library) addJobs() {
 			continue
 		}
 		for i := range s.Snap.Jobs {
-			j := &JobN{Job: &s.Snap.Jobs[i], Src: s}
+			j := &JobN{Job: &s.Snap.Jobs[i], Src: s, Got: got[strings.ToLower(s.Snap.Jobs[i].ID)]}
 			for _, f := range j.Files {
 				p := l.at(s, f.Path, f.Size)
 				p.Jobs = append(p.Jobs, j)

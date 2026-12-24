@@ -210,6 +210,7 @@ type Event struct {
 	From       string    `json:"from,omitempty"`
 	To         string    `json:"to,omitempty"`
 	At         time.Time `json:"at"`
+	Free       *bool     `json:"free,omitempty"` // whether the indexer called it freeleech when it was fetched
 }
 
 type Profile struct {

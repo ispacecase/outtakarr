@@ -294,3 +294,15 @@ func TestFaultsEverywhere(t *testing.T) {
 		t.Fatal(err, n)
 	}
 }
+
+func TestFreeleechFlags(t *testing.T) {
+	for in, want := range map[string]string{"": "unknown", "0": "unknown", "G_Internal": "unknown", "G_Freeleech": "yes", "Freeleech, Internal": "yes", "G_Halfleech": "no", "G_Freeleech75": "no", "Scene, Freeleech25": "no"} {
+		got := "unknown"
+		if f := freeleech(in); f != nil {
+			got = map[bool]string{true: "yes", false: "no"}[*f]
+		}
+		if got != want {
+			t.Errorf("%q: %s, want %s", in, got, want)
+		}
+	}
+}

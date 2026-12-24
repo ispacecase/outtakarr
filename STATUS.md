@@ -16,7 +16,7 @@ Updated 24 December 2026. Everything in docs/what-it-does.md is built. [docs/pro
 ## Good to know
 - Real programs in the lab hold made-up video of public-domain titles. `python3 lab/lab.py up` starts them, `down --data` removes them.
 - Lab tests use up their samples. Run `python3 lab/refill.py` or `lab.py setup <name>` before running one again.
-- Discord and Telegram messages were sent to a stand-in that checks them, not to the real services.
+- Discord and Telegram messages were sent to a stand-in that checks them, not to the real services. Gotify and email went to real servers.
 
 ## Next
 IDEAS.md.

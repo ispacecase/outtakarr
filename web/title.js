@@ -46,6 +46,7 @@ export async function openTitle(row, ctx) {
   const jobMarks = j => {
     const mine = k => d.marks.find(m => m.row === j.row && m.kind === k), set = async (k, off) => { for (const x of off) if (mine(x)) await api('unmark', { ID: mine(x).id }); if (k) await api('mark', { kind: k, row: j.row }); s.close(); ctx.again(); openTitle(row, ctx); };
     return h('details', {}, h('summary', { class: 'soft' }, j.free ? 'Freeleech' : j.free === false ? 'Not freeleech' : 'Freeleech unknown', mine('waive') ? ', rule set aside' : ''),
+      j.said && !mine('freeleech') && !mine('notfree') ? h('p', { class: 'small soft' }, j.said) : null,
       pick('Freeleech', mine('freeleech') ? 'freeleech' : mine('notfree') ? 'notfree' : '', [['', 'Go by the tracker'], ['freeleech', 'It was free'], ['notfree', 'It was not']], v => set(v, ['freeleech', 'notfree']).catch(oops)),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!mine('waive'), onchange: e => set(e.target.checked ? 'waive' : '', ['waive']).catch(oops) }), 'Let this one off its seeding rule'));
   };

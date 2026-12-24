@@ -554,3 +554,22 @@ func TestLabFavorites(t *testing.T) {
 		})
 	}
 }
+
+// TestLabFreeleech: the made-up indexer calls Nosferatu freeleech, Detour half, and says nothing about the others.
+func TestLabFreeleech(t *testing.T) {
+	x := newLabT(t, "qbittorrent", "radarr", "sonarr")
+	for name, want := range map[string]string{"Nosferatu": "yes", "Detour": "no", "Charade": "unknown", "One Step Beyond": "yes"} {
+		r, got := x.find(name), "unknown"
+		if r == nil {
+			t.Error("not there:", name)
+			continue
+		}
+		if r.Free != nil {
+			got = map[bool]string{true: "yes", false: "no"}[*r.Free]
+		}
+		t.Logf("%s: freeleech %s", name, got)
+		if got != want {
+			t.Errorf("%s should be %s", name, want)
+		}
+	}
+}

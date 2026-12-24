@@ -173,6 +173,7 @@ type Thread struct {
 	OK    *bool    `json:"ok,omitempty"` // for a download: is its seeding rule met
 	Why   string   `json:"why,omitempty"`
 	Free  *bool    `json:"free,omitempty"` // freeleech, when anyone knows
+	Said  string   `json:"said,omitempty"` // whose word that is
 }
 
 type Name struct {
@@ -258,6 +259,9 @@ func (l *Library) Detail(row string) *Detail {
 			for _, j := range p.Jobs {
 				ok, why := l.seedOK(j)
 				t := Thread{Kind: "download", Name: j.Name, In: j.Src.Name, Row: "j:" + j.Key(), OK: ok.ptr(), Why: why, Free: l.freeleech(j).ptr()}
+				if src := l.W.source(got(j)); src != nil {
+					t.Said = "The tracker said so when " + src.Name + " fetched it."
+				}
 				t.Facts = append(t.Facts, j.State)
 				if j.Ratio != nil {
 					t.Facts = append(t.Facts, "ratio "+num(*j.Ratio))
@@ -442,4 +446,12 @@ func (e *Engine) MatchPaths(c adapter.Conn, sample []string) []FolderMatch {
 		out = append(out, m)
 	}
 	return out
+}
+
+// got names the manager whose record says whether a download was freeleech.
+func got(j *JobN) string {
+	if j.Got == nil {
+		return ""
+	}
+	return j.Got.Conn
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -937,5 +938,145 @@ func TestAnExtraThatIsDownBlocksNothing(t *testing.T) {
 	r.clean(p)
 	if o := r.run(p); o.State != "done" {
 		t.Fatalf("%+v", o)
+	}
+}
+
+func TestFreeleechByEvidenceOrMark(t *testing.T) {
+	r := newRig(t)
+	var id string
+	r.w.Lock(func() { id = r.w.JobsL[0].ID }) // Northbound
+	is := func() string {
+		return fmt.Sprint(r.row("Northbound").Free != nil && *r.row("Northbound").Free, r.row("Northbound").Free == nil)
+	}
+	if is() != "false true" {
+		t.Fatal("nobody said anything, so it must be unknown:", is())
+	}
+	say := func(free bool, at time.Time) {
+		r.w.Lock(func() {
+			r.w.EventsL = append(r.w.EventsL, model.Event{Conn: "radarr-demo", ID: fmt.Sprint(at), TitleID: "1", Type: "grabbed", DownloadID: strings.ToUpper(id), At: at, Free: &free})
+		})
+		r.e.SyncAll(bg)
+	}
+	now := r.e.Clock()
+	say(true, now)
+	if is() != "true false" {
+		t.Fatal("the tracker said it was free:", is())
+	}
+	if say(false, now.Add(-time.Hour)); is() != "true false" {
+		t.Fatal("an older fetch overruled the last one:", is())
+	}
+	key := ""
+	for _, x := range r.e.Lib().Rows("job") {
+		if strings.HasSuffix(x.Key, id) {
+			key = x.Key
+		}
+	}
+	r.e.DB.Put("mark", "f", core.Mark{ID: "f", Kind: "notfree", Row: key, By: "me", At: now})
+	if r.e.SyncAll(bg); is() != "false false" {
+		t.Fatal("the owner's word must count more:", is())
+	}
+}
+
+func TestScoreExplainsItselfAndNeverOverrules(t *testing.T) {
+	r := newRig(t)
+	why := func(x *core.Row) (total float64, has map[string]bool) {
+		has = map[string]bool{}
+		for _, y := range x.ScoreWhy {
+			var n float64
+			fmt.Sscanf(y.Text, "+%f", &n)
+			total += n
+			has[y.Code] = true
+		}
+		return
+	}
+	n := r.row("Northbound")
+	if total, has := why(n); n.Score <= 0 || !has["watched"] || total < n.Score-3 || total > n.Score+3 {
+		t.Fatalf("the reasons do not add up to %v: %+v", n.Score, n.ScoreWhy)
+	}
+	if x := r.row("Signal Hill"); x.All != nil || !strings.Contains(fmt.Sprint(x.ScoreWhy), "some have seen it") {
+		t.Fatalf("one of two is known to have watched it: %+v", x.ScoreWhy)
+	}
+	r.w.Lock(func() {
+		for i := range r.w.ItemsL {
+			for u := range r.w.ItemsL[i].Watch {
+				r.w.ItemsL[i].Watch[u] = model.Watch{}
+			}
+		}
+	})
+	r.e.SyncAll(bg)
+	if _, has := why(r.row("Signal Hill")); has["watched"] {
+		t.Fatal("nobody knows who watched it, and it earned points for that")
+	}
+	s := r.e.Settings()
+	s.Weights = map[string]float64{"size": 1000}
+	r.e.SaveSettings(s)
+	d := r.row("Dawn Patrol") // playing now
+	if _, has := why(d); d.Score < 100 || has["watched"] || len(has) != 1 {
+		t.Fatalf("the owner's weights are not used: %v %+v", d.Score, d.ScoreWhy)
+	}
+	if p := r.plan(with(full, d.Key)); len(p.Blocks) == 0 {
+		t.Fatal("a high score opened a protected title")
+	}
+}
+
+func TestKeepsEndAndHalfWatchedStays(t *testing.T) {
+	r := newRig(t)
+	key, at := r.row("Northbound").Key, r.e.Clock()
+	r.e.Clock = func() time.Time { return at }
+	kept := func() string {
+		r.e.SyncAll(bg)
+		return codes(r.plan(with(full, key)).Blocks)
+	}
+	if c := kept(); c != "" {
+		t.Fatal(c)
+	}
+	end := at.Add(48 * time.Hour)
+	r.e.DB.Put("mark", "k", core.Mark{ID: "k", Kind: "keep", Row: key, By: "me", At: at, Until: &end})
+	if c := kept(); c == "" {
+		t.Fatal("not kept")
+	}
+	at = at.Add(49 * time.Hour)
+	if c := kept(); c != "" {
+		t.Fatal("the keep never ended:", c)
+	}
+	r.w.Lock(func() {
+		for u, w := range r.w.ItemsL[0].Watch {
+			w.Played, w.Percent, w.Last = model.P(false), model.P(40.0), model.P(at.Add(-time.Hour))
+			r.w.ItemsL[0].Watch[u] = w
+			break
+		}
+	})
+	if c := kept(); c == "" {
+		t.Fatal("somebody is in the middle of it")
+	}
+}
+
+func TestRequestWithAnEndDate(t *testing.T) {
+	r := newRig(t)
+	at := r.e.Clock()
+	r.e.Clock = func() time.Time { return at }
+	r.e.SaveConn(adapter.Conn{ID: "seerr-demo", Kind: "seerr", Name: "Seerr", Host: "demo", URL: "http://demo.invalid"})
+	r.w.Lock(func() {
+		r.w.TitlesL[0].IDs = map[string]string{"tmdb": "7"}
+		r.w.AskedL = []model.Request{{Conn: "seerr-demo", ID: "q1", Kind: "movie", IDs: map[string]string{"tmdb": "7"}, Title: "Northbound", User: "x", Name: "Mina", Status: "available"}}
+	})
+	r.e.SyncAll(bg)
+	x := r.row("Northbound")
+	if !slices.Contains(x.Requester, "Mina") {
+		t.Fatal("not tied to the film:", x.Requester)
+	}
+	ended := func() bool {
+		return slices.ContainsFunc(r.e.Trouble(), func(f core.Finding) bool { return f.Kind == "ended" && f.Title == "Northbound" })
+	}
+	r.e.DB.Put("end", "seerr-demo|q1", core.EndDate{Request: "seerr-demo|q1", At: at.Add(24 * time.Hour)})
+	if r.e.SyncAll(bg); ended() {
+		t.Fatal("suggested before its date")
+	}
+	at = at.Add(25 * time.Hour)
+	if r.e.SyncAll(bg); !ended() {
+		t.Fatalf("its date passed and nobody was told: %+v", r.e.Trouble())
+	}
+	if r.w.Did("discard")+r.w.Did("remove") > 0 {
+		t.Fatal("it is suggested, not done")
 	}
 }

@@ -1,7 +1,8 @@
 """Makes the lab's made-up media: test-pattern video and noise audio under real public-domain titles, so the
 managers can find metadata. Also writes .torrent and .nzb files for the stand-in indexer."""
-import hashlib, json, os, subprocess, sys, xml.sax.saxutils as xs
+import hashlib, json, os, shutil, subprocess, sys, xml.sax.saxutils as xs
 D = os.environ.get("LAB_DATA") or os.path.join(os.path.dirname(os.path.abspath(__file__)), ".data")
+FF = ["ffmpeg"] if shutil.which("ffmpeg") else ["docker", "run", "--rm", "--network", "none", "-u", f"{os.getuid()}:{os.getgid()}", "-v", f"{D}:{D}", "--entrypoint", "/usr/lib/jellyfin-ffmpeg/ffmpeg", "lscr.io/linuxserver/jellyfin:latest"]
 SEED, HUB = D + "/media/seed", D + "/hub"
 for p in (SEED, HUB + "/dl", HUB + "/nzb", D + "/media/downloads", D + "/media/usenet", *(f"{D}/media/library/{x}" for x in ("movies", "tv", "music", "books"))): os.makedirs(p, exist_ok=True)
 from importlib.machinery import SourceFileLoader
@@ -15,7 +16,7 @@ def video(path, minutes, h=720, langs=("eng",), kbps=32):
     if os.path.exists(path): return
     os.makedirs(os.path.dirname(path), exist_ok=True); w = h * 16 // 9
     seed = int(hashlib.md5(path.encode()).hexdigest()[:6], 16)
-    cmd = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c=0x{seed:06x}:s={w}x{h}:r=1:d={minutes*60}"]
+    cmd = [*FF, "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c=0x{seed:06x}:s={w}x{h}:r=1:d={minutes*60}"]
     for i, _ in enumerate(langs): cmd += ["-f", "lavfi", "-i", f"anoisesrc=d={minutes*60}:seed={seed+i}:r=16000:a=0.05"]
     cmd += ["-map", "0:v"] + sum((["-map", f"{i+1}:a"] for i in range(len(langs))), [])
     for i, l in enumerate(langs): cmd += [f"-metadata:s:a:{i}", f"language={l}"]
@@ -25,7 +26,7 @@ def audio(path, secs, **tags):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     seed = int(hashlib.md5(path.encode()).hexdigest()[:6], 16)
     t = sum((["-metadata", f"{k}={v}"] for k, v in tags.items()), [])
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"anoisesrc=d={secs}:seed={seed}:a=0.05", *t, path], check=True)
+    subprocess.run([*FF, "-v", "error", "-y", "-f", "lavfi", "-i", f"anoisesrc=d={secs}:seed={seed}:a=0.05", *t, path], check=True)
 index = []
 def files_of(name):
     p = f"{SEED}/{name}"

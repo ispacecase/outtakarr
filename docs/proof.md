@@ -1,6 +1,6 @@
 # How each part was shown to work
 
-As of 24 December 2026, version 1.0.2.
+As of 24 December 2026, version 1.0.3.
 
 - **Real** means the real program, in a container, with made-up video of public-domain titles in it.
 - **Stand-in** means something that answers like the real thing, or the demo's made-up drive.
@@ -39,12 +39,12 @@ Tests are named so they can be run again: `./dev test`, or `LAB=all ./dev go tes
 |---|---|
 | Folders it may touch, protected folders inside | Real files (lab/attack.py, TestAttacks) |
 | Favorites | Real, marked and unmarked in Jellyfin and Emby (TestLabFavorites). Plex has none that programs can read, and the app says so |
-| Streams, half-watched, manual keeps, keeps that expire | Stand-in (A09, TestViewerCombinations) |
+| Streams, half-watched, manual keeps, keeps that expire | Stand-in (A09, TestKeepsEndAndHalfWatchedStays) |
 | Rare torrents | Stand-in (TestRareTorrentIsKept) |
-| Freeleech from evidence or the owner's mark | Stand-in (TestSeedingEvidence), browser |
+| Freeleech from evidence or the owner's mark | Real: Radarr and Sonarr's record of what the indexer said (TestLabFreeleech); the owner's mark counts more (TestFreeleechByEvidenceOrMark) |
 | Keep rules for movies, shows, seasons, episodes, music, books | Stand-in (TestSeasonPackWithOneEpisodeKept, TestOneAlbumOfSeveral, TestTwoFormatsOfOneBook) |
 | Seeding rules per tracker, who counts as a viewer | Stand-in (A04, TestSeedingEvidence), browser |
-| A score with weights; protection beats it, unknown earns nothing | Stand-in, browser |
+| A score with weights; protection beats it, unknown earns nothing | Stand-in (TestScoreExplainsItselfAndNeverOverrules), browser |
 
 ## Review and clean up
 
@@ -72,7 +72,8 @@ Tests are named so they can be run again: `./dev test`, or `LAB=all ./dev go tes
 |---|---|
 | Who asked, and whether they watched it | Real: Seerr, Overseerr, Jellyseerr with Radarr, Sonarr and a media server (TestLabEverybody) |
 | More than one edition, resolution or language of a title | Stand-in (TestMoreThanOneVersion), browser |
-| Notice before, "keep it", end date on a request | Stand-in (TestAutomaticVeto), browser |
+| Notice before, "keep it" | Stand-in (TestAutomaticNotice, TestAutomaticVeto), browser |
+| End date on a request | Stand-in (TestRequestWithAnEndDate), browser |
 | Smaller version: find, fetch, import, play, only then let go | Real Radarr and Sonarr, qBittorrent and SABnzbd, Jellyfin (TestLabSwap), also when the same download was imported once before |
 | Lost language, edition or seed is said out loud | Stand-in (TestSwapThatLosesALanguage) |
 | Suggest, schedule, limits, wait, veto, stop | Stand-in (seven TestAutomatic tests), browser |
@@ -83,7 +84,9 @@ Tests are named so they can be run again: `./dev test`, or `LAB=all ./dev go tes
 |---|---|
 | What was done, by whom, space really gained, save as a file | Real, browser |
 | Trends, upload, forecast, and how much data | Stand-in (TestTrends, TestUploadCounterThatStartsOver), browser |
-| Webhook, Gotify, Discord, Telegram, email; no names by default | Stand-in receivers (TestNoticeKeepsNamesHome). **Not sent to the real Discord or Telegram** |
+| Gotify, email | Real Gotify and a real mail server (TestLabNotices), stand-in (TestEmail) |
+| Discord, Telegram, webhook | Stand-in receivers that follow the documentation (TestEveryKindOfNotice). **Not sent to the real Discord or Telegram** |
+| No names by default | Stand-in (TestNoticeKeepsNamesHome) |
 
 ## Services
 
