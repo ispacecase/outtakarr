@@ -1,0 +1,28 @@
+# The Island of the Last Stitch
+by: Jeeves
+likes: thread, family, home, clothes, music, memory
+
+== quay: The quay of the island
+A white shirt is hanging from the harbour rail, as though a very small ship has put out its sail. Beyond it, a hundred windows are lit with a color that keeps changing.
+> north: workshop
+> east: yard
+? shirt: The collar is immaculate. The elbows show the life it has led.
+? windows: None of them matches the one next to it. The island looks better for it.
+
+== workshop: The mending room
+A *tailor* sits under a green lamp. On the table are a pair of scissors, a spool and a coat with the outline of a pocket just where {A} would fit.
+> south: quay
+@ tailor: “I can make it look new,” says the tailor, “but then you wouldn't know which one was yours.” | “Every other repair shop matches the thread. Here you get to choose whether to let the repair show.” | “Somebody brought me {B} once. Kept the lining inside out so they could see who had made it.”
+? scissors: Very sharp. They are only ever used on thread.
+? spool: Almost empty. On the wooden end is a tiny blue star.
+? coat: The old pocket has been repaired three times. Every stitch is slightly different.
+! “I've found this piece of cloth in the pocket,” says the tailor. “I'm trying to remember what it belonged to. {ask}”
+* The tailor takes a needle and joins the two edges without hiding the seam. They hold the coat up to the window. The light comes through the repair in a different color. “There. You can wear it again, and you can still see where it was mended.”
+~ loose blue thread: A little thread wound round a piece of card. Enough for one stitch, or two very careful ones.
+
+== yard: The yard of odd buttons
+Buttons are laid out on cloth to dry. A *child* is making a constellation out of the ones that don't have partners.
+> west: quay
+@ child: “That one's a planet,” says the child. “It used to be on a sleeve. You can still see the sea from it.” | “Don't put the others away yet. I'm still finding out what they are.”
+? buttons: One of them has only three holes. It is in exactly the right place.
+? cloth: There was a tear in it, where the stars are now.
