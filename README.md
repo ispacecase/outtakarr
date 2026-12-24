@@ -76,4 +76,4 @@ It deletes files, so it is careful with them. [How it keeps your files safe](doc
 
 You can also [use it from your own scripts](docs/api.md).
 
-Outtakarr is free software under the [GPL-3.0 license](LICENSE).
+Outtakarr is free software under the [GPL-3.0 license](LICENSE). The Two Readings, in [internal/tale/readings](internal/tale/readings), is © 2026 Cody Ellis, all rights reserved, and is not covered by the GPL.

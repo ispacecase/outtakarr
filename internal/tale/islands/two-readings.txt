@@ -1,0 +1,43 @@
+# The Island of the Two Readings
+by: Cody
+likes: book, road, garden, sea, home, night
+
+== shore: A shore of broken glass
+There is no sand. From the water to the foot of the hill it is all *broken glass*, every color, every edge, going nowhere. Anyone passing by could point and say: there is chaos. They would not be lying.
+> up: hill
+> in: room
+? broken glass: You did not think there would be so much of it. Every piece shows where it broke.
+? edge: The sea has been at it a long time. Some of them you could close your hand on now.
+? lamp: It is in the window of the only house. It is burning low, and it has not gone out.
+
+== hill: The hill above the glass
+You turn round to see how far you have come. It is the same glass. Nothing added, nothing thrown away. From up here it is a *road*, and every turn of it was going somewhere.
+> down: shore
+> north: spring
+? road: You can find the place where you were standing when you thought it was only broken.
+? glass: The sun is on it. It isn't making the light. It is only turned the right way.
+? house: One lamp, two chairs. Somebody has left the door open.
+
+== spring: The spring in the rock
+Water comes out of the rock and goes down to the vines. By the wall stand some *jars*, counted. A *wanderer* is on his knees, clearing stones from the mouth of the spring, as he does every morning.
+> south: hill
+@ wanderer: “What comes in jars can also come in fewer jars,” he says. He says it without any weight on it. | “I was angry,” he says. “Do not hurry past that. A story with no anger in it is a story about furniture.” | “It ran the whole time I was gone,” he says, and moves a stone.
+? jars: Good oil and good grain. There is a number on each one.
+? spring: It gives whether anyone remembers who opened it or not. You drink. It is so cold it has a sound.
+? vines: They drink from it every day and never think of him while they drink.
+? stones: He puts them down one at a time, as if they might be needed.
+
+== room: A room with one lamp
+A small table, two chairs, and a *lamp* burning low. An *old man* sits a little back from the light, where you can't quite see his *face*. The other chair has been pulled out. On the table are a *basket* and a heap of *pieces*.
+> out: shore
+@ old man: “Hope sits at the door and describes the storehouse,” he says. “No one has ever hoped bread out of a jar.” | “Give every person the same greeting,” he says. “If a king came to your door, and then a beggar, each should hear the same good evening from you.” He says good evening. | “Do not believe me because I said it. Keep what is true. Throw away what is not, even if it was mine.” | He starts to answer, and can't for a while. You wait. It turns out that was the answer. | “It is going to be all right,” he says. “Not easy. All right.”
+? face: You lean over and turn up the lamp. It is your own. Older, and lined, and wet. He smiles at you the way you smile at a child you have loved for a very long time.
+? old man: He has very old hands. He is sitting the way you sit.
+? lamp: Someone has to light it. Tonight it was already lit.
+? chair: It's yours. It has been yours for some time.
+? basket: It went around with a little in it and came back with more. Nobody signed for it. You take some bread, and you leave something.
+? pieces: You try them against each other. No single one of them could tell you what it was.
+? table: Two people could reach each other across it, if they wanted to.
+! “People read it in pieces,” says the old man, and he moves the lamp nearer to them. “Hold them still. Give them long enough to find each other. {ask}”
+* He doesn't say you are right. He just stops, and looks at it, whole, for a good long while. “There it is,” he says. “It was never two things.” Then he gets up, holding on to the edge of the table to do it, opens the door, and leaves it open. “For whoever's next,” he says, and sits back down.
+~ piece of glass: No bigger than your palm. You never saw anybody put it in your pocket. You turn it to the light and look for your own face, and it is only your own. Then, for the space of a breath, you are not certain it's only yours.
