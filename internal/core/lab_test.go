@@ -322,3 +322,24 @@ func TestLabRTorrentThatDeletesFiles(t *testing.T) {
 	st, _ := os.Stat(files(dir, "SMALL.mkv")[0])
 	x.Logf("the server deleted it; it is back: %d bytes", st.Size())
 }
+
+// TestLabCovers takes covers from the real programs, the way the shelf does.
+func TestLabCovers(t *testing.T) {
+	x := newLabT(t, "radarr", "jellyfin")
+	x.e.Covers = t.TempDir()
+	got := 0
+	for _, y := range x.e.Lib().Ts {
+		b, err := x.e.Cover(context.Background(), y.Key)
+		from := []string{}
+		for _, r := range y.Refs {
+			from = append(from, r.Conn)
+		}
+		t.Logf("%-40s known to %v: %d bytes, color %q, %v", y.Name, from, len(b), x.e.Hue(y.Key), err)
+		if err == nil && x.e.Hue(y.Key) != "" {
+			got++
+		}
+	}
+	if got == 0 {
+		t.Fatal("no cover came from any real program")
+	}
+}
