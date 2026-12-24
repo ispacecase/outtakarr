@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ispacecase/reclaimarr/internal/fsx"
 	"github.com/ispacecase/reclaimarr/internal/model"
 )
 
@@ -21,6 +22,9 @@ func (s mg) Releases(_ context.Context, t model.Title, units []string) ([]model.
 			size += x.Size
 			f = x
 		}
+	}
+	for _, k := range []string{"a", "b", "c"} {
+		s.w.For["dl"+k+t.ID] = units
 	}
 	n := strings.ReplaceAll(t.Name, " ", ".")
 	some, few := 41, 3
@@ -65,12 +69,22 @@ func (s mg) Arrived(_ context.Context, t model.Title, id string) ([]model.MFile,
 	if !ok || len(t.Files) == 0 {
 		return nil, errors.New("no such download")
 	}
-	old := t.Files[0]
-	f := model.MFile{ID: "new" + old.ID, Path: path.Dir(old.Path) + "/" + r.Title + ".mkv", Size: r.Size, Quality: r.Quality, Resolution: r.Resolution, Units: old.Units, Runtime: old.Runtime, Audio: old.Audio}
-	if s.w.Poor {
-		f.Audio = []string{"eng"}
+	all, want, out := int64(0), s.w.For[id], []model.MFile{}
+	for _, old := range t.Files {
+		if len(want) == 0 || len(old.Units) > 0 && slices.Contains(want, old.Units[0]) {
+			all += old.Size
+			out = append(out, old)
+		}
 	}
-	return []model.MFile{f}, s.up()
+	for i, old := range out {
+		f := &out[i]
+		f.ID, f.Size, f.Quality, f.Resolution = "new"+old.ID, int64(float64(r.Size)*float64(old.Size)/float64(all)), r.Quality, r.Resolution
+		f.Path = path.Dir(old.Path) + "/" + strings.TrimSuffix(path.Base(old.Path), ".mkv") + "." + r.Quality + ".mkv"
+		if s.w.Poor {
+			f.Audio = []string{"eng"}
+		}
+	}
+	return out, s.up()
 }
 
 func (s mg) Place(ctx context.Context, t model.Title, id string, _ []string) error {
@@ -83,17 +97,25 @@ func (s mg) Place(ctx context.Context, t model.Title, id string, _ []string) err
 	if err := s.w.call("place", t.Name); err != nil {
 		return err
 	}
-	f, old := fs[0], t.Files[0]
-	s.w.Disk.Add(f.Path, f.Path, f.Size)
-	s.w.Disk.drop(old.Path)
-	for i := range s.w.TitlesL {
-		if x := &s.w.TitlesL[i]; x.ID == t.ID && x.Conn == s.id {
-			x.Files = []model.MFile{f}
+	for _, f := range fs {
+		var old model.MFile
+		for i := range s.w.TitlesL {
+			if x := &s.w.TitlesL[i]; x.ID == t.ID && x.Conn == s.id {
+				x.Files = slices.Clone(x.Files)
+				for n := range x.Files {
+					if "new"+x.Files[n].ID == f.ID {
+						old, x.Files[n] = x.Files[n], f
+					}
+				}
+			}
 		}
-	}
-	for i := range s.w.ItemsL {
-		if x := &s.w.ItemsL[i]; len(x.Paths) == 1 && x.Paths[0] == old.Path {
-			x.Paths, x.Sizes, x.Resolution, x.Audio, x.Runtime = []string{f.Path}, []int64{f.Size}, f.Resolution, f.Audio, f.Runtime
+		s.w.Disk.next++
+		s.w.Disk.Files[f.Path] = &inode{id: fsx.Ident{Dev: s.w.Disk.Files[old.Path].id.Dev, Ino: s.w.Disk.next, Size: f.Size, Mtime: 1}, alloc: f.Size, nlink: 1, pool: s.w.Disk.Files[old.Path].pool, body: f.Path}
+		s.w.Disk.drop(old.Path)
+		for i := range s.w.ItemsL {
+			if x := &s.w.ItemsL[i]; len(x.Paths) == 1 && x.Paths[0] == old.Path {
+				x.Paths, x.Sizes, x.Resolution, x.Audio, x.Runtime = []string{f.Path}, []int64{f.Size}, f.Resolution, f.Audio, f.Runtime
+			}
 		}
 	}
 	s.w.Coming = slices.DeleteFunc(s.w.Coming, func(q model.QueueItem) bool { return q.DownloadID == id })

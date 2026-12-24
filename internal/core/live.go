@@ -18,6 +18,7 @@ func (e *Engine) Live(ctx context.Context) {
 			go e.Elsewhere(ctx)
 			e.Expire(ctx)
 			e.DB.Prune("plan", e.Clock().Add(-24*time.Hour))
+			e.DB.Prune("offer", e.Clock().Add(-offerLife))
 		}
 		e.Follow(ctx)
 		e.Automate(ctx)

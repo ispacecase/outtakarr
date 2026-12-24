@@ -260,11 +260,14 @@ func (e *Engine) do(ctx context.Context, op *Op, s *Step) error {
 					return adapter.ErrUnsupported
 				}
 				if s.Kind == "grab" {
-					var r model.Release
-					if err := e.DB.Get("offer", s.Dest, &r); err != nil {
-						return errors.New("that version is no longer on the list")
+					o, err := e.offer(s.Dest)
+					if err != nil {
+						return err
 					}
-					if err := w.Grab(ctx, r); err != nil {
+					if o.Title != s.Target || o.Release.Conn != s.Conn {
+						return errors.New("that version was found for something else")
+					}
+					if err := w.Grab(ctx, o.Release); err != nil {
 						return err
 					}
 					s.IDs = map[string]string{"sent": "yes"} // it said yes; the queue may take a minute to show it

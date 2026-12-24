@@ -86,7 +86,9 @@ func runDemo(args []string) error {
 		return err
 	}
 	defer os.RemoveAll(e.Covers)
-	go e.Hang(context.Background())
+	began, frozen := time.Now(), w.Now
+	e.Clock = func() time.Time { return frozen.Add(time.Since(began)) }
+	go e.Live(context.Background())
 	s := &server.Server{E: e, Web: page(), Base: *base, Version: version, Open: true}
 	fmt.Printf("The demo is at http://%s%s/\nNothing in it is real. Press Ctrl+C to stop.\n", *at, *base)
 	l, err := net.Listen("tcp", *at)

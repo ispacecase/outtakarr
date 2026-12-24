@@ -20,7 +20,6 @@ import (
 	"github.com/ispacecase/reclaimarr/internal/adapter"
 	"github.com/ispacecase/reclaimarr/internal/core"
 	"github.com/ispacecase/reclaimarr/internal/model"
-	"github.com/ispacecase/reclaimarr/internal/store"
 )
 
 type Server struct {
@@ -779,28 +778,8 @@ func (s *Server) mark(c *call) (any, error) {
 }
 
 func (s *Server) trends(c *call) (any, error) {
-	type line struct {
-		ID     string         `json:"id"`
-		Name   string         `json:"name"`
-		Points []store.Sample `json:"points"`
-	}
-	out := map[string][]line{"space": {}, "upload": {}}
-	seen := map[string]bool{}
-	since := s.E.Clock().Add(-400 * 24 * time.Hour)
-	for _, h := range s.E.Shelves() {
-		if !seen[h.Pool] {
-			seen[h.Pool] = true
-			p, _ := s.E.DB.Samples("space", h.Pool, since)
-			out["space"] = append(out["space"], line{h.Pool, h.Name, p})
-		}
-	}
-	for _, x := range s.sources() {
-		if x.Family == "downloads" {
-			p, _ := s.E.DB.Samples("upload", x.ID, since)
-			out["upload"] = append(out["upload"], line{x.ID, x.Name, p})
-		}
-	}
-	return out, nil
+	space, up := s.E.Trends()
+	return map[string]any{"space": space, "upload": up}, nil
 }
 
 // me also tells a fresh install that it has no accounts yet.

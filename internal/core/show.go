@@ -172,6 +172,7 @@ type Thread struct {
 	Facts []string `json:"facts,omitempty"`
 	OK    *bool    `json:"ok,omitempty"` // for a download: is its seeding rule met
 	Why   string   `json:"why,omitempty"`
+	Free  *bool    `json:"free,omitempty"` // freeleech, when anyone knows
 }
 
 type Name struct {
@@ -193,14 +194,37 @@ type FileShow struct {
 }
 
 type Detail struct {
-	Art      string           `json:"art,omitempty"` // the main color of its cover
-	Row      *Row             `json:"row"`
-	Files    []FileShow       `json:"files"`
-	Lone     []Thread         `json:"lone"` // connected things without a file: managers, requests
-	Parts    []*Row           `json:"parts"`
-	Why      []string         `json:"why"`
-	Marks    []Mark           `json:"marks"`
-	Requests []*model.Request `json:"requests"`
+	Art      string     `json:"art,omitempty"` // the main color of its cover
+	Row      *Row       `json:"row"`
+	Files    []FileShow `json:"files"`
+	Lone     []Thread   `json:"lone"` // connected things without a file: managers, requests
+	Parts    []*Row     `json:"parts"`
+	Why      []string   `json:"why"`
+	Marks    []Mark     `json:"marks"`
+	Requests []Asked    `json:"requests"`
+}
+
+// Asked is one request for a title, and whether the person behind it got what they wanted.
+type Asked struct {
+	Key    string     `json:"key"`
+	Name   string     `json:"name"`
+	Status string     `json:"status"`
+	At     *time.Time `json:"at,omitempty"`
+	Is4K   bool       `json:"is4k,omitempty"`
+	Groups []string   `json:"groups,omitempty"`
+	Seen   *bool      `json:"seen"`
+	End    *time.Time `json:"end,omitempty"`
+}
+
+func (l *Library) asked(s *Scope, r *Row) (out []Asked) {
+	for _, q := range s.T.Reqs {
+		a := Asked{Key: q.Key(), Name: q.Name, Status: q.Status, At: q.At, Is4K: q.Is4K, Groups: q.Groups, Seen: l.reqSeen(q, r).ptr()}
+		if e, ok := l.W.Ends[a.Key]; ok {
+			a.End = &e
+		}
+		out = append(out, a)
+	}
+	return
 }
 
 func levelOf(row string) string {
@@ -233,7 +257,7 @@ func (l *Library) Detail(row string) *Detail {
 			n := Name{Shown: l.Show(p), Role: l.role(p), Missing: p.Missing, Threads: []Thread{}}
 			for _, j := range p.Jobs {
 				ok, why := l.seedOK(j)
-				t := Thread{Kind: "download", Name: j.Name, In: j.Src.Name, Row: "j:" + j.Key(), OK: ok.ptr(), Why: why}
+				t := Thread{Kind: "download", Name: j.Name, In: j.Src.Name, Row: "j:" + j.Key(), OK: ok.ptr(), Why: why, Free: l.freeleech(j).ptr()}
 				t.Facts = append(t.Facts, j.State)
 				if j.Ratio != nil {
 					t.Facts = append(t.Facts, "ratio "+num(*j.Ratio))
@@ -278,7 +302,7 @@ func (l *Library) Detail(row string) *Detail {
 		for _, q := range t.Reqs {
 			d.Lone = append(d.Lone, Thread{Kind: "request", Name: q.Name, In: l.W.name(q.Conn), Facts: []string{q.Status}})
 		}
-		d.Requests = t.Reqs
+		d.Requests = l.asked(s, d.Row)
 		if s.Whole && len(t.Units) > 1 {
 			gs := map[string]bool{}
 			for _, u := range t.Units {

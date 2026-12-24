@@ -103,7 +103,7 @@ export async function shelf(main, ctx) {
     count(pool.free + got);
     head.querySelector('.after').textContent = out.length ? ` free, once ${out.length === 1 ? 'this one goes' : `these ${out.length} go`}` : ' free';
     put(head.querySelector('.lead'), out.length ? `${bytes(pool.free)} free now.` : can.length ? 'Need more room? Push the bookend along the shelf. What would be missed least stands first.' : 'Nothing can safely go from this drive right now.',
-      pool.waiting ? [' ', h('a', { href: '#/bin' }, `${bytes(pool.waiting)} waits in the recycle bin`), '.'] : null);
+      pool.waiting ? [' ', h('a', { href: '#/bin' }, `${bytes(pool.waiting)} waits in the recycle bin`), '.'] : null, !out.length && ctx.level >= 2 ? [' Or ', h('a', { href: '#/slim' }, 'keep them all, in less room'), '.'] : null);
     note.classList.toggle('hide', !short); put(note, `That is everything that can safely go, and it is ${bytes(short)} short.`);
     end.setAttribute('aria-valuemax', can.length); end.setAttribute('aria-valuenow', n); end.setAttribute('aria-valuetext', out.length ? `${many(out.length, 'title')}, ${bytes(got)}` : 'nothing goes');
     end.firstChild.textContent = got ? '+' + bytes(got) : 'Push me'; end.classList.toggle('hide', !can.length);

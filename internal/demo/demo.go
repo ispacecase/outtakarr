@@ -61,6 +61,7 @@ type World struct {
 	TitlesL  []model.Title
 	ItemsL   []model.Item
 	UsersL   []model.User
+	AskedL   []model.Request
 	StreamsL []model.Stream
 	EventsL  []model.Event
 	Blocked  map[string]bool
@@ -73,6 +74,7 @@ type World struct {
 	Eats     bool   // and in fact deletes them
 	Coming   []model.QueueItem
 	Offers   map[string]model.Release // by download
+	For      map[string][]string      // the units each was looked up for
 	Poor     bool                     // what arrives lacks a language
 }
 
@@ -360,6 +362,9 @@ func (s svc) Fetch(context.Context, *model.Snapshot) (*model.Snapshot, error) {
 			}
 		}
 		o.Events = s.w.EventsL
+	case "requests":
+		o.Requests = append(o.Requests, s.w.AskedL...)
+		o.Users = []model.User{{Conn: s.id, ID: "7", Name: "Ada"}, {Conn: s.id, ID: "8", Name: "Ben"}}
 	case "player":
 		o.Items, o.Users = append(o.Items, s.w.ItemsL...), s.w.UsersL
 		o.Sections = []model.Section{{ID: "1", Name: "Movies", Paths: []string{"/demo/library"}}}
@@ -583,7 +588,7 @@ func New(raw []byte) (*core.Engine, *World, error) {
 	if err := json.Unmarshal(raw, &d); err != nil {
 		return nil, nil, err
 	}
-	w := &World{Now: d.Clock, Blocked: map[string]bool{}, Offers: map[string]model.Release{}, Fail: map[string]error{}, After: map[string]error{}, Down: map[string]error{}}
+	w := &World{Now: d.Clock, Blocked: map[string]bool{}, Offers: map[string]model.Release{}, For: map[string][]string{}, Fail: map[string]error{}, After: map[string]error{}, Down: map[string]error{}}
 	w.Disk = &Disk{w: w, Files: map[string]*inode{}, Free: map[string]int64{"A": 14 * GiB, "B": 60 * GiB}, Total: map[string]int64{"A": 100 * GiB, "B": 100 * GiB}}
 	for i, u := range d.Policy.Viewers {
 		w.UsersL = append(w.UsersL, model.User{Conn: "plex-demo", ID: u, Name: []string{"Ada", "Ben", "Cleo", "Dev"}[i%4]})
@@ -639,6 +644,9 @@ func New(raw []byte) (*core.Engine, *World, error) {
 	e.Clock = func() time.Time { return w.Now }
 	e.Make = func(c adapter.Conn) (adapter.Adapter, error) {
 		s := svc{w, c.ID, conns[c.ID]}
+		if c.ID == "seerr-demo" {
+			return rq{svc{w, c.ID, "requests"}}, nil
+		}
 		switch s.part {
 		case "downloads":
 			return dl{s}, nil
@@ -671,5 +679,7 @@ func New(raw []byte) (*core.Engine, *World, error) {
 	e.SyncAll(context.Background())
 	return e, w, nil
 }
+
+type rq struct{ svc }
 
 func (w *World) Lock(f func()) { w.mu.Lock(); defer w.mu.Unlock(); f() }

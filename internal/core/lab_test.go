@@ -450,7 +450,7 @@ func TestLabSwap(t *testing.T) {
 			}
 			return got
 		}
-		run("replace", Choice{Rows: []string{row}, Get: offerKey(*pick)})
+		run("replace", Choice{Rows: []string{row}, Get: pick.ID})
 		start := time.Now()
 		var s Swap
 		for s = x.e.Swaps()[0]; s.busy() && time.Since(start) < 5*time.Minute; s = x.e.Swaps()[0] {

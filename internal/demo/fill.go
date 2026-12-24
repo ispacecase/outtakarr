@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ispacecase/reclaimarr/internal/adapter"
 	"github.com/ispacecase/reclaimarr/internal/core"
 	"github.com/ispacecase/reclaimarr/internal/fsx"
 	"github.com/ispacecase/reclaimarr/internal/model"
@@ -80,6 +81,14 @@ func Fill(e *core.Engine, w *World, films []string) {
 			seenBy := r(8) // 0-3 everyone, 4-5 one of them, 6-7 nobody
 			linked, hasJob := r(7) > 0, r(6) > 0
 			last := at.Add(time.Duration(r(age*18+1)) * time.Hour)
+			secs := float64(4800 + r(4200))
+			if show {
+				secs = 2700
+			}
+			voices := []string{"eng"}
+			if r(6) == 0 {
+				voices = []string{"eng", "spa"}
+			}
 			for u := 0; u < units; u++ {
 				gib := []int64{44, 38, 52, 61}[r(4)]
 				switch {
@@ -116,8 +125,8 @@ func Fill(e *core.Engine, w *World, films []string) {
 					job.Size += size
 				}
 				fid := fmt.Sprintf("%s-%d", id, u)
-				t.Files = append(t.Files, model.MFile{ID: fid, Path: lib, Size: size, Quality: map[int]string{2160: "Bluray-2160p", 1080: "Bluray-1080p", 720: "WEBDL-720p"}[res], Resolution: res, Audio: []string{"eng"}, Runtime: 6000, AddedAt: &at, Units: []string{fid}})
-				it := model.Item{Conn: "plex-demo", ID: "i" + fid, Kind: kind, Name: name, Year: year, IDs: map[string]string{"demo": id}, Paths: []string{lib}, Sizes: []int64{size}, Runtime: 6000, Resolution: res, Audio: []string{"eng"}, AddedAt: &at, Watch: map[string]model.Watch{}}
+				t.Files = append(t.Files, model.MFile{ID: fid, Path: lib, Size: size, Quality: map[int]string{2160: "Bluray-2160p", 1080: "Bluray-1080p", 720: "WEBDL-720p"}[res], Resolution: res, Audio: voices, Runtime: secs, AddedAt: &at, Units: []string{fid}})
+				it := model.Item{Conn: "plex-demo", ID: "i" + fid, Kind: kind, Name: name, Year: year, IDs: map[string]string{"demo": id}, Paths: []string{lib}, Sizes: []int64{size}, Runtime: secs, Resolution: res, Audio: voices, AddedAt: &at, Watch: map[string]model.Watch{}}
 				if show {
 					g := fmt.Sprintf("Season %d", season)
 					key := fmt.Sprintf("S%02dE%02d", season, ep)
@@ -137,6 +146,13 @@ func Fill(e *core.Engine, w *World, films []string) {
 					it.Watch[who] = v
 				}
 				w.ItemsL = append(w.ItemsL, it)
+			}
+			if !show && r(14) == 0 { // another cut, kept beside the first
+				w.Disk.next++
+				size, p := int64(5+r(9))*GiB+int64(r(900))<<20, root+"/library/"+name+"/"+name+" (director's cut).mkv"
+				w.Disk.Files[p] = &inode{id: fsx.Ident{Dev: uint64(pool[0]), Ino: w.Disk.next, Size: size, Mtime: 1}, alloc: size, nlink: 1, pool: pool, body: p}
+				used[pool] += size
+				w.ItemsL = append(w.ItemsL, model.Item{Conn: "plex-demo", ID: "cut" + id, Kind: kind, Name: name, Year: year, IDs: map[string]string{"demo": id}, Paths: []string{p}, Sizes: []int64{size}, Runtime: secs + 900, Resolution: 1080, Audio: voices, AddedAt: &at, Watch: map[string]model.Watch{}})
 			}
 			w.TitlesL = append(w.TitlesL, t)
 			if hasJob {
@@ -165,6 +181,89 @@ func Fill(e *core.Engine, w *World, films []string) {
 	s := e.Settings()
 	s.Roots[0].Label, s.Roots[1].Label = "Film downloads", "Films"
 	s.Roots = append(s.Roots, fsx.Root{ID: "dl2", Host: "demo", Label: "Show downloads", Path: "/demo/b/downloads", Purpose: "downloads", Ident: "demo"}, fsx.Root{ID: "lib2", Host: "demo", Label: "Shows", Path: "/demo/b/library", Purpose: "library", Ident: "demo"})
+	s.People = []core.Person{{ID: "ada", Name: "Ada", Counts: true, Accounts: []string{"plex-demo|u1", "seerr-demo|7"}}, {ID: "ben", Name: "Ben", Counts: true, Accounts: []string{"plex-demo|u2", "seerr-demo|8"}}}
+	s.Automatic = core.Automation{Mode: "suggest", Rules: []core.AutoRule{{ID: "r1", Name: "When the films drive gets tight", Pool: "demo/A", LowPct: 5, TargetPct: 6, MaxItems: 4, MaxBytes: 400 * GiB, WaitHours: 72, CoolHours: 24, Manager: "unmonitor"}}}
 	e.SaveSettings(s)
+	e.SaveConn(adapter.Conn{ID: "seerr-demo", Kind: "seerr", Name: "Seerr (demo)", Host: "demo", URL: "http://demo.invalid"})
+	past(e, w)
 	e.SyncAll(context.Background())
+	e.Automate(context.Background())
 }
+
+// past gives the demo a few months behind it: readings of how the drives filled, two cleanups that really ran on the
+// made-up drive, a request that was only meant to last a while, and somebody who would like to keep something.
+func past(e *core.Engine, w *World) {
+	ctx, now := context.Background(), w.Now
+	e.SyncAll(ctx)
+	take := func(ago int, forever bool, skip int, n int) {
+		w.Lock(func() { w.Now = now.AddDate(0, 0, -ago) })
+		rows := []string{}
+		for _, r := range e.Lib().Rows("title") {
+			if yes(r.Ready) && r.Size < 30*GiB && yes(r.All) {
+				if skip--; skip < 0 && len(rows) < n {
+					rows = append(rows, r.Key)
+				}
+			}
+		}
+		p, err := e.Preview(ctx, "you", core.Choice{Rows: rows, Jobs: "remove", Copies: []string{"download", "library"}, Manager: "unmonitor", Forever: forever, Refresh: true})
+		if err != nil || len(p.Blocks) > 0 || len(rows) == 0 {
+			return
+		}
+		if o, err := e.Run(ctx, "you", p.ID); err == nil {
+			for i := 0; i < 500; i++ {
+				if x, _ := e.Op(o.ID); x != nil && x.State != "running" {
+					break
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+		}
+	}
+	take(41, true, 3, 3)
+	take(4, false, 9, 2)
+	w.Lock(func() { w.Now = now })
+	for _, pool := range []string{"A", "B"} {
+		r := roll("drive " + pool)
+		free, total := w.Disk.Free[pool], w.Disk.Total[pool]
+		for d := 1; d <= 120; d++ {
+			free += int64(1+r(map[string]int{"A": 9, "B": 5}[pool])) * GiB
+			if pool == "A" && d == 41 || d == 97 {
+				free -= int64(150+r(90)) * GiB
+			}
+			e.DB.Sample("space", "demo/"+pool, now.AddDate(0, 0, -d), min(max(free, 9*GiB), total), total)
+		}
+	}
+	size, up := int64(0), int64(0)
+	for _, j := range w.JobsL {
+		if j.Uploaded != nil {
+			size, up = size+j.Size, up+*j.Uploaded
+		}
+	}
+	for d := 1; d <= 60; d++ {
+		up -= int64(18+d%11) * GiB
+		e.DB.Sample("upload", "rtorrent-demo", now.AddDate(0, 0, -d), max(up, 0), size)
+	}
+	w.Lock(func() {
+		for i, t := range w.TitlesL {
+			if r := roll("asked " + t.Name); r(6) == 0 && t.IDs["demo"] != "" {
+				u := r(2)
+				t.IDs["tmdb"] = "9" + t.ID
+				w.AskedL = append(w.AskedL, model.Request{Conn: "seerr-demo", ID: fmt.Sprint(i), Kind: t.Kind, IDs: t.IDs, Title: t.Name, User: []string{"7", "8"}[u], Name: []string{"Ada", "Ben"}[u], Status: "available", At: model.P(now.AddDate(0, 0, -30-r(200)))})
+			}
+		}
+	})
+	e.SyncAll(ctx)
+	ended, asked := false, false
+	for _, r := range e.Lib().Rows("title") {
+		if len(r.Requester) > 0 && yes(r.ReqSeen) && !ended {
+			for _, q := range e.Lib().Detail(r.Key).Requests {
+				ended = true
+				e.DB.Put("end", q.Key, core.EndDate{Request: q.Key, At: now.AddDate(0, 0, -2)})
+			}
+		} else if yes(r.Ready) && !asked && r.Size > 20*GiB {
+			asked = true
+			e.DB.Put("mark", "demo-ask", core.Mark{ID: "demo-ask", Kind: "ask", Row: r.Key, Name: r.Title, Why: "I want to watch it with my sister in March", By: "Ben", At: now.Add(-5 * time.Hour)})
+		}
+	}
+}
+
+func yes(b *bool) bool { return b != nil && *b }

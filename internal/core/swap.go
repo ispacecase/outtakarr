@@ -2,10 +2,13 @@ package core
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -137,16 +140,37 @@ func (e *Engine) Smaller(ctx context.Context, row string) (*Offers, error) {
 			o.Bigger++
 			continue
 		}
-		o.Releases = append(o.Releases, r)
-		if err := e.DB.Put("offer", offerKey(r), r); err != nil {
+		h := sha256.Sum256([]byte(r.Conn + "|" + t.ID + "|" + r.ID))
+		id := hex.EncodeToString(h[:12])
+		if err := e.DB.Put("offer", id, offer{r, row, t.ID, units, e.Clock()}); err != nil {
 			return nil, err
 		}
+		r.ID = id
+		o.Releases = append(o.Releases, r)
 	}
 	sort.SliceStable(o.Releases, func(i, j int) bool { return o.Releases[i].Size < o.Releases[j].Size })
 	return o, nil
 }
 
-func offerKey(r model.Release) string { return r.Conn + "|" + r.ID }
+// offer is one release as the manager named it, tied to the exact files it was looked up for. The real name can
+// hold an indexer's private key, so it stays in here; everyone else sees only the offer's own number.
+type offer struct {
+	Release model.Release `json:"release"`
+	Row     string        `json:"row"`
+	Title   string        `json:"title"`
+	Units   []string      `json:"units"`
+	At      time.Time     `json:"at"`
+}
+
+const offerLife = 2 * time.Hour
+
+func (e *Engine) offer(id string) (*offer, error) {
+	var o offer
+	if id == "" || e.DB.Get("offer", id, &o) != nil || e.Clock().Sub(o.At) > offerLife {
+		return nil, errors.New("look for smaller versions again, and pick one from the list")
+	}
+	return &o, nil
+}
 
 func gone(have, now []string) (out []string) {
 	for _, a := range have {
@@ -196,9 +220,13 @@ func (e *Engine) replacePlan(ctx context.Context, c Choice) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	var r model.Release
-	if err := e.DB.Get("offer", c.Get, &r); err != nil || r.Conn != t.Conn {
-		return nil, errors.New("look for smaller versions again, and pick one from the list")
+	of, err := e.offer(c.Get)
+	if err != nil {
+		return nil, err
+	}
+	r := of.Release
+	if of.Row != c.Rows[0] || r.Conn != t.Conn || of.Title != t.ID || !slices.Equal(of.Units, units) {
+		return nil, errors.New("that version was found for something else. Look for smaller versions again")
 	}
 	name := l.row(levelOf(c.Rows[0]), s).Title
 	p.Titles = []string{name}
@@ -212,8 +240,13 @@ func (e *Engine) replacePlan(ctx context.Context, c Choice) (*Plan, error) {
 	if e.swapOf(c.Rows[0]) != nil {
 		block("busy", "It is already being replaced.", "")
 	}
-	if len(l.marksOn("keep", s)) > 0 {
-		block("keep", "It is marked to always be kept.", "Remove the keep first if you changed your mind.")
+	for _, q := range l.protections(s, l.row(levelOf(c.Rows[0]), s)) {
+		switch q.Code {
+		case "keep", "rule", "favorite": // someone wants this one as it is
+			block(q.Code, up(q.Text)+".", "Change that first if you changed your mind.")
+		default: // it is not going away, only getting smaller
+			p.Warn = append(p.Warn, up(q.Text)+".")
+		}
 	}
 	var size int64
 	pool := ""
@@ -405,10 +438,13 @@ func (e *Engine) unreplacePlan(ctx context.Context, c Choice, s *Swap) (*Plan, e
 func (e *Engine) swapped(op *Op) {
 	switch op.Plan.Kind {
 	case "replace":
-		var r model.Release
-		if e.DB.Get("offer", op.Plan.Choice.Get, &r) != nil {
+		var of offer
+		if e.DB.Get("offer", op.Plan.Choice.Get, &of) != nil {
 			return
 		}
+		r := of.Release
+		r.ID = ""
+		defer e.DB.Del("offer", op.Plan.Choice.Get)
 		s := Swap{ID: op.ID, Row: op.Plan.Choice.Rows[0], By: op.By, At: e.Clock(), Name: op.Plan.Titles[0], Release: r, Conn: r.Conn, State: "fetching", Hidden: op.Plan.Hidden}
 		held := map[string]string{}
 		for _, x := range op.Steps {
@@ -590,10 +626,20 @@ func (e *Engine) arriving(ctx context.Context, s *Swap) {
 		return
 	}
 	l := e.fresh(ctx, []string{s.Row})
+	for id, x := range l.W.StreamX {
+		if x != "" {
+			s.Note = "It has arrived. " + e.name(id) + " does not say who is watching right now, so it waits."
+			return
+		}
+	}
 	if sc := l.Scope(s.Row); sc != nil {
 		for _, r := range l.protections(sc, l.row(levelOf(s.Row), sc)) {
-			if r.Code == "playing" {
+			switch r.Code {
+			case "playing":
 				s.Note = "It has arrived. " + up(r.Text) + ", so it waits until that is over."
+				return
+			case "keep", "rule", "favorite":
+				s.Note = "It has arrived. " + up(r.Text) + ", so nothing is replaced."
 				return
 			}
 		}

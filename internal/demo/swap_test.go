@@ -19,7 +19,7 @@ func (r *rig) pickSmaller(row string) *core.Plan {
 	if len(o.Releases) != 2 || o.Bigger != 1 {
 		r.Fatalf("offers: %+v", o)
 	}
-	p, err := r.e.PreviewSwap(bg, "me", "replace", core.Choice{Rows: []string{row}, Get: o.Releases[1].Conn + "|" + o.Releases[1].ID})
+	p, err := r.e.PreviewSwap(bg, "me", "replace", core.Choice{Rows: []string{row}, Get: o.Releases[1].ID})
 	if err != nil {
 		r.Fatal(err)
 	}
@@ -135,6 +135,25 @@ func TestSwapThatLosesALanguage(t *testing.T) {
 		}
 	}
 	t.Fatal("the only copy with Spanish expired from the bin")
+}
+
+func TestSwapOffersStayWhereTheyBelong(t *testing.T) {
+	r := newRig(t)
+	row := swappable(r)
+	o, _ := r.e.Smaller(bg, row.Key)
+	for _, x := range r.e.Lib().Rows("title") {
+		if x.Key == row.Key {
+			continue
+		}
+		if _, err := r.e.PreviewSwap(bg, "me", "replace", core.Choice{Rows: []string{x.Key}, Get: o.Releases[0].ID}); err == nil {
+			t.Fatal("an offer for one title was taken for", x.Title)
+		}
+	}
+	r.e.DB.Put("mark", "k1", core.Mark{ID: "k1", Kind: "keep", Row: row.Key})
+	r.e.Rebuild()
+	if p, err := r.e.PreviewSwap(bg, "me", "replace", core.Choice{Rows: []string{row.Key}, Get: o.Releases[0].ID}); err == nil && len(p.Blocks) == 0 {
+		t.Fatal("a kept title could be replaced")
+	}
 }
 
 func TestSwapCalledOff(t *testing.T) {

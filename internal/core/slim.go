@@ -153,7 +153,14 @@ func (e *Engine) Slim() *Slim {
 	for _, r := range rates {
 		sort.Slice(r, func(i, j int) bool { return r[i] < r[j] })
 	}
+	moving := map[string]bool{}
+	for _, s := range out.Swaps {
+		moving[s.Row] = true
+	}
 	for _, b := range all {
+		if moving[b.Row] {
+			continue
+		}
 		r := rates[tier(b.Res)]
 		if len(r) < 5 { // too few to say what is usual
 			continue

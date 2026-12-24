@@ -132,6 +132,30 @@ func (e *Engine) Trouble() []Finding {
 		f.Finish = &c
 		out = append(out, f)
 	}
+	// requests that were only meant to last a while
+	for _, t := range l.Ts {
+		for _, q := range t.Reqs {
+			end, ok := l.W.Ends[q.Key()]
+			if !ok || end.After(l.W.Now) || q.Status == "declined" || len(t.Objs) == 0 {
+				continue
+			}
+			row := "t:" + t.Key
+			if len(q.Groups) == 1 && l.Scope("g:"+t.Key+sep+q.Groups[0]) != nil {
+				row = "g:" + t.Key + sep + q.Groups[0]
+			}
+			s := l.Scope(row)
+			r := l.row(levelOf(row), s)
+			f := Finding{ID: "ended:" + q.Key(), Kind: "ended", Title: r.Title, At: end, Size: r.Size, Rows: []string{row}, Text: or(q.Name, "Someone") + " asked for this until " + end.Format("2 January 2006") + "."}
+			switch l.reqSeen(q, r) {
+			case Yes:
+				f.Detail = append(f.Detail, or(q.Name, "Someone")+" has watched it.")
+			case No:
+				f.Detail = append(f.Detail, or(q.Name, "Someone")+" has not watched it.")
+			}
+			f.Finish = &Choice{Rows: []string{row}, Jobs: "remove", Copies: []string{"library", "download"}, Manager: map[bool]string{true: "unmonitor", false: "leave"}[len(t.Refs) > 0], Refresh: true}
+			out = append(out, f)
+		}
+	}
 	// files nothing knows about, and separate files that look alike
 	bySize := map[string][]*Obj{}
 	orphans := map[string]*Finding{}

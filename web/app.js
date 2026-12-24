@@ -3,6 +3,7 @@ import { shelf } from './shelf.js';
 import { library } from './library.js';
 import { op, bin, trouble, history } from './places.js';
 import { leaving as soon } from './soon.js';
+import { slim } from './slim.js';
 import { settings } from './settings.js';
 import { door, welcome } from './door.js';
 
@@ -10,6 +11,7 @@ const icon = d => { const s = document.createElementNS('http://www.w3.org/2000/s
 const rooms = [
   ['shelf', 'Shelf', shelf, 1, 'M3 20h18M5 20V6h3v14M8 20V4h4v16M14 20l3.5-14 3 .8L17.5 20'],
   ['library', 'Library', library, 1, 'M4 6h16M4 12h16M4 18h10'],
+  ['slim', 'Slim down', slim, 2, 'M4 9h16M4 15h16M12 1v5m-2.5-2.5L12 6l2.5-2.5M12 23v-5m-2.5 2.5L12 18l2.5 2.5', 1],
   ['trouble', 'Loose ends', trouble, 2, 'M4 7c6 0 4 10 10 10M20 7c-6 0-4 10-10 10M4 17h2M18 17h2'],
   ['bin', 'Recycle bin', bin, 2, 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13'],
   ['history', 'History', history, 2, 'M12 7v5l3 2M4 12a8 8 0 1 0 3-6M4 4v4h4'],
@@ -28,7 +30,7 @@ function nav() {
   const link = (r, small) => h('li', {}, h('a', { href: '#/' + r[0], 'aria-current': at === r[0] ? 'page' : null }, small ? icon(r[4]) : null, r[1], r[0] === 'trouble' && badge ? h('span', { class: 'count' }, badge) : null));
   put($('#top'), h('a', { class: 'brand', href: '#/shelf' }, h('img', { src: 'icon.svg', alt: '' }), 'Reclaimarr'), me?.name ? h('nav', { 'aria-label': 'Main' }, h('ul', {}, mine.map(r => link(r)))) : null,
     h('div', { class: 'end' }, me?.demo ? h('span', { class: 'demo' }, 'Demo', h('span', { class: 'wideonly' }, ': nothing here is real')) : null, me?.name ? h('a', { class: 'gear', href: '#/settings', 'aria-label': 'Settings', title: 'Settings', 'aria-current': at === 'settings' ? 'page' : null }, icon('M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M5.6 18.4l2.2-2.2M16.2 7.8l2.2-2.2')) : null));
-  put($('#tabs'), me?.name ? h('ul', {}, mine.map(r => link(r, true))) : null);
+  put($('#tabs'), me?.name ? h('ul', {}, mine.filter(r => !r[5]).map(r => link(r, true))) : null);
 }
 
 async function go() {

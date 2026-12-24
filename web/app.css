@@ -213,3 +213,27 @@ fieldset { border: 0; padding: 0; margin: 0; } legend { font-weight: 600; } .war
 @media (forced-colors: active) { .switch input { border: 1px solid; } }
 .guide { max-width: 860px; }
 @media (min-width: 761px) { .three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* Slim down */
+.heavies { display: grid; margin-top: 14px; }
+.heavies > li { display: grid; grid-template-columns: 46px minmax(0, 1fr) minmax(0, 1.5fr) auto; gap: 6px 18px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.heavies .cover { width: 46px; } .heavies .who { display: grid; justify-items: start; }
+.heavies .name { all: unset; cursor: pointer; font: italic 480 20px/1.2 var(--film); } .heavies .name:hover { text-decoration: underline; text-underline-offset: 3px; } .heavies .name:focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; }
+.strip { display: flex; height: 14px; margin-bottom: 4px; } .strip i { background: var(--sleeve); } .strip i:first-child { border-radius: 2px 0 0 2px; } .strip .over { background: var(--brass); border-radius: 0 2px 2px 0; margin-left: 2px; }
+.offers { display: grid; margin-top: 18px; } .offer { padding: 14px 0; border-top: 1px solid var(--line); display: grid; gap: 3px; justify-items: start; } .offer .btn { margin-top: 8px; }
+.offer .scale { width: 100%; background: var(--hole); height: 10px; border-radius: 2px; overflow: hidden; margin-bottom: 6px; } .offer .scale i { display: block; height: 100%; background: var(--go); } .offer.mine .scale i { background: var(--sleeve); }
+.versions li { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; }
+@media (max-width: 720px) {
+  .heavies > li { grid-template-columns: 46px minmax(0, 1fr); } .heavies .weight, .heavies .btn { grid-column: 2; } .heavies .btn { justify-self: start; }
+  .versions li { grid-template-columns: 1fr auto; } .versions li > div { grid-column: 1 / -1; grid-row: 2; }
+}
+
+/* Trends */
+.drives { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 28px 40px; margin-top: 14px; }
+.plot { position: relative; margin: 10px 0 4px; } .chart { width: 100%; height: auto; display: block; touch-action: pan-y; } .chart:focus-visible { outline: 2px solid var(--brass); outline-offset: 4px; }
+.chart text { fill: var(--soft); font-size: 13px; } .chart .under { fill: var(--hole); } .chart .was { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
+.chart .full { stroke: var(--edge); stroke-width: 1; } .chart .ahead { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 2 6; stroke-linecap: round; } .chart .dot { fill: var(--ink); stroke: var(--wall); stroke-width: 2; } .chart .hair { stroke: var(--edge); }
+.tip { position: absolute; top: 22px; background: var(--act); color: var(--act-ink); padding: 5px 9px; border-radius: 4px; font-size: 13px; line-height: 1.35; pointer-events: none; white-space: nowrap; }
+.drive table { border-collapse: collapse; margin-top: 6px; } .drive th, .drive td { text-align: left; padding: 3px 22px 3px 0; }
+.until { display: inline-flex; gap: 8px; align-items: center; } .until input { width: auto; padding: 4px 8px; font-size: 14px; }
+@media (max-width: 720px) { .chart text { font-size: 22px; } }
