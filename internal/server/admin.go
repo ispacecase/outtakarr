@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -79,6 +80,15 @@ func (s *Server) conn(c *call) (adapter.Conn, error) {
 		return k, err
 	}
 	k.Secret = sec
+	return k, s.tidy(&k)
+}
+
+// tidy fills in what a new connection may leave out.
+func (s *Server) tidy(k *adapter.Conn) error {
+	kind := adapter.Find(k.Kind)
+	if kind == nil {
+		return bad("choose which program this is")
+	}
 	if k.Host == "" {
 		k.Host = "local"
 	}
@@ -95,15 +105,15 @@ func (s *Server) conn(c *call) (adapter.Conn, error) {
 			if _, used := s.E.Conn(k.ID); !used {
 				break
 			}
-			k.ID = base + "-" + string(rune('0'+i%10)) + core.NewID()[:2]
+			k.ID = base + "-" + strconv.Itoa(i)
 		}
 	}
-	return k, nil
+	return nil
 }
 
 func (s *Server) admin() map[string]route {
 	return map[string]route{
-		"GET kinds": {Admin, func(c *call) (any, error) { return adapter.Kinds, nil }},
+		"GET kinds": {Operator, func(c *call) (any, error) { return adapter.Kinds, nil }},
 		"GET conns": {Admin, func(c *call) (any, error) {
 			out := []adapter.Conn{}
 			for _, k := range s.E.Conns() {
@@ -120,7 +130,7 @@ func (s *Server) admin() map[string]route {
 			if err := s.E.SaveConn(k); err != nil {
 				return nil, err
 			}
-			go s.E.Sync(context.Background(), k.ID)
+			go s.syncOne(k.ID)
 			k.Secret = masked(k.Secret)
 			return k, nil
 		}},
@@ -384,11 +394,15 @@ func (s *Server) saveSettings(c *call) (any, error) {
 	if err := s.E.SaveSettings(x); err != nil {
 		return nil, err
 	}
-	for _, r := range x.Roots {
-		if was[r.ID].Path != r.Path {
-			go s.E.SyncAll(context.Background())
-			break
+	moved := false
+	for _, r := range x.Roots { // an admin just named this folder, and that is the approval
+		if was[r.ID].Path != r.Path || was[r.ID].Host != r.Host {
+			s.E.Approve(c.Context(), r.ID)
+			moved = true
 		}
+	}
+	if moved {
+		go s.E.SyncAll(context.Background())
 	}
 	return ok, nil
 }

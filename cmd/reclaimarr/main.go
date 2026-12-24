@@ -16,26 +16,53 @@ import (
 
 	"github.com/ispacecase/reclaimarr/internal/demo"
 	"github.com/ispacecase/reclaimarr/internal/server"
-	"github.com/ispacecase/reclaimarr/web"
 )
 
 var version = "dev"
 
+const help = `Reclaimarr shows what fills your drives, and safely gets the space back.
+
+  reclaimarr start       run it in the background, now and after every restart
+  reclaimarr stop        stop it, and keep it stopped
+  reclaimarr status      is it running, and how to open it
+  reclaimarr code        show the setup code for the first account
+  reclaimarr password    give someone a new password
+  reclaimarr update      get the newest version, keeping your settings
+  reclaimarr backup      save settings and history to one file
+  reclaimarr restore     bring a backup back
+  reclaimarr uninstall   remove it; asks before removing your settings
+  reclaimarr demo        try it on made-up films, touching nothing real
+  reclaimarr helper      run on a second machine, so Reclaimarr can reach its files
+
+  reclaimarr serve       run in this terminal instead of the background
+     --listen 127.0.0.1:8787    where the page is; only this machine can reach it by default
+     --base /reclaimarr         the path, when it sits behind another web server
+     --data FOLDER              where settings are kept
+
+start remembers --listen and --base.
+`
+
+var commands = map[string]func([]string) error{
+	"serve": serve, "start": start, "stop": stop, "restart": restart, "status": status, "code": code, "password": password,
+	"update": update, "backup": backup, "restore": restore, "uninstall": uninstall, "demo": runDemo, "helper": runHelper,
+	"version":   func([]string) error { fmt.Println("reclaimarr", version); return nil },
+	"--version": func([]string) error { fmt.Println("reclaimarr", version); return nil },
+	"help":      func([]string) error { fmt.Print(help); return nil },
+	"--help":    func([]string) error { fmt.Print(help); return nil },
+	"-h":        func([]string) error { fmt.Print(help); return nil },
+}
+
 func main() {
-	cmd := "help"
-	if len(os.Args) > 1 {
-		cmd = os.Args[1]
+	args := os.Args[1:]
+	if len(args) == 0 {
+		args = []string{"help"}
 	}
-	var err error
-	switch cmd {
-	case "demo":
-		err = runDemo(os.Args[2:])
-	case "version", "--version", "-v":
-		fmt.Println("reclaimarr", version)
-	default:
-		fmt.Println("reclaimarr demo   try it on made-up films, without touching anything real")
+	run := commands[args[0]]
+	if run == nil {
+		fmt.Fprintf(os.Stderr, "There is no command called %s.\n\n%s", args[0], help)
+		os.Exit(2)
 	}
-	if err != nil {
+	if err := run(args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "reclaimarr:", err)
 		os.Exit(1)
 	}
@@ -60,19 +87,19 @@ func runDemo(args []string) error {
 	}
 	defer os.RemoveAll(e.Covers)
 	go e.Hang(context.Background())
-	s := &server.Server{E: e, Web: web.Files, Base: *base, Version: version, Open: true}
+	s := &server.Server{E: e, Web: page(), Base: *base, Version: version, Open: true}
 	fmt.Printf("The demo is at http://%s%s/\nNothing in it is real. Press Ctrl+C to stop.\n", *at, *base)
-	return listen(*at, s.Handler())
-}
-
-func listen(at string, h http.Handler) error {
-	l, err := net.Listen("tcp", at)
+	l, err := net.Listen("tcp", *at)
 	if err != nil {
 		return err
 	}
+	return listen(l, s.Handler())
+}
+
+func listen(l net.Listener, h http.Handler) error {
 	x := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	ctx, end := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer end()
 	go func() {
 		<-ctx.Done()
 		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)

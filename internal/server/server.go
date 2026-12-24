@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"maps"
 	"net/http"
 	"path"
 	"sort"
@@ -477,7 +478,17 @@ func (s *Server) home(c *call) (any, error) {
 			}
 		}
 	}
-	return map[string]any{"shelves": sh, "sources": s.sources(), "trouble": n, "running": run, "unsure": stuck, "folders": rs, "hanging": s.E.Hanging.Load(), "ver": s.E.Ver.Load(), "now": s.E.Clock()}, nil
+	leaving := []core.Proposal{}
+	for _, p := range s.E.Proposals() {
+		if p.State == "waiting" {
+			leaving = append(leaving, p)
+		}
+	}
+	asks := []core.Mark{}
+	if c.Who.Level >= Operator {
+		asks = s.asks()
+	}
+	return map[string]any{"leaving": len(leaving), "asks": asks, "shelves": sh, "sources": s.sources(), "trouble": n, "running": run, "unsure": stuck, "folders": rs, "hanging": s.E.Hanging.Load(), "ver": s.E.Ver.Load(), "now": s.E.Clock()}, nil
 }
 
 func (s *Server) routes() map[string]route {
@@ -708,9 +719,8 @@ func (s *Server) routes() map[string]route {
 		}},
 		"GET trends": {Operator, s.trends},
 	}
-	for k, v := range s.admin() {
-		m[k] = v
-	}
+	maps.Copy(m, s.admin())
+	maps.Copy(m, s.setup())
 	return m
 }
 
@@ -743,6 +753,10 @@ func (s *Server) mark(c *call) (any, error) {
 		return nil, err
 	}
 	s.E.Rebuild()
+	if m.Kind == "ask" {
+		x := s.E.Lib().Scope(m.Row)
+		s.E.Tell("ask", "Somebody would like to keep "+m.Name, m.By+" asked for it to stay. "+m.Why, x != nil && x.T != nil && x.T.Priv)
+	}
 	return m, nil
 }
 

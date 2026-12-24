@@ -227,3 +227,24 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, name, password st
 	s.g.forget(who)
 	return s.signIn(w, r, u)
 }
+
+// Reset gives an existing person a new password and signs them out everywhere. Only the command line offers it, to
+// somebody who can read the database anyway.
+func (s *Server) Reset(name, password string) error {
+	u, ok := s.user(name)
+	if !ok {
+		var have []string
+		for _, u := range s.users() {
+			have = append(have, u.Name)
+		}
+		return errors.New("there is nobody called " + name + "; there is: " + strings.Join(have, ", "))
+	}
+	if password == "" {
+		return errors.New("the password is empty")
+	}
+	if err := s.saveUser(u, password); err != nil {
+		return err
+	}
+	s.dropSessions(u.Name, "")
+	return nil
+}

@@ -10,7 +10,7 @@ const why = s => [...new Set((s.why || []).filter(w => w.code !== 'size').map(w 
 
 export async function shelf(main, ctx) {
   home = await api('home'); ctx.home(home);
-  if (!home.shelves.length) return put(main, h('div', { class: 'empty' }, h('h1', {}, 'An empty shelf'), h('p', {}, 'Tell Reclaimarr where your downloads and your library are, and your collection will stand here.'), h('p', { class: 'bar' }, h('a', { class: 'btn main', href: '#/settings' }, 'Choose folders'))));
+  if (!home.shelves.length) return put(main, h('div', { class: 'empty' }, h('h1', {}, 'An empty shelf'), h('p', {}, 'Tell Reclaimarr where your downloads and your library are, and your collection will stand here.'), h('p', { class: 'bar' }, h('a', { class: 'btn main', href: ctx.level >= 3 ? '#/welcome' : '#/library' }, ctx.level >= 3 ? 'Set it up' : 'Open the library'))));
   pool = home.shelves.find(s => s.pool === (pool?.pool || saved.get('pool'))) || [...home.shelves].sort((a, b) => a.free / a.total - b.free / b.total)[0];
 
   let can, stay, cards, shown, staying;
@@ -131,9 +131,11 @@ export async function shelf(main, ctx) {
 
 function notices(ctx) {
   const n = [];
+  for (const m of (home.asks || []).slice(0, 5)) n.push(h('div', { class: 'notice' }, h('span', {}, h('b', {}, m.by), ' would like to keep ', h('span', { class: 'film' }, m.name), m.why ? `: “${m.why}”` : '.'), h('button', { class: 'link', onclick: async () => { await api('mark', { kind: 'keep', row: m.row, why: m.by + ' asked for it' }); await api('unmark', { ID: m.id }); ctx.again(); } }, 'Keep it'), h('button', { class: 'link', onclick: async () => { await api('unmark', { ID: m.id }); ctx.again(); } }, 'No, it may go')));
+  if (home.leaving) n.push(h('div', { class: 'notice' }, h('span', {}, h('b', {}, 'Some titles are leaving soon. '), 'There is still time to save them.'), h('a', { href: '#/soon' }, 'See which')));
   for (const o of home.unsure) n.push(h('div', { class: 'notice no' }, h('span', {}, h('b', {}, 'One cleanup has an unclear ending. '), 'The files it touched are locked until that is sorted out.'), h('a', { href: '#/op/' + o.id }, 'Sort it out')));
   for (const s of home.sources) if (s.held) n.push(h('div', { class: 'notice' }, h('span', {}, h('b', {}, s.name), ' suddenly reported far less than before, so its last good list is still being used.'), h('button', { class: 'link', onclick: async () => { await api('believe', { ID: s.id }); ctx.again(); } }, 'It is right, use the new list')));
-    else if (s.trouble) n.push(h('div', { class: 'notice' }, h('span', {}, h('b', {}, s.name), ` cannot be reached: ${s.trouble}. What it holds stays put until it answers.`), h('a', { href: '#/settings/connections' }, 'Check it')));
+    else if (s.trouble) n.push(h('div', { class: 'notice' }, h('span', {}, h('b', {}, s.name), ` cannot be reached: ${s.trouble}. What it holds stays put until it answers.`), h('a', { href: '#/settings/programs' }, 'Check it')));
   for (const f of home.folders) n.push(h('div', { class: 'notice no' }, h('span', {}, h('b', {}, f.label), ': ' + f.problem), h('a', { href: '#/settings/folders' }, 'Check it')));
   return n;
 }

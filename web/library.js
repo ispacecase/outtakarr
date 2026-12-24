@@ -2,8 +2,8 @@
 import { h, put, api, bytes, many, ago, saved, sheet, cover, up, oops, say } from './lib.js';
 import { openTitle } from './title.js';
 import { review } from './review.js';
+import { cols, filters, another } from './filters.js';
 
-export const cols = { title: 'Title', size: 'Size', back: 'Space back', watchedAll: 'Everyone watched', watchedAny: 'Anyone watched', watchedBy: 'Watched by', percent: 'Watched %', lastWatched: 'Last watched', ratio: 'Ratio', uploaded: 'Uploaded', age: 'Age', seeded: 'Time seeded', idle: 'No uploads for', added: 'Added', seeders: 'Others sharing', tracker: 'Tracker', quality: 'Quality', resolution: 'Resolution', manager: 'Manager', status: 'Manager status', requester: 'Asked for by', requesterWatched: 'Asker watched', requestEnded: 'Request ended', links: 'File names', copies: 'Copies', protected: 'Protected', protectedBy: 'Protected by', freeleech: 'Freeleech', pool: 'Drive', client: 'Download program', category: 'Category', state: 'Download state', audio: 'Audio', episodes: 'Episodes', year: 'Year', kind: 'Kind', score: 'Missable', ready: 'Can go' };
 const levels = { title: 'Titles', group: 'Seasons and albums', unit: 'Episodes and tracks', job: 'Downloads', file: 'Files' };
 const plain = ['title', 'size', 'back', 'watchedAll', 'ratio', 'age', 'score', 'ready'];
 const yn = v => v == null ? null : v ? 'Yes' : 'No';
@@ -40,25 +40,13 @@ export async function library(main, ctx) {
         h('select', { 'aria-label': 'Sort by', onchange: e => set({ sort: e.target.value }) }, Object.entries(cols).map(([k, v]) => h('option', { value: k, selected: q.sort === k }, 'By ' + v.toLowerCase()))),
         h('button', { class: 'chip', 'aria-label': q.desc ? 'Largest first. Switch the order' : 'Smallest first. Switch the order', onclick: () => set({ desc: !q.desc }) }, q.desc ? 'High to low' : 'Low to high'),
         h('select', { 'aria-label': 'Group by', onchange: e => set({ group: e.target.value }) }, h('option', { value: '' }, 'No groups'), Object.entries(cols).filter(([k]) => k !== 'title').map(([k, v]) => h('option', { value: k, selected: q.group === k }, 'Group by ' + v.toLowerCase()))),
-        h('button', { class: 'chip', onclick: chooseCols }, 'Columns'), h('button', { class: 'chip', onclick: () => { q.filter ||= { all: [] }; if (!q.filter.all && !q.filter.any) q.filter = { all: [q.filter] }; (q.filter.all || q.filter.any).push({ field: 'size', op: '>=', value: 10 * 2 ** 30 }); view = ''; head(); load(); } }, 'Add a filter')));
+        h('button', { class: 'chip', onclick: chooseCols }, 'Columns'), h('button', { class: 'chip', onclick: () => { q.filter = another(q.filter); view = ''; head(); load(); } }, 'Add a filter')));
     drawRules();
   }
 
   function drawRules() {
     if (!q.filter) return put(rules);
-    let f = q.filter; if (f.field) f = q.filter = { all: [f] };
-    const any = !!f.any, list = f.any || f.all || [];
-    const kind = k => ctx.fields[k];
-    const opsFor = k => ({ yesno: [['is', 'is'], ['unknown', 'is unknown']], text: [['has', 'contains'], ['is', 'is'], ['not', 'is not'], ['unknown', 'is unknown']] })[kind(k)] || [['>=', 'at least'], ['<=', 'at most'], ['unknown', 'is unknown'], ['known', 'is known']];
-    const done = () => { if (!list.length) q.filter = null; view = ''; drawRules(); load(); };
-    put(rules, h('div', {}, list.length > 1 ? h('div', { class: 'rule' }, 'Match', h('select', { 'aria-label': 'Match all or any', onchange: e => { q.filter = { [e.target.value]: list }; done(); } }, h('option', { value: 'all', selected: !any }, 'all of these'), h('option', { value: 'any', selected: any }, 'any of these'))) : null,
-      list.map((r, i) => r.field ? h('div', { class: 'rule' },
-        h('select', { 'aria-label': 'Column', onchange: e => { r.field = e.target.value; r.op = opsFor(r.field)[0][0]; r.value = kind(r.field) === 'yesno' ? true : kind(r.field) === 'text' ? '' : 0; done(); } }, Object.entries(cols).map(([k, v]) => h('option', { value: k, selected: r.field === k }, v))),
-        h('select', { 'aria-label': 'Test', onchange: e => { r.op = e.target.value; done(); } }, opsFor(r.field).map(([k, v]) => h('option', { value: k, selected: r.op === k }, v))),
-        r.op === 'unknown' || r.op === 'known' ? null : kind(r.field) === 'yesno' ? h('select', { 'aria-label': 'Value', onchange: e => { r.value = e.target.value === 'yes'; done(); } }, h('option', { value: 'yes', selected: r.value === true }, 'yes'), h('option', { value: 'no', selected: r.value === false }, 'no'))
-          : [h('input', { type: kind(r.field) === 'text' ? 'text' : 'number', step: 'any', 'aria-label': 'Value', value: kind(r.field) === 'bytes' ? +(r.value / 2 ** 30).toFixed(2) : r.value, oninput: e => { r.value = kind(r.field) === 'text' ? e.target.value : +e.target.value * (kind(r.field) === 'bytes' ? 2 ** 30 : 1); view = ''; soon(); } }), { bytes: 'GiB', days: 'days' }[kind(r.field)]],
-        h('button', { class: 'link', onclick: () => { list.splice(i, 1); done(); } }, 'Remove')) : h('div', { class: 'rule' }, 'A group of filters', h('button', { class: 'link', onclick: () => { list.splice(i, 1); done(); } }, 'Remove'))),
-      ctx.level >= 2 ? h('button', { class: 'link', onclick: saveView }, 'Save this as a view') : null));
+    put(rules, filters(q.filter, ctx, (f, typing) => { q.filter = f; view = ''; if (!typing) drawRules(); typing ? soon() : load(); }), ctx.level >= 2 ? h('button', { class: 'link', onclick: saveView }, 'Save this as a view') : null);
   }
 
   async function saveView() {

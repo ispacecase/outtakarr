@@ -1,1 +1,23 @@
-{"version":"0.0.1","configurations":[{"name":"demo","runtimeExecutable":"./reclaimarr","runtimeArgs":["demo"],"port":8788}]}
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "demo",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "RECLAIMARR_WEB=web exec ./reclaimarr demo"
+      ],
+      "port": 8788
+    },
+    {
+      "name": "real",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "HOME=$PWD/.cache/home RECLAIMARR_SEEK=$PWD/lab/.data RECLAIMARR_WEB=web exec ./reclaimarr serve --data .cache/real --listen 127.0.0.1:8795"
+      ],
+      "port": 8795
+    }
+  ]
+}
