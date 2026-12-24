@@ -70,6 +70,7 @@ func TestAutomaticTarget(t *testing.T) {
 	if p = r.later(now, 24*time.Hour); p.State != "done" || r.w.Disk.Free["A"] != free+got {
 		t.Fatal(p.State, p.Why, r.w.Disk.Free["A"]-free)
 	}
+	r.w.Lock(func() { r.w.Disk.Free["A"] = free }) // full again at once
 	if r.later(now, time.Hour); len(r.e.Proposals()) != 1 {
 		t.Fatal("did not cool down")
 	}

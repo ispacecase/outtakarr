@@ -884,3 +884,58 @@ func TestLooseEndsAreFound(t *testing.T) {
 		t.Fatal("still listed")
 	}
 }
+
+func TestOldPreviewIsRefused(t *testing.T) {
+	r := newRig(t)
+	p := r.plan(with(full, r.row("Northbound").Key))
+	was := r.e.Clock
+	r.e.Clock = func() time.Time { return was().Add(16 * time.Minute) }
+	if _, err := r.e.Run(bg, "me", p.ID); err == nil || !strings.Contains(err.Error(), "too old") {
+		t.Fatal(err)
+	}
+	if r.w.Did("monitor")+r.w.Did("discard")+r.w.Did("remove") > 0 {
+		t.Fatal("something was touched")
+	}
+}
+
+func TestMoreThanOneVersion(t *testing.T) {
+	r := newRig(t)
+	if n := len(r.e.Slim().Twice); n != 0 {
+		t.Log("already there:", n)
+	}
+	r.w.Lock(func() {
+		r.w.Disk.Add("/demo/library/Northbound/Northbound.Directors.Cut.mkv", "cut", 6*GiB)
+		x := r.w.TitlesL[0]
+		f := x.Files[0]
+		f.ID, f.Path, f.Size, f.Edition, f.Audio, f.Resolution = "cut", "/demo/library/Northbound/Northbound.Directors.Cut.mkv", 6*GiB, "Director's Cut", []string{"eng", "spa"}, 720
+		r.w.TitlesL[0].Files = append(slices.Clone(x.Files), f)
+	})
+	r.e.SyncAll(bg)
+	for _, x := range r.e.Slim().Twice {
+		if x.Title == "Northbound" {
+			if len(x.Files) != 2 || x.Files[1].Edition != "Director's Cut" || x.Files[1].Res != 720 || !slices.Contains(x.Files[1].Audio, "spa") {
+				t.Fatalf("the versions are not told apart: %+v", x)
+			}
+			return
+		}
+	}
+	t.Fatalf("not listed: %+v", r.e.Slim().Twice)
+}
+
+func TestAnExtraThatIsDownBlocksNothing(t *testing.T) {
+	r := newRig(t)
+	for _, k := range []string{"tautulli", "jellystat"} {
+		if err := r.e.SaveConn(adapter.Conn{ID: k, Kind: k, Name: k, URL: "http://127.0.0.1:9", Host: "demo", Secret: map[string]string{"apiKey": "k", "password": "p"}}); err != nil {
+			t.Fatal(err)
+		}
+		if r.e.Sync(bg, k) == nil {
+			t.Fatal(k, "answered?")
+		}
+	}
+	r.e.SyncAll(bg)
+	p := r.plan(with(full, r.row("Northbound").Key))
+	r.clean(p)
+	if o := r.run(p); o.State != "done" {
+		t.Fatalf("%+v", o)
+	}
+}

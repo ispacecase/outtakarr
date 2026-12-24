@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -40,5 +41,19 @@ func TestTrends(t *testing.T) {
 	}
 	if s := sent(ps); s.Up != 500 || s.Kept != 100 && s.Kept != 96 {
 		t.Fatalf("%+v", s)
+	}
+}
+
+func TestUploadCounterThatStartsOver(t *testing.T) {
+	day := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	var ps []store.Sample
+	for d, up := range []int64{100, 200, 300, 40, 140, 240, 340, 440, 540, 640, 740, 840, 940, 1040, 1140, 1240} { // a download was removed, or the counter began again
+		ps = append(ps, store.Sample{At: day.AddDate(0, 0, d), A: up, B: 1000})
+	}
+	x := sent(ps)
+	b, _ := json.Marshal(x)
+	t.Log(string(b))
+	if x == nil || x.Up != 1400 {
+		t.Fatal("a counter that starts over must neither subtract nor invent")
 	}
 }

@@ -21,6 +21,7 @@ Tests are named so they can be run again: `./dev test`, or `LAB=all ./dev go tes
 | Everyone or anyone has watched it | Stand-in (TestViewerCombinations), real viewers in Jellyfin and Emby |
 | What one title is connected to, with the reason for each match | Real, browser |
 | Columns and their order | Browser |
+| A separate map of what one title is connected to | Browser |
 | Picking updates the space and shows what else is touched | Browser, stand-in (A01 to A10) |
 | Without a media server | Stand-in (TestOnlyADownloadProgram) |
 
@@ -53,7 +54,8 @@ Tests are named so they can be run again: `./dev test`, or `LAB=all ./dev go tes
 | Remove one copy and keep the other | Real (TestLabFirstPath), stand-in (A02) |
 | Unwatch, remove, block in the manager | Real, all six managers (TestLabManagers) |
 | Both sides, and refresh only that part of the media server | Real: Plex, Jellyfin, Emby |
-| What happens, survives, is blocked, could bring it back; permanent is never preselected | Real, browser |
+| What happens, survives, is blocked, could bring it back; narrow it down | Real, browser |
+| For good is never preselected, and an old preview is refused | Browser, lab/attack.py, TestOldPreviewIsRefused |
 
 ## Recycle bin, targets, loose ends
 
@@ -69,6 +71,7 @@ Tests are named so they can be run again: `./dev test`, or `LAB=all ./dev go tes
 | | How |
 |---|---|
 | Who asked, and whether they watched it | Real: Seerr, Overseerr, Jellyseerr with Radarr, Sonarr and a media server (TestLabEverybody) |
+| More than one edition, resolution or language of a title | Stand-in (TestMoreThanOneVersion), browser |
 | Notice before, "keep it", end date on a request | Stand-in (TestAutomaticVeto), browser |
 | Smaller version: find, fetch, import, play, only then let go | Real Radarr and Sonarr, qBittorrent and SABnzbd, Jellyfin (TestLabSwap), also when the same download was imported once before |
 | Lost language, edition or seed is said out loud | Stand-in (TestSwapThatLosesALanguage) |
@@ -79,7 +82,7 @@ Tests are named so they can be run again: `./dev test`, or `LAB=all ./dev go tes
 | | How |
 |---|---|
 | What was done, by whom, space really gained, save as a file | Real, browser |
-| Trends, upload, forecast, and how much data | Stand-in (TestTrends), browser |
+| Trends, upload, forecast, and how much data | Stand-in (TestTrends, TestUploadCounterThatStartsOver), browser |
 | Webhook, Gotify, Discord, Telegram, email; no names by default | Stand-in receivers (TestNoticeKeepsNamesHome). **Not sent to the real Discord or Telegram** |
 
 ## Services
@@ -94,6 +97,7 @@ Tests are named so they can be run again: `./dev test`, or `LAB=all ./dev go tes
 | Tautulli, Jellystat | Real. Tautulli's history was put in by hand, as it records only with an owned Plex |
 | TMDB streaming | Stand-in only. **Needs Cody's key** |
 | CSV, JSON, a bridge of one's own | Real files and a real small server, straight from the guide (TestTheGuidesAreTrue) |
+| An extra that is down blocks nothing else | Stand-in (TestAnExtraThatIsDownBlocksNothing) |
 | Each one failing: wrong password, error pages, cut-off answers, below a path | Real, all 23 (TestLabFaults) |
 
 ## Living on someone's server
@@ -108,7 +112,11 @@ Tests are named so they can be run again: `./dev test`, or `LAB=all ./dev go tes
 | Guided setup, finds programs and folders | Real, browser: 15 found, 7 connected in one tap |
 | Viewer, operator, admin; private by default | Real (TestEveryDoorIsGuarded: every address, every role) |
 | No passwords or private paths in logs, exports, browser | Real (TestSecretsStayOut, TestSecretsNeverComeBack) |
-| Backup, restore, upgrade, shared setup | Real (TestBackupThereAndBack, update from 1.0.0), TestSharedSetupOnlyAddsCare |
+| Backup, restore, upgrade | Real (TestBackupThereAndBack, update from 1.0.0) |
+| Several machines in one place | Real, the main one and one through SSH |
+| Share a setup without passwords or private paths | Stand-in (TestSharedSetupOnlyAddsCare), browser |
+| Clear words beside every color | Browser |
+| Help for a seedbox, a home server, a remote server | docs/setup.md, the last followed word for word |
 | Keyboard only | Real key presses in Chrome: pick, look over, clean up, undo |
 | Demo that cannot touch real files | Real, browser |
 
@@ -127,8 +135,9 @@ Tests are named so they can be run again: `./dev test`, or `LAB=all ./dev go tes
 | rTorrent + Radarr + Plex; qBittorrent + Sonarr + Jellyfin; Deluge + Emby | the three TestLab combinations |
 | Two Radarrs with the same numbers; torrents only; remote only; no extras | TestTwoManagersWithTheSameNumbers, TestOnlyADownloadProgram, TestFolderRulesWithoutDiskAccess |
 | Season pack, albums, books, two resolutions, 4K request | TestSeasonPackWithOneEpisodeKept, TestOneAlbumOfSeveral, TestTwoFormatsOfOneBook, TestTwoManagersWithTheSameNumbers |
-| Missing or impossible seeding facts, viewer groups | TestSeedingEvidence, TestViewerCombinations |
+| Missing or impossible seeding facts, viewer groups | TestSeedingEvidence, TestViewerCombinations, TestUploadCounterThatStartsOver. Seeding time is only ever what the program reports, never worked out from watching, so there is no window to interrupt |
 | 14% free, target 25%, cap, veto, notice, cooldown, stop | TestAutomaticTarget and the six beside it |
 | Crash before and after; restore cases | TestCrash, TestRestoreCases |
 | Unreachable helper, traversal, link swaps, roles, secrets, backup, keyboard, phone | TestAttacks, TestSwapRace, TestEveryDoorIsGuarded, TestBackupThereAndBack, lab/attack.py, browser |
-| 10,000 downloads | TestTenThousandDownloads |
+| Expired preview, wrong user, twice | TestOldPreviewIsRefused, lab/attack.py, TestLabFirstPath |
+| 10,000 downloads | TestTenThousandDownloads: first reading 0.16 s, a sorted page 9 to 16 ms, 57 MiB of memory, no requests while sorting (Ryzen 7 5700U) |
