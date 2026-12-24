@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,7 +49,7 @@ func newLabT(t *testing.T, names ...string) *labT {
 	x := &labT{T: t, e: e}
 	x.media, _ = filepath.Abs("../../lab/.data/media")
 	s := Defaults()
-	s.Roots = []fsx.Root{{ID: "dl", Host: "local", Label: "Downloads", Path: x.media + "/downloads", Purpose: "downloads"}, {ID: "lib", Host: "local", Label: "Library", Path: x.media + "/library", Purpose: "library"}, {ID: "nzb", Host: "local", Label: "Usenet", Path: x.media + "/usenet", Purpose: "downloads"}}
+	s.Roots = []fsx.Root{{ID: "dl", Host: "local", Label: "Downloads", Path: x.media + "/downloads", Purpose: "downloads"}, {ID: "lib", Host: "local", Label: "Library", Path: x.media + "/library", Purpose: "library"}, {ID: "cl", Host: "local", Label: "Clients", Path: x.media + "/clients", Purpose: "downloads"}, {ID: "nzb", Host: "local", Label: "Usenet", Path: x.media + "/usenet", Purpose: "downloads"}}
 	l := &fsx.Local{Roots: func() []fsx.Root { return s.Roots }}
 	is, _ := l.Info(context.Background())
 	for i := range s.Roots {
@@ -259,4 +261,45 @@ func TestLabFirstPath(t *testing.T) {
 	if len(files(x.media+"/library", "Detour")) == 0 {
 		t.Fatal("something was deleted")
 	}
+}
+
+// Only a torrent program, and one that will not say what it does when a download is removed. A real rTorrent is
+// told to delete the files too; the files must come back.
+func TestLabRTorrentThatDeletesFiles(t *testing.T) {
+	x := newLabT(t, "rtorrent")
+	say := func(method string, args ...string) {
+		b := "<?xml version='1.0'?><methodCall><methodName>" + method + "</methodName><params>"
+		for _, a := range args {
+			b += "<param><value><string>" + a + "</string></value></param>"
+		}
+		r, err := http.Post("http://127.0.0.1:19000/RPC2", "text/xml", strings.NewReader(b+"</params></methodCall>"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(out), "fault") {
+			t.Fatal(string(out))
+		}
+	}
+	dir := x.media + "/clients/rtorrent"
+	count := func() int { return len(files(dir, "SMALL.mkv")) }
+	var row *Row
+	for _, r := range x.e.Lib().Rows("title") {
+		x.Logf("%s | %v", r.Title, r.Reasons)
+		if strings.HasPrefix(r.Title, "Night") {
+			row = r
+		}
+	}
+	if row == nil || count() != 1 {
+		t.Fatal("the lab needs: lab.py setup rtorrent", count())
+	}
+	c := Choice{Rows: []string{row.Key}, Jobs: "remove", Manager: "leave"}
+	say("method.set_key", "", "event.download.erased", "!!lab_eats", "execute.nothrow={rm,-rf,--,$d.directory=}")
+	defer say("method.set_key", "", "event.download.erased", "!!lab_eats")
+	o := x.do(c)
+	if o.State == "done" || count() != 1 || len(x.e.Bin()) != 0 {
+		t.Fatal(o.State, count(), len(x.e.Bin()))
+	}
+	st, _ := os.Stat(files(dir, "SMALL.mkv")[0])
+	x.Logf("the server deleted it; it is back: %d bytes", st.Size())
 }

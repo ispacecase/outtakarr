@@ -143,7 +143,9 @@ def fill(a, res, impl, name, fields, **top):
     s = next(x for x in a(res + "/schema") if x["implementation"] == impl)
     for f in s["fields"]:
         if f["name"] in fields: f["value"] = fields[f["name"]]
-    s.update(name=name, enable=True, **top); s.pop("presets", None); return a(res + "?forceSave=true", s)
+    s.update(name=name, enable=True, **top); s.pop("presets", None)
+    try: return a(res + "?forceSave=true", s)
+    except RuntimeError as e: print("not added:", name, str(e)[-200:].replace("\n", " "))  # Readarr is retired and cannot sign in to new qBittorrent versions
 def setup_arr(name, kind, root, cat, catfield, indexcats, client="qBittorrent"):
     a = wait(lambda: (lambda a: a and a("system/status") and a)(arr(name)), what=name)
     host = a("config/host"); host.update(authenticationMethod="forms", authenticationRequired="enabled", username="lab", password=PW, passwordConfirmation=PW, analyticsEnabled=False); a("config/host", host, "PUT")
@@ -183,6 +185,73 @@ def setup_sonarr():
         if k: fill(a, "downloadclient", "Sabnzbd", "sab", {"host": "sabnzbd", "port": 8080, "apiKey": k, "tvCategory": "sonarr"}, protocol="usenet", priority=1, removeCompletedDownloads=False, removeFailedDownloads=False)
     add_series(a, "One Step Beyond", 1959); add_series(a, "The Lucy Show", 1962)
     n = lambda: sum(x["statistics"]["episodeFileCount"] for x in a("series")); wait(lambda: n() >= 7, 300, 5, "sonarr imports"); print("sonarr files", n())
+def make(*parts): subprocess.run([sys.executable, HERE + "/make_media.py", *parts], check=True)
+def into_qb(name, cat, lib):
+    """Adds a finished release to qBittorrent and links its files into the library, as an import would."""
+    dl = f"{D}/media/downloads/{cat}/{name}"
+    if not os.path.isdir(dl): os.makedirs(os.path.dirname(dl), exist_ok=True); shutil.copytree(f"{D}/media/seed/{name}", dl)
+    b = b"--lab\r\nContent-Disposition: form-data; name=\"torrents\"; filename=\"a.torrent\"\r\nContent-Type: application/x-bittorrent\r\n\r\n" + open(f"{D}/hub/dl/{name}.torrent", "rb").read() + b"".join(f"\r\n--lab\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}".encode() for k, v in {"savepath": f"/data/downloads/{cat}", "category": cat}.items()) + b"\r\n--lab--\r\n"
+    o = r.build_opener(r.HTTPCookieProcessor(http_jar())); B = "http://127.0.0.1:19080"; http(B + "/api/v2/auth/login", {"username": "admin", "password": PW}, {"Referer": B}, opener=o, form=True, raw=True)
+    try: o.open(r.Request(B + "/api/v2/torrents/add", b, {"Referer": B, "Content-Type": "multipart/form-data; boundary=lab"})).read()
+    except urllib.error.HTTPError as e:
+        if e.code != 409: raise
+    for q, _, fs in os.walk(dl):
+        for f in fs:
+            t = lib(os.path.relpath(os.path.join(q, f), dl)); t = f"{D}/media/library/{t}"; os.makedirs(os.path.dirname(t), exist_ok=True)
+            if not os.path.exists(t): os.link(os.path.join(q, f), t)
+def setup_lidarr():
+    os.makedirs(D + "/media/library/music", exist_ok=True); a = setup_arr("lidarr", "lidarr", "/data/library/music", "lidarr", "musicCategory", [3000])
+    for p in a("metadataprofile"):
+        for k in ("primaryAlbumTypes", "secondaryAlbumTypes", "releaseStatuses"):
+            for x in p[k]: x["allowed"] = True
+        if p["name"] != "None": a(f"metadataprofile/{p['id']}", p, "PUT")
+    if not a("artist"):
+        m = next(x for x in a("artist/lookup?term=" + u.quote("Original Dixieland Jazz Band")) if x["foreignArtistId"].startswith("6e3d6e70"))
+        m.update(qualityProfileId=1, metadataProfileId=1, rootFolderPath="/data/library/music", monitored=True, addOptions={"monitor": "all", "searchForMissingAlbums": False}); a("artist", m)
+    ar = a("artist")[0]; al = wait(lambda: [x for x in a(f"album?artistId={ar['id']}") if x["statistics"]["totalTrackCount"] == 2], what="albums")[:2]; out = []
+    for x in al:
+        ts = wait(lambda: a(f"track?albumId={x['id']}")); rel = next(q for q in x["releases"] if q["monitored"])
+        out.append({"title": x["title"], "year": x["releaseDate"][:4], "id": x["foreignAlbumId"], "release": rel["foreignReleaseId"], "artist": ar["foreignArtistId"], "tracks": [(t["title"], t["duration"]) for t in ts], "ids": [t["foreignTrackId"] for t in ts]})
+    json.dump(out, open(D + "/music.json", "w")); make("music")
+    into_qb("Original.Dixieland.Jazz.Band-Singles.FLAC-LAB", "lidarr", lambda f: "music/Original Dixieland Jazz Band/" + f)
+    cmd(a, name="RescanFolders", folders=["/data/library/music"], filter="matched", addNewArtists=False); wait(lambda: len(a(f"trackfile?artistId={ar['id']}")) >= 4, 90, what="lidarr files"); print("lidarr files", len(a(f"trackfile?artistId={ar['id']}")))
+def setup_readarr():
+    os.makedirs(D + "/media/library/books", exist_ok=True); a = wait(lambda: (lambda a: a and a("system/status") and a)(arr("readarr")), what="readarr")
+    c = a("config/development"); c["metadataSource"] = "https://api.bookinfo.pro"; a("config/development", c, "PUT")
+    a = setup_arr("readarr", "readarr", "/data/library/books", "readarr", "musicCategory", [7000]); make("books")
+    if not a("author"):
+        m = next(x for x in a("author/lookup?term=" + u.quote("Mary Shelley")) if x["foreignAuthorId"] == "11139")
+        m.update(qualityProfileId=1, metadataProfileId=1, rootFolderPath="/data/library/books", monitored=True, addOptions={"monitor": "none", "searchForMissingBooks": False}); a("author", m)
+    wait(lambda: any(x["title"].startswith("Frankenstein") for x in a("book")), 200, 5, "readarr book")
+    into_qb("Mary.Shelley-Frankenstein.EPUB.MOBI-LAB", "readarr", lambda f: "books/Mary Wollstonecraft Shelley/Frankenstein/" + f)
+    aid = wait(lambda: a("author"))[0]["id"]; cmd(a, name="RescanFolders", folders=["/data/library/books"], filter="matched", addNewAuthors=False)
+    print("readarr files", wait(lambda: [f["path"] for f in a(f"bookfile?authorId={aid}")], 120, what="readarr files"))
+def whisparr_row(name, dbfile, sqls):
+    """Whisparr gets one made-up entry written straight into its own database, so no adult catalogue is ever contacted."""
+    import sqlite3
+    a = setup_arr(name, name, "/data/library/" + name, name, "tvCategory" if name == "whisparr" else "movieCategory", [6000])
+    if not a("series" if name == "whisparr" else "movie"):
+        dc("stop", name); f = f"{D}/media/library/{name}/Lab Studio/Lab.Studio.24.01.02.Made.Up.1080p-LAB.mkv"; os.makedirs(os.path.dirname(f), exist_ok=True)
+        if not os.path.exists(f): shutil.copy(f"{D}/media/seed/{TWO[1]}/{TWO[1]}.mkv", f)
+        c = sqlite3.connect(f"{D}/{name}/{dbfile}"); size = os.path.getsize(f)
+        for t in ("Series", "Episodes", "EpisodeFiles", "Movies", "MovieFiles", "MovieMetadata"):
+            if c.execute("select 1 from sqlite_master where name=?", (t,)).fetchone(): c.execute(f"delete from {t}"); c.execute("delete from sqlite_sequence where name=?", (t,))
+        for t, row in sqls(size): c.execute(f"insert into {t} ({','.join(row)}) values ({','.join('?' * len(row))})", list(row.values()))
+        c.commit(); c.close(); dc("start", name); a = wait(lambda: (lambda a: a and a("system/status") and a)(arr(name)), what=name)
+    print(name, [(x["title"], (x.get("statistics") or {}).get("sizeOnDisk")) for x in a("series" if name == "whisparr" else "movie")])
+Q = '{"quality": 3, "revision": {"version": 1, "real": 0, "isRepack": false}}'; T0 = "2026-01-02 00:00:00Z"
+def setup_whisparr():
+    os.makedirs(D + "/media/library/whisparr", exist_ok=True)
+    whisparr_row("whisparr", "whisparr2.db", lambda n: [
+        ("Series", dict(TvdbId=999999001, Title="Lab Studio", TitleSlug="lab-studio", CleanTitle="labstudio", Status=0, Images="[]", Path="/data/library/whisparr/Lab Studio", Monitored=1, QualityProfileId=1, Runtime=30, UseSceneNumbering=0, Year=2024, Seasons='[{"seasonNumber":2024,"monitored":true}]', Ratings="{}", Genres="[]", SortTitle="lab studio", Tags="[]", Added=T0, OriginalLanguage=1, LastInfoSync="2099-01-01 00:00:00Z")),
+        ("EpisodeFiles", dict(SeriesId=1, Quality=Q, Size=n, DateAdded=T0, SeasonNumber=2024, RelativePath="Lab.Studio.24.01.02.Made.Up.1080p-LAB.mkv", Languages="[1]")),
+        ("Episodes", dict(Monitored=1, SeriesId=1, SeasonNumber=2024, Title="Made Up", Runtime=30, EpisodeFileId=1, AirDate="2024-01-02", AirDateUtc=T0, Ratings="{}", Images="[]", Actors="[]", TvdbId=999999002))])
+def setup_whisparr3():
+    os.makedirs(D + "/media/library/whisparr3", exist_ok=True)
+    whisparr_row("whisparr3", "whisparr3.db", lambda n: [
+        ("MovieMetadata", dict(ForeignId="lab-0001", MetadataSource=1, StashId="lab-0001", TmdbId=0, Images="[]", Genres="[]", Title="Made Up", SortTitle="made up", CleanTitle="madeup", OriginalLanguage=1, Status=3, Runtime=30, ReleaseDate="2024-01-02", Year=2024, Ratings="{}", Recommendations="[]", ItemType=1, StudioTitle="Lab Studio", LastInfoSync="2099-01-01 00:00:00Z", PerformerNames="[]", PerformerForeignIds="[]")),
+        ("MovieFiles", dict(MovieId=1, Quality=Q, Size=n, DateAdded=T0, RelativePath="Lab.Studio.24.01.02.Made.Up.1080p-LAB.mkv", Languages="[1]")),
+        ("Movies", dict(Path="/data/library/whisparr3/Lab Studio", Monitored=1, QualityProfileId=1, Added=T0, Tags="[]", MovieFileId=1, MovieMetadataId=1))])
 # ---- Jellyfin
 def jf(path, data=None, method=None, token=None, base="http://127.0.0.1:19096", raw=False):
     h = {"Authorization": 'MediaBrowser Client="lab", Device="lab", DeviceId="lab1", Version="1"' + (f', Token="{token}"' if token else "")}

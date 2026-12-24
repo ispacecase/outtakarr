@@ -197,6 +197,9 @@ func (e *Engine) do(ctx context.Context, op *Op, s *Step) error {
 				if err := e.DB.Put("removed", j.Conn+"|"+j.ID, map[string]string{"Op": op.ID}); err != nil {
 					return err
 				}
+				if s.Pin {
+					return e.pinned(ctx, op, s, func(ctx context.Context) error { return x.RemoveJob(ctx, s.Target, false) })
+				}
 				return x.RemoveJob(ctx, s.Target, s.Data)
 			case "rejoin":
 				var v savedJob
@@ -230,7 +233,7 @@ func (e *Engine) do(ctx context.Context, op *Op, s *Step) error {
 			case "unexclude":
 				return x.Unexclude(ctx, title(s))
 			case "forget":
-				return x.RemoveTitle(ctx, s.Target)
+				return x.RemoveTitle(ctx, s.Target, s.Block)
 			case "readd":
 				var raw []byte
 				if err := e.DB.Get("savedtitle", s.Dest, &raw); err != nil {
@@ -393,6 +396,9 @@ func (e *Engine) check(ctx context.Context, op *Op, s *Step) (bool, error) {
 			}
 			switch s.Kind {
 			case "forget":
+				if t == nil && s.Block {
+					return x.Excluded(ctx, title(s))
+				}
 				return t == nil, nil
 			case "readd":
 				return t != nil, nil

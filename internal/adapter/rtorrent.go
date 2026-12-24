@@ -208,7 +208,7 @@ func (r *rtor) Probe(ctx context.Context) (Probe, error) {
 	}
 	p.Version = v.s()
 	if err := r.keeps(ctx); err != nil {
-		p.Can["remove"] = "no: " + err.Error()
+		p.Can["remove"] = "only while holding on to the files: " + err.Error()
 	}
 	js, err := r.list(ctx)
 	if err != nil {
@@ -358,7 +358,11 @@ func (r *rtor) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snapshot
 		return nil, err
 	}
 	ask := reuse(js, prev)
-	return &model.Snapshot{Jobs: js}, each(ctx, len(ask), 4, func(i int) error { return r.files(ctx, &js[ask[i]]) })
+	s := &model.Snapshot{Jobs: js}
+	if err := r.keeps(ctx); err != nil {
+		s.Unproven = err.Error()
+	}
+	return s, each(ctx, len(ask), 4, func(i int) error { return r.files(ctx, &js[ask[i]]) })
 }
 
 func (r *rtor) Job(ctx context.Context, id string) (*model.Job, error) {
@@ -401,7 +405,7 @@ func (r *rtor) RemoveJob(ctx context.Context, id string, withData bool) error {
 	if err := r.pick(ctx); err != nil {
 		return err
 	}
-	if err := r.keeps(ctx); err != nil {
+	if err := r.keeps(ctx); err != nil && !pinned(ctx) {
 		return err
 	}
 	v, err := r.call(ctx, false, "d.custom5", id) // how ruTorrent marks "delete the data too"

@@ -55,7 +55,7 @@ type Manager interface {
 	SetMonitored(ctx context.Context, t model.Title, units []string, on bool) error // no units means the whole title
 	Exclude(ctx context.Context, t model.Title) error
 	Excluded(ctx context.Context, t model.Title) (bool, error)
-	RemoveTitle(ctx context.Context, id string) error // forgets the title, never its files
+	RemoveTitle(ctx context.Context, id string, block bool) error // never deletes files // forgets the title, never its files
 	Rescan(ctx context.Context, id string) error
 	RemoveFile(ctx context.Context, fileID string) error // only used when files cannot be reached directly
 	Raw(ctx context.Context, id string) ([]byte, error)  // everything needed to add it back
@@ -78,6 +78,13 @@ var (
 	ErrNotAPI      = errors.New("the address answered with a web page instead of data; check the address, or a login page is in front of it")
 )
 
+type pinKey struct{}
+
+// Pinned marks a removal whose files are safely held elsewhere, so a program that cannot promise to keep them
+// may still be asked.
+func Pinned(ctx context.Context) context.Context { return context.WithValue(ctx, pinKey{}, true) }
+func pinned(ctx context.Context) bool            { return ctx.Value(pinKey{}) != nil }
+
 // Unsure means the request may or may not have taken effect.
 type Unsure struct{ Err error }
 
@@ -85,14 +92,16 @@ func (u Unsure) Error() string { return "no clear answer: " + u.Err.Error() }
 func (u Unsure) Unwrap() error { return u.Err }
 
 type Kind struct {
-	ID     string             `json:"id"`
-	Name   string             `json:"name"`
-	Family string             `json:"family"` // downloads, manager, player, requests, extra
-	Fields []string           `json:"fields"` // which sign-in fields it needs: user, password, apiKey
-	Hint   string             `json:"hint"`   // where to find the address and key
-	URL    string             `json:"url"`    // example
-	Asks   []Ask              `json:"asks,omitempty"`
-	New    func(Conn) Adapter `json:"-"`
+	ID     string   `json:"id"`
+	Name   string   `json:"name"`
+	Family string   `json:"family"` // downloads, manager, player, requests, extra
+	Fields []string `json:"fields"` // which sign-in fields it needs: user, password, apiKey
+	Hint   string   `json:"hint"`   // where to find the address and key
+	URL    string   `json:"url"`    // example
+	// BlocksOnlyRemoved: it can only block a title while taking it off its list, not on its own.
+	BlocksOnlyRemoved bool               `json:"-"`
+	Asks              []Ask              `json:"asks,omitempty"`
+	New               func(Conn) Adapter `json:"-"`
 }
 
 // Ask is a yes/no question only the owner can answer. It is stored as "yes" in Conn.Options.

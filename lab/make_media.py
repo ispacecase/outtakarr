@@ -75,6 +75,22 @@ def tv():
 def usenet():
     for m in ("The.Kid.1921", "Safety.Last.1923"):
         n = f"{m}.1080p.WEB-DL.x264-LAB"; video(f"{SEED}/{n}/{n}.mkv", 60, 1080); nzb(n, 2000)
+ODJB = "Original Dixieland Jazz Band"
+def music():
+    n = "Original.Dixieland.Jazz.Band-Singles.FLAC-LAB"; alb = json.load(open(D + "/music.json"))
+    for a in alb:
+        for i, (t, ms) in enumerate(a["tracks"]): audio(f"{SEED}/{n}/{a['title'].replace('/', '+')}/{i+1:02d} {t.replace('/', '+')}.flac", ms // 1000 or 170, title=t, artist=ODJB, album_artist=ODJB, album=a["title"], track=f"{i+1}/{len(a['tracks'])}", date=a["year"], MUSICBRAINZ_ALBUMID=a["release"], MUSICBRAINZ_RELEASEGROUPID=a["id"], MUSICBRAINZ_ARTISTID=a["artist"], MUSICBRAINZ_ALBUMARTISTID=a["artist"], MUSICBRAINZ_RELEASETRACKID=a["ids"][i])
+    torrent(n, 3000)
+def books():
+    import zipfile
+    n = "Mary.Shelley-Frankenstein.EPUB.MOBI-LAB"; d = f"{SEED}/{n}"; os.makedirs(d, exist_ok=True); p = d + "/Mary Shelley - Frankenstein.epub"
+    if not os.path.exists(p):
+        with zipfile.ZipFile(p, "w") as z:
+            z.writestr("mimetype", "application/epub+zip"); z.writestr("META-INF/container.xml", '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="c.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+            z.writestr("c.opf", '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="i"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf"><dc:title>Frankenstein</dc:title><dc:creator opf:role="aut">Mary Wollstonecraft Shelley</dc:creator><dc:language>en</dc:language><dc:identifier id="i">lab</dc:identifier></metadata><manifest><item id="a" href="a.html" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>')
+            z.writestr("a.html", "<html><body>made up</body></html>"); z.writestr("pad", os.urandom(3 << 20))
+        open(d + "/Mary Shelley - Frankenstein.mobi", "wb").write(b"made up" + os.urandom(2 << 20))
+    torrent(n, 7000)
 if __name__ == "__main__":
     if os.path.exists(HUB + "/index.json"): index = [r for r in json.load(open(HUB + "/index.json"))]
     for part in sys.argv[1:] or ["movies"]: globals()[part]()

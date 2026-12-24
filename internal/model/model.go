@@ -213,6 +213,7 @@ type Space struct {
 
 // Snapshot is everything one connection said at one moment. Only complete ones are kept.
 type Snapshot struct {
+	Unproven string      `json:"unproven,omitempty"` // why it is not certain that removing a download here keeps its files
 	Conn     string      `json:"conn"`
 	At       time.Time   `json:"at"`
 	Jobs     []Job       `json:"jobs,omitempty"`

@@ -45,7 +45,7 @@ var flavors = map[string]flavor{
 func init() {
 	for _, k := range [][3]string{{"radarr", "Radarr", "7878"}, {"sonarr", "Sonarr", "8989"}, {"lidarr", "Lidarr", "8686"}, {"readarr", "Readarr", "8787"}, {"whisparr", "Whisparr (series version)", "6969"}, {"whisparr3", "Whisparr (movie version)", "6969"}} {
 		f := flavors[k[0]]
-		reg(Kind{ID: k[0], Name: k[1], Family: "manager", Fields: []string{"apiKey"}, URL: "http://localhost:" + k[2], Hint: "Its address, and the API key from Settings, General.", New: func(c Conn) Adapter {
+		reg(Kind{ID: k[0], Name: k[1], Family: "manager", BlocksOnlyRemoved: k[0] == "readarr", Fields: []string{"apiKey"}, URL: "http://localhost:" + k[2], Hint: "Its address, and the API key from Settings, General.", New: func(c Conn) Adapter {
 			x := newClient(c)
 			x.auth = func(r *http.Request) { r.Header.Set("X-Api-Key", c.Secret["apiKey"]) }
 			return &arr{client: x, f: f}
@@ -565,11 +565,15 @@ func (a *arr) Exclude(ctx context.Context, t model.Title) error {
 	return a.send(ctx, "POST", a.p("%s", a.f.exclude), nil, body, nil)
 }
 
-func (a *arr) RemoveTitle(ctx context.Context, id string) error {
+func (a *arr) RemoveTitle(ctx context.Context, id string, block bool) error {
 	if _, err := strconv.Atoi(id); err != nil {
 		return errors.New("exactly one title must be named")
 	}
-	err := a.send(ctx, "DELETE", a.p("%s/%s", a.f.title, id), url.Values{"deleteFiles": {"false"}}, nil, nil)
+	q := url.Values{"deleteFiles": {"false"}}
+	if block {
+		q.Set("addImportListExclusion", "true")
+	}
+	err := a.send(ctx, "DELETE", a.p("%s/%s", a.f.title, id), q, nil, nil)
 	if isCode(err, 404) {
 		return nil
 	}

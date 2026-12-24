@@ -715,3 +715,43 @@ func TestFolderRulesWithoutDiskAccess(t *testing.T) {
 	}
 	t.Fatal("setup is wrong")
 }
+
+// A server that cannot promise to leave the files alone: they are held meanwhile, and put back if it deletes them.
+func TestHeldWhileRemoved(t *testing.T) {
+	core.PinWatch = 300 * time.Millisecond
+	for _, eats := range []bool{false, true} {
+		t.Run(map[bool]string{false: "keeps", true: "deletes"}[eats], func(t *testing.T) {
+			r := newRig(t)
+			r.w.Lock(func() { r.w.Unproven = "it will not say"; r.w.Eats = eats })
+			r.e.SyncAll(bg)
+			k := r.row("Northbound").Key
+			p := r.plan(core.Choice{Rows: []string{k}, Jobs: "remove", Copies: nil, Manager: "leave"})
+			r.clean(p)
+			if len(p.Steps) == 0 || !p.Steps[0].Pin {
+				t.Fatal("no hold planned", p.Steps)
+			}
+			before := r.w.Names()
+			o := r.run(p)
+			if got := r.w.Names(); got != before {
+				t.Fatalf("files differ:\n%s\n---\n%s", before, got)
+			}
+			if n := len(r.e.Bin()); n != 0 {
+				t.Fatal("left behind in the bin", n)
+			}
+			if eats && (o.State == "done" || !strings.Contains(o.Steps[0].Note, "put straight back")) || !eats && o.State != "done" {
+				t.Fatal(o.State, o.Steps[0].Note)
+			}
+			if eats {
+				return
+			}
+			r2 := newRig(t) // and the whole cleanup still gives back what it promised
+			r2.w.Lock(func() { r2.w.Unproven = "it will not say" })
+			r2.e.SyncAll(bg)
+			p = r2.plan(with(full, r2.row("Northbound").Key))
+			r2.clean(p)
+			if o := r2.run(p); o.State != "done" {
+				t.Fatal(o.State, o.Steps)
+			}
+		})
+	}
+}

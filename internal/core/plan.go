@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/ispacecase/reclaimarr/internal/adapter"
 	"path"
 	"sort"
 	"strings"
@@ -45,6 +46,8 @@ type Step struct {
 	Year   int               `json:"year,omitempty"`
 	MKind  string            `json:"mkind,omitempty"`
 	Data   bool              `json:"data,omitempty"`   // the program also deletes the data
+	Block  bool              `json:"block,omitempty"`  // also block it, for managers that can only do both at once
+	Pin    bool              `json:"pin,omitempty"`    // hold on to the files while it is removed, in case the program deletes them
 	Soft   bool              `json:"soft,omitempty"`   // tidying up; failing does not undo anything
 	NoUndo bool              `json:"noUndo,omitempty"` // cannot be taken back
 	Was    *bool             `json:"was,omitempty"`
@@ -785,6 +788,11 @@ func hasRef(rs []*model.Title, r *model.Title) bool {
 	return false
 }
 
+func blocksAlone(s *Source) bool {
+	k := adapter.Find(s.Kind)
+	return k == nil || !k.BlocksOnlyRemoved
+}
+
 func partAlbum(r *model.Title, us []string) string {
 	pick, left := map[string]bool{}, map[string]bool{}
 	in := map[string]bool{}
@@ -826,7 +834,11 @@ func (x *planner) steps(copies map[string]bool, jobs []*JobN) {
 					s.Units = nil
 				}
 				add(s)
-				if c.Block && (x.whole[t] || c.Manager == "remove" || len(r.Units) == 0) {
+				if c.Block && !blocksAlone(src) {
+					if c.Manager != "remove" {
+						p.Warn = append(p.Warn, src.Name+" can only block a title while removing it from its list. "+t.Name+" stays listed there without being watched for, which also keeps it from coming back.")
+					}
+				} else if c.Block && (x.whole[t] || c.Manager == "remove" || len(r.Units) == 0) {
 					s := b
 					s.Kind, s.Text = "exclude", "Block "+t.Name+" from being added to "+src.Name+" again"
 					add(s)
@@ -835,6 +847,9 @@ func (x *planner) steps(copies map[string]bool, jobs []*JobN) {
 			if c.Manager == "remove" {
 				s := b
 				s.Kind, s.Text = "forget", "Remove "+t.Name+" from "+src.Name
+				if c.Block && !blocksAlone(src) {
+					s.Block, s.Text = true, s.Text+" and block it from being added again"
+				}
 				forget = append(forget, s)
 			} else if copies["library"] && len(r.Files) > 0 {
 				s := b
@@ -861,6 +876,13 @@ func (x *planner) steps(copies map[string]bool, jobs []*JobN) {
 			for _, q := range j.At {
 				if q.E != nil {
 					s.Paths = append(s.Paths, q.Path)
+				}
+			}
+			if j.Src.Snap != nil && j.Src.Snap.Unproven != "" && !s.Data {
+				s.Pin = true
+				s.Text += ". Its files are held in the recycle bin meanwhile, because that server cannot promise to leave them alone"
+				if !j.FilesKnown || len(s.Paths) < len(j.At) || len(s.Paths) == 0 {
+					x.block("unproven", "j:"+j.Key(), j.Name, "Removing “"+j.Name+"” might delete its files: "+j.Src.Snap.Unproven+".", "Give Reclaimarr access to the folder it is in, and it can hold on to the files while the download is removed.")
 				}
 			}
 			if s.Data {

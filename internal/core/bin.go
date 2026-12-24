@@ -140,7 +140,7 @@ func (e *Engine) binPlan(ctx context.Context, kind string, c Choice) (*Plan, err
 					forgot := false
 					for _, x := range op.Steps {
 						forgot = forgot || x.Kind == "forget" && x.State == "done" && x.Conn == s.Conn && x.Target == s.Target
-						if x.Kind == "exclude" && x.State == "done" && x.Conn == s.Conn && x.Target == s.Target {
+						if (x.Kind == "exclude" || x.Kind == "forget" && x.Block) && x.State == "done" && x.Conn == s.Conn && x.Target == s.Target {
 							p.Steps = append(p.Steps, Step{Kind: "unexclude", Conn: s.Conn, Target: s.Target, Name: s.Name, IDs: s.IDs, Year: s.Year, MKind: s.MKind, Soft: true, Text: "Allow " + s.Name + " in " + src + " again"})
 						}
 					}

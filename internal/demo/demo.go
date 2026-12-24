@@ -68,6 +68,20 @@ type World struct {
 	After    map[string]error // the action works, then the answer is lost
 	Down     map[string]error // whole service by id
 	Calls    []string
+	Unproven string // the download program cannot promise to keep files
+	Eats     bool   // and in fact deletes them
+}
+
+// Names lists every file, for comparing before and after.
+func (w *World) Names() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	var out []string
+	for p, n := range w.Disk.Files {
+		out = append(out, fmt.Sprintf("%s %d", p, n.nlink))
+	}
+	sort.Strings(out)
+	return strings.Join(out, "\n")
 }
 
 func (w *World) call(kind, id string) error {
@@ -321,6 +335,7 @@ func (s svc) Fetch(context.Context, *model.Snapshot) (*model.Snapshot, error) {
 	o := &model.Snapshot{}
 	switch s.part {
 	case "downloads":
+		o.Unproven = s.w.Unproven
 		for _, j := range s.w.JobsL {
 			if j.Conn == s.id {
 				o.Jobs = append(o.Jobs, j)
@@ -376,6 +391,11 @@ func (s dl) RemoveJob(_ context.Context, id string, _ bool) error {
 	}
 	for i := range s.w.JobsL {
 		if s.w.JobsL[i].ID == id {
+			if s.w.Eats {
+				for _, f := range s.w.JobsL[i].Files {
+					s.w.Disk.drop(f.Path)
+				}
+			}
 			s.w.JobsL = append(s.w.JobsL[:i:i], s.w.JobsL[i+1:]...)
 			break
 		}
@@ -461,7 +481,7 @@ func (s mg) Excluded(_ context.Context, t model.Title) (bool, error) {
 	return s.w.Blocked[s.id+t.Name], s.up()
 }
 
-func (s mg) RemoveTitle(_ context.Context, id string) error {
+func (s mg) RemoveTitle(_ context.Context, id string, _ bool) error {
 	s.w.mu.Lock()
 	defer s.w.mu.Unlock()
 	if err := s.w.call("forget", id); err != nil {
