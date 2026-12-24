@@ -77,7 +77,8 @@ export function busy(b, f) { return async ev => { b = ev.currentTarget; b.disabl
 
 export function pick(name, value, opts, on, off) { // a row of choices, one of which is always on
   const id = name + Math.random().toString(36).slice(2);
-  return h('div', { class: 'pick', role: 'radiogroup', 'aria-label': name }, opts.map(([v, t]) => h('label', {}, h('input', { type: 'radio', name: id, checked: v === value, disabled: off, onchange: () => on(v) }), h('span', {}, t))));
+  const long = opts.reduce((n, o) => n + o[1].length, 0) > 28; // stands as a stack where a phone has no room for it beside each other
+  return h('div', { class: long ? 'pick long' : 'pick', role: 'radiogroup', 'aria-label': name }, opts.map(([v, t]) => h('label', {}, h('input', { type: 'radio', name: id, checked: v === value, disabled: off, onchange: () => on(v) }), h('span', {}, t))));
 }
 export function sheet(title, sub, art) {
   const back = document.activeElement;

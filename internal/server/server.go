@@ -12,6 +12,7 @@ import (
 	"maps"
 	"net/http"
 	"path"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -124,6 +125,9 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request) {
 }
 
 func send(w http.ResponseWriter, code int, v any) {
+	if l := reflect.ValueOf(v); l.Kind() == reflect.Slice && l.IsNil() {
+		v = []any{} // nothing found is an empty list, not the absence of an answer
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(code)

@@ -50,10 +50,10 @@ export async function welcome(main, ctx) {
       put(body, h('h1', {}, found.length ? `Found ${many(found.length, 'program')}.` : have.length ? 'Your programs.' : 'Which programs do you use?'),
         h('p', { class: 'lead' }, found.length ? 'Connecting only reads from them. Nothing is changed or removed.' : have.length ? 'Add as many as you like, even several of the same kind.' : 'None left their settings where Reclaimarr can read them, so point it to them. Start with your download program.'),
         have.length ? h('ul', { class: 'picks sect' }, have.map(c => h('li', {}, h('div', {}, h('b', { class: 'big' }, c.name), h('div', { class: 'good small' }, 'Connected'))))) : null,
-        found.length ? h('ul', { class: 'picks sect' }, found.map(row)) : null,
         easy().length > 1 ? h('div', { class: 'bar' }, h('button', { class: 'btn main', onclick: busy(null, async () => {
           const got = []; for (const f of easy()) try { await api('find/take', { ID: f.id, Name: f.name, Secret: {} }); got.push(f.name); found.splice(found.indexOf(f), 1); } catch (e) { f.wrong = e.message; }
           if (got.length) say(`Connected ${got.join(', ')}.`); await draw(); }) }, `Connect these ${easy().length} at once`)) : null,
+        found.length ? h('ul', { class: 'picks sect' }, [...easy(), ...found.filter(f => f.needs?.length)].map(row)) : null,
         h('div', { class: 'sect' }, h('h2', {}, found.length || have.length ? 'Anything else?' : ''), family(kinds, k => connect({ kind: k.id }, kinds, draw))), foot(1, 'On to your folders', !have.length));
     };
     await draw();

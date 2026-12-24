@@ -68,7 +68,7 @@ func Fill(e *core.Engine, w *World, films []string) {
 			id := fmt.Sprint(n)
 			kind, conn := model.Movie, "radarr-demo"
 			if show {
-				kind = model.Show
+				kind, conn = model.Show, "sonarr-demo"
 			}
 			t := model.Title{Conn: conn, ID: id, Kind: kind, Name: name, Year: year, IDs: map[string]string{"demo": id}, Monitored: model.P(r(5) > 0), Folder: root + "/library/" + name}
 			job := model.Job{Conn: "rtorrent-demo", ID: fmt.Sprintf("D%d", n), Name: strings.NewReplacer(" ", ".", "'", "", ",", "").Replace(name) + fmt.Sprintf(".%d.%dp.BluRay.x265-DEMO", year, res), State: "seeding", Complete: true, FilesKnown: true, DoneAt: &at, AddedAt: &at, Trackers: []string{[]string{"tracker.example", "archive.example"}[r(2)]}, Dir: root + "/downloads"}
@@ -184,6 +184,7 @@ func Fill(e *core.Engine, w *World, films []string) {
 	s.People = []core.Person{{ID: "ada", Name: "Ada", Counts: true, Accounts: []string{"plex-demo|u1", "seerr-demo|7"}}, {ID: "ben", Name: "Ben", Counts: true, Accounts: []string{"plex-demo|u2", "seerr-demo|8"}}}
 	s.Automatic = core.Automation{Mode: "suggest", Rules: []core.AutoRule{{ID: "r1", Name: "When the films drive gets tight", Pool: "demo/A", LowPct: 5, TargetPct: 6, MaxItems: 4, MaxBytes: 400 * GiB, WaitHours: 72, CoolHours: 24, Manager: "unmonitor"}}}
 	e.SaveSettings(s)
+	e.SaveConn(adapter.Conn{ID: "sonarr-demo", Kind: "sonarr", Name: "Sonarr (demo)", Host: "demo", URL: "http://demo.invalid"})
 	e.SaveConn(adapter.Conn{ID: "seerr-demo", Kind: "seerr", Name: "Seerr (demo)", Host: "demo", URL: "http://demo.invalid"})
 	past(e, w)
 	e.SyncAll(context.Background())

@@ -197,3 +197,14 @@ func TestTheGuidesAreTrue(t *testing.T) {
 		t.Error("healthz", c)
 	}
 }
+
+// A page that asks for a list gets a list, also when there is nothing in it.
+func TestNothingFoundIsAnEmptyList(t *testing.T) {
+	for _, v := range []any{[]core.Place(nil), []string{}} {
+		w := httptest.NewRecorder()
+		send(w, 200, v)
+		if got := strings.TrimSpace(w.Body.String()); got != "[]" {
+			t.Errorf("%T is sent as %s", v, got)
+		}
+	}
+}

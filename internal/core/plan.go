@@ -679,9 +679,9 @@ func (x *planner) account() {
 			x.p.Auto = append(x.p.Auto, Block{"unsure", "", title, "Its link count does not add up.", ""})
 		case n == 0 || n < all:
 		case n < o.Nlink:
-			t := fmt.Sprintf("%s has %d more link(s) somewhere Reclaimarr cannot see, so nothing comes back until those go too.", title, o.Nlink-n)
+			t := fmt.Sprintf("%s has %s somewhere Reclaimarr cannot see, so nothing comes back until that goes too.", title, count(int(o.Nlink-n), "more name"))
 			x.p.Warn = append(x.p.Warn, t)
-			x.p.Stays = append(x.p.Stays, Survivor{title, "file", fmt.Sprintf("%d link(s) in a place Reclaimarr cannot see", o.Nlink-n)})
+			x.p.Stays = append(x.p.Stays, Survivor{title, "file", fmt.Sprintf("%s in a place Reclaimarr cannot see", count(int(o.Nlink-n), "name"))})
 			x.p.Auto = append(x.p.Auto, Block{"unseen", "", title, t, "Add the folder it is in."})
 		case o.Fuzzy:
 			s.Unsure += o.Alloc
@@ -1026,7 +1026,7 @@ func (x *planner) steps(copies map[string]bool, jobs []*JobN) {
 	}
 	for _, h := range sortedKeys(dirs) {
 		if ds := sortedKeys(dirs[h]); len(ds) > 0 {
-			add(Step{Kind: "tidy", Host: h, Paths: ds, Soft: true, Text: fmt.Sprintf("Remove %d folder(s) if they are left empty", len(ds))})
+			add(Step{Kind: "tidy", Host: h, Paths: ds, Soft: true, Text: fmt.Sprintf("Remove %s if left empty", count(len(ds), "folder"))})
 		}
 	}
 	p.Steps = append(p.Steps, forget...)

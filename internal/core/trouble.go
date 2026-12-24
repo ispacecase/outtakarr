@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -219,9 +220,25 @@ func (e *Engine) Trouble() []Finding {
 		if s.Snap == nil {
 			continue
 		}
+		at := map[string]int{} // a manager lists a season once for every episode in it; it is one download
 		for _, q := range s.Snap.Queue {
-			if q.State == "blocked" {
-				out = append(out, Finding{ID: "import:" + s.ID + "|" + q.ID, Kind: "import", Title: q.Name, Text: s.Name + " could not import this.", Detail: q.Messages})
+			if q.State != "blocked" {
+				continue
+			}
+			k := q.Name
+			if k == "" {
+				k = q.ID
+			}
+			i, ok := at[k]
+			if !ok {
+				i = len(out)
+				at[k] = i
+				out = append(out, Finding{ID: "import:" + s.ID + "|" + k, Kind: "import", Title: q.Name, Text: s.Name + " could not import this."})
+			}
+			for _, m := range q.Messages {
+				if !slices.Contains(out[i].Detail, m) {
+					out[i].Detail = append(out[i].Detail, m)
+				}
 			}
 		}
 	}

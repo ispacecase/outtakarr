@@ -18,6 +18,7 @@ export async function shelf(main, ctx) {
   const sum = xs => xs.reduce((t, s) => t + s.bytes, 0);
   const head = h('div'), band = h('canvas', { class: 'band', 'aria-hidden': 'true', onpointerdown: grabBand }), parts = h('div', { class: 'parts', 'aria-hidden': 'true' }), wall = h('div', { class: 'wall' }), rest = h('section', { class: 'staying' }), note = h('p', { class: 'notice hide' });
   const end = h('div', { class: 'bookend', role: 'slider', tabindex: 0, 'aria-label': 'Bookend: how many titles go', 'aria-valuemin': 0, onpointerdown: grab, onkeydown: e => {
+    if (e.key === 'Enter' && taken().length) { e.preventDefault(); return look(); }
     const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 5, PageDown: -5, Home: -1e9, End: 1e9 }[e.key]; if (d) { e.preventDefault(); push(n + d); end.scrollIntoView({ block: 'nearest' }); } } }, h('b'));
   put(main, notices(ctx), head, h('div', { class: 'drive' }, band, parts), note, wall, rest, fresh(ctx));
 
@@ -27,10 +28,18 @@ export async function shelf(main, ctx) {
       home.shelves.length > 1 ? h('div', { class: 'pools', role: 'group', 'aria-label': 'Drive' }, home.shelves.map(s => h('button', { 'aria-pressed': String(s === pool), onclick: () => { pool = s; saved.set('pool', s.pool); n = 0; said.clear(); open(); } }, s.name))) : null,
       h('h1', {}, h('span', { class: 'sum' }), h('span', { class: 'after' })),
       h('p', { class: 'lead' }),
-      h('div', { class: 'ask' }, [25, 50, 100, 250].map(g => h('button', { class: 'chip', onclick: () => room(g * G) }, g + ' GiB')), pool.free < pool.total * .2 ? h('button', { class: 'chip', onclick: () => room(pool.total * .2 - pool.free) }, 'A fifth of the drive') : null,
+      !can.length ? because(stay) : h('div', { class: 'ask' }, [25, 50, 100, 250].map(g => h('button', { class: 'chip', onclick: () => room(g * G) }, g + ' GiB')), pool.free < pool.total * .2 ? h('button', { class: 'chip', onclick: () => room(pool.total * .2 - pool.free) }, 'A fifth of the drive') : null,
         h('label', { class: 'amount' }, h('input', { type: 'number', min: 0, inputmode: 'decimal', 'aria-label': 'Another amount, in GiB', placeholder: 'Other', onchange: e => room(Math.max(0, +e.target.value || 0) * G) }), h('span', {}, 'GiB'))));
+    wall.classList.toggle('hide', !can.length);
     put(wall, h('div', { class: 'free' }, h('div', { class: 'hole' }, h('b', {}, bytes(pool.free)), h('span', {}, 'free now'))), end);
     more(48); drawStay(); paint();
+  }
+
+  // With nothing to push, the shelf says what it would take instead.
+  function because(ss) {
+    const by = new Map(); for (const s of ss) { const w = why(s)[0]?.replace(s.name + ' ', ''); if (w) by.set(w, [...(by.get(w) || []), s]); }
+    const top = [...by].sort((a, b) => b[1].length - a[1].length), some = top.slice(0, 4), left = top.slice(4).reduce((n, x) => n + x[1].length, 0);
+    return h('ul', { class: 'because' }, some.map(([w, x]) => h('li', {}, h('b', {}, x.length === 1 ? x[0].name : many(x.length, 'title')), h('span', {}, up(w).replace(/\.$/, '')))), left ? h('li', {}, h('b', {}, many(left, 'title')), h('span', {}, 'Other reasons, shown below each one')) : null, ss.length && ctx.level >= 3 ? h('li', {}, h('a', { href: '#/settings/keep' }, 'Change what stays')) : null);
   }
 
   function more(k) { // covers are added as they are needed, so two thousand titles open as fast as twenty
@@ -96,20 +105,21 @@ export async function shelf(main, ctx) {
     const step = t => { const p = calm ? 1 : Math.min(1, (t - t0) / 260); el.textContent = bytes(from + (to - from) * (1 - (1 - p) ** 3)); if (p < 1) roll = requestAnimationFrame(step); }; step(t0);
   }
 
+  const look = () => review({ rows: taken().flatMap(s => s.rows) }, ctx);
   function paint() {
     while (shown < Math.min(can.length, n + 12)) more(48);
     const out = taken(), got = sum(out), going = new Set(out);
     for (const c of cards) { const on = going.has(c.s), t = c.querySelector('.take'); if (c.classList.toggle('going', on) !== (t.ariaPressed === 'true') || !t.ariaLabel) { t.ariaPressed = String(on); t.ariaLabel = (on ? 'Keep ' : 'Take ') + c.s.name; t.title = on ? 'Keep it' : 'Take it'; } }
     count(pool.free + got);
     head.querySelector('.after').textContent = out.length ? ` free, once ${out.length === 1 ? 'this one goes' : `these ${out.length} go`}` : ' free';
-    put(head.querySelector('.lead'), out.length ? `${bytes(pool.free)} free now.` : can.length ? 'Need more room? Push the bookend along the shelf. What would be missed least stands first.' : 'Nothing can safely go from this drive right now.',
+    put(head.querySelector('.lead'), out.length ? `${bytes(pool.free)} free now.` : can.length ? 'Need more room? Push the bookend along the shelf. What would be missed least stands first.' : stay.length ? 'Nothing may go from this drive right now.' : 'There are no titles on this drive.',
       pool.waiting ? [' ', h('a', { href: '#/bin' }, `${bytes(pool.waiting)} waits in the recycle bin`), '.'] : null, !out.length && ctx.level >= 2 ? [' Or ', h('a', { href: '#/slim' }, 'keep them all, in less room'), '.'] : null);
     note.classList.toggle('hide', !short); put(note, `That is everything that can safely go, and it is ${bytes(short)} short.`);
-    end.setAttribute('aria-valuemax', can.length); end.setAttribute('aria-valuenow', n); end.setAttribute('aria-valuetext', out.length ? `${many(out.length, 'title')}, ${bytes(got)}` : 'nothing goes');
+    end.setAttribute('aria-valuemax', can.length); end.setAttribute('aria-valuenow', n); end.setAttribute('aria-valuetext', out.length ? `${many(out.length, 'title')}, ${bytes(got)}. Enter to look it over` : 'nothing goes');
     end.firstChild.textContent = got ? '+' + bytes(got) : 'Push me'; end.classList.toggle('hide', !can.length);
     place(); drawBand(out);
     ctx.tray(out.length ? [fan(out.map(s => ({ row: id(s), title: s.name }))), h('div', {}, h('b', {}, bytes(got)), h('div', { class: 'soft small' }, 'from ' + many(out.length, 'title'))),
-      h('div', { class: 'end' }, h('button', { class: 'btn', onclick: () => { said.clear(); push(0); } }, 'Put back'), h('button', { class: 'btn main', onclick: () => review({ rows: out.flatMap(s => s.rows) }, ctx) }, 'Look it over'))] : null);
+      h('div', { class: 'end' }, h('button', { class: 'btn', onclick: () => { said.clear(); push(0); } }, 'Put back'), h('button', { class: 'btn main', onclick: look }, 'Look it over'))] : null);
   }
   function place() { // the bookend stands right after the last cover it passed
     const a = n ? cards[n - 1] : wall.firstChild, box = a.querySelector('.cover, .hole'); if (!box.offsetWidth) return;
@@ -130,14 +140,14 @@ export async function shelf(main, ctx) {
 }
 
 function notices(ctx) {
-  const n = [];
-  for (const m of (home.asks || []).slice(0, 5)) n.push(h('div', { class: 'notice' }, h('span', {}, h('b', {}, m.by), ' would like to keep ', h('span', { class: 'film' }, m.name), m.why ? `: “${m.why}”` : '.'), h('button', { class: 'link', onclick: async () => { await api('mark', { kind: 'keep', row: m.row, why: m.by + ' asked for it' }); await api('unmark', { ID: m.id }); ctx.again(); } }, 'Keep it'), h('button', { class: 'link', onclick: async () => { await api('unmark', { ID: m.id }); ctx.again(); } }, 'No, it may go')));
-  if (home.leaving) n.push(h('div', { class: 'notice' }, h('span', {}, h('b', {}, 'Some titles are leaving soon. '), 'There is still time to save them.'), h('a', { href: '#/soon' }, 'See which')));
+  const n = []; // what is wrong comes first; the shelf itself should not have to wait below a pile of these
   for (const o of home.unsure) n.push(h('div', { class: 'notice no' }, h('span', {}, h('b', {}, 'One cleanup has an unclear ending. '), 'The files it touched are locked until that is sorted out.'), h('a', { href: '#/op/' + o.id }, 'Sort it out')));
+  for (const f of home.folders) n.push(h('div', { class: 'notice no' }, h('span', {}, h('b', {}, f.label), ': ' + f.problem), h('a', { href: '#/settings/folders' }, 'Check it')));
   for (const s of home.sources) if (s.held) n.push(h('div', { class: 'notice' }, h('span', {}, h('b', {}, s.name), ' suddenly reported far less than before, so its last good list is still being used.'), h('button', { class: 'link', onclick: async () => { await api('believe', { ID: s.id }); ctx.again(); } }, 'It is right, use the new list')));
     else if (s.trouble) n.push(h('div', { class: 'notice' }, h('span', {}, h('b', {}, s.name), ` cannot be reached: ${s.trouble}. What it holds stays put until it answers.`), h('a', { href: '#/settings/programs' }, 'Check it')));
-  for (const f of home.folders) n.push(h('div', { class: 'notice no' }, h('span', {}, h('b', {}, f.label), ': ' + f.problem), h('a', { href: '#/settings/folders' }, 'Check it')));
-  return n;
+  for (const m of (home.asks || []).slice(0, 5)) n.push(h('div', { class: 'notice' }, h('span', {}, h('b', {}, m.by), ' would like to keep ', h('span', { class: 'film' }, m.name), m.why ? `: “${m.why}”` : '.'), h('button', { class: 'link', onclick: async () => { await api('mark', { kind: 'keep', row: m.row, why: m.by + ' asked for it' }); await api('unmark', { ID: m.id }); ctx.again(); } }, 'Keep it'), h('button', { class: 'link', onclick: async () => { await api('unmark', { ID: m.id }); ctx.again(); } }, 'No, it may go')));
+  if (home.leaving) n.push(h('div', { class: 'notice' }, h('span', {}, h('b', {}, 'Some titles are leaving soon. '), 'There is still time to save them.'), h('a', { href: '#/soon' }, 'See which')));
+  return n.length < 2 ? n : [n[0], h('details', { class: 'notes' }, h('summary', {}, `${n.length - 1} more to know`), n.slice(1))];
 }
 
 function fresh(ctx) {

@@ -88,7 +88,7 @@ func (e *Engine) pinned(ctx context.Context, op *Op, s *Step, remove func(contex
 		}
 	}
 	if len(back) > 0 {
-		return fmt.Errorf("that server deleted %d file(s) along with the download. They were put straight back, and the cleanup stopped there. Held copies stay in the recycle bin for a day", len(back))
+		return fmt.Errorf("that server deleted %s along with the download. They were put straight back, and the cleanup stopped there. Held copies stay in the recycle bin for a day", count(len(back), "file"))
 	}
 	return err
 }
@@ -160,4 +160,12 @@ func (e *Engine) checkPins(ctx context.Context) {
 			e.letGo(ctx, f, b)
 		}
 	}
+}
+
+// count: one file, two files.
+func count(n int, what string) string {
+	if n != 1 {
+		what += "s"
+	}
+	return fmt.Sprintf("%d %s", n, what)
 }

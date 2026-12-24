@@ -237,3 +237,18 @@ fieldset { border: 0; padding: 0; margin: 0; } legend { font-weight: 600; } .war
 .drive table { border-collapse: collapse; margin-top: 6px; } .drive th, .drive td { text-align: left; padding: 3px 22px 3px 0; }
 .until { display: inline-flex; gap: 8px; align-items: center; } .until input { width: auto; padding: 4px 8px; font-size: 14px; }
 @media (max-width: 720px) { .chart text { font-size: 22px; } }
+
+/* the more there is to know, the less of it stands before the shelf */
+.notes { margin: -8px 0 18px; } .notes > summary { cursor: pointer; color: var(--soft); padding: 4px 0; min-height: 28px; } .notes[open] > summary { margin-bottom: 8px; }
+@media (max-width: 760px) { .notice { padding: 10px 14px; margin-bottom: 14px; } }
+input[type=file] { color: var(--soft); max-width: 100%; }
+input::file-selector-button { font: inherit; font-weight: 540; color: var(--ink); background: none; border: 1px solid var(--edge); border-radius: 99px; padding: 9px 18px; margin-right: 12px; cursor: pointer; }
+input::file-selector-button:hover { border-color: var(--ink); }
+input.big { width: min(100%, 420px); }
+@media (max-width: 760px) { pre.code { white-space: pre-wrap; overflow-wrap: anywhere; } }
+.phoneonly.link { display: inline-block; margin-bottom: 10px; } @media (min-width: 761px) { .phoneonly.link { display: none; } }
+/* choices that do not fit beside each other stand as a stack, not as a staircase */
+@media (max-width: 760px) { .holder .pick.long { display: grid; } .holder .pick.long span { margin: 0 0 -1.5px; border-radius: 0; } }
+
+.because { list-style: none; margin: 18px 0 26px; padding: 0; max-width: 720px; } .because li { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 2px 18px; padding: 11px 0; border-top: 1px solid var(--line); }
+@media (max-width: 760px) { .because li { grid-template-columns: 1fr; } }
