@@ -227,10 +227,31 @@ func (e *Engine) Trouble() []Finding {
 		var x struct{ By string }
 		out[i].Gone = e.DB.Get("dismiss", out[i].ID, &x) == nil
 	}
+	gone := map[string]bool{}
+	ds, _ := store.All[Dismissed](e.DB, "dismiss")
+	for _, d := range ds {
+		gone[d.ID] = true
+	}
+	for i := range out {
+		out[i].Gone = gone[out[i].ID]
+	}
 	return out
 }
 
 // fresher spares files that appeared moments ago; an import may still be on its way.
 func (e *Engine) fresher(p *Path) bool {
 	return p.E != nil && e.Clock().Sub(time.Unix(0, p.E.ID.Mtime)) < 10*time.Minute
+}
+
+type Dismissed struct {
+	ID string    `json:"id"`
+	At time.Time `json:"at"`
+}
+
+// Dismiss hides a finding, or brings it back.
+func (e *Engine) Dismiss(id string, hide bool) error {
+	if hide {
+		return e.DB.Put("dismiss", id, Dismissed{id, e.Clock()})
+	}
+	return e.DB.Del("dismiss", id)
 }

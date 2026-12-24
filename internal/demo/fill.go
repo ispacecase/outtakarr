@@ -40,6 +40,7 @@ func Fill(e *core.Engine, w *World) {
 			r := roll(name)
 			pool := map[bool]string{false: "A", true: "B"}[show || r(9) == 0]
 			n++
+			root := map[string]string{"A": "/demo", "B": "/demo/b"}[pool]
 			age := 6 + r(900)
 			at := w.Now.Add(-time.Duration(age*24+r(20)) * time.Hour)
 			year := 1961 + r(65)
@@ -49,8 +50,8 @@ func Fill(e *core.Engine, w *World) {
 			if show {
 				kind = model.Show
 			}
-			t := model.Title{Conn: conn, ID: id, Kind: kind, Name: name, Year: year, IDs: map[string]string{"demo": id}, Monitored: model.P(r(5) > 0), Folder: "/demo/library/" + name}
-			job := model.Job{Conn: "rtorrent-demo", ID: fmt.Sprintf("D%d", n), Name: strings.NewReplacer(" ", ".", "'", "", ",", "").Replace(name) + fmt.Sprintf(".%d.%dp.BluRay.x265-DEMO", year, res), State: "seeding", Complete: true, FilesKnown: true, DoneAt: &at, AddedAt: &at, Trackers: []string{[]string{"tracker.example", "archive.example"}[r(2)]}, Dir: "/demo/downloads"}
+			t := model.Title{Conn: conn, ID: id, Kind: kind, Name: name, Year: year, IDs: map[string]string{"demo": id}, Monitored: model.P(r(5) > 0), Folder: root + "/library/" + name}
+			job := model.Job{Conn: "rtorrent-demo", ID: fmt.Sprintf("D%d", n), Name: strings.NewReplacer(" ", ".", "'", "", ",", "").Replace(name) + fmt.Sprintf(".%d.%dp.BluRay.x265-DEMO", year, res), State: "seeding", Complete: true, FilesKnown: true, DoneAt: &at, AddedAt: &at, Trackers: []string{[]string{"tracker.example", "archive.example"}[r(2)]}, Dir: root + "/downloads"}
 			units := 1
 			seasons := 1
 			if show {
@@ -70,16 +71,17 @@ func Fill(e *core.Engine, w *World) {
 				case res == 720:
 					gib = int64(3 + r(4))
 				}
+				size := gib*GiB - int64(r(900))<<20 // no two alike, like real files
 				season := u*seasons/units + 1
 				ep := u%(units/seasons) + 1
 				file := fmt.Sprintf("%s (%d).mkv", name, year)
 				if show {
 					file = fmt.Sprintf("Season %d/%s S%02dE%02d.mkv", season, name, season, ep)
 				}
-				lib, dl := "/demo/library/"+name+"/"+file, "/demo/downloads/"+job.Name+"/"+path.Base(file)
+				lib, dl := root+"/library/"+name+"/"+file, root+"/downloads/"+job.Name+"/"+path.Base(file)
 				add := func(p string) *inode {
 					w.Disk.next++
-					i := &inode{id: fsx.Ident{Dev: uint64(pool[0]), Ino: w.Disk.next, Size: gib * GiB, Mtime: 1}, alloc: gib * GiB, nlink: 1, pool: pool, body: name}
+					i := &inode{id: fsx.Ident{Dev: uint64(pool[0]), Ino: w.Disk.next, Size: size, Mtime: 1}, alloc: size, nlink: 1, pool: pool, body: name}
 					w.Disk.Files[p] = i
 					used[pool] += i.alloc
 					return i
@@ -91,16 +93,17 @@ func Fill(e *core.Engine, w *World) {
 					} else {
 						add(dl)
 					}
-					job.Files = append(job.Files, model.JobFile{Path: dl, Size: gib * GiB})
-					job.Size += gib * GiB
+					job.Files = append(job.Files, model.JobFile{Path: dl, Size: size})
+					job.Size += size
 				}
 				fid := fmt.Sprintf("%s-%d", id, u)
-				t.Files = append(t.Files, model.MFile{ID: fid, Path: lib, Size: gib * GiB, Quality: map[int]string{2160: "Bluray-2160p", 1080: "Bluray-1080p", 720: "WEBDL-720p"}[res], Resolution: res, Audio: []string{"eng"}, Runtime: 6000, AddedAt: &at, Units: []string{fid}})
-				it := model.Item{Conn: "plex-demo", ID: "i" + fid, Kind: kind, Name: name, Year: year, IDs: map[string]string{"demo": id}, Paths: []string{lib}, Sizes: []int64{gib * GiB}, Runtime: 6000, Resolution: res, Audio: []string{"eng"}, AddedAt: &at, Watch: map[string]model.Watch{}}
+				t.Files = append(t.Files, model.MFile{ID: fid, Path: lib, Size: size, Quality: map[int]string{2160: "Bluray-2160p", 1080: "Bluray-1080p", 720: "WEBDL-720p"}[res], Resolution: res, Audio: []string{"eng"}, Runtime: 6000, AddedAt: &at, Units: []string{fid}})
+				it := model.Item{Conn: "plex-demo", ID: "i" + fid, Kind: kind, Name: name, Year: year, IDs: map[string]string{"demo": id}, Paths: []string{lib}, Sizes: []int64{size}, Runtime: 6000, Resolution: res, Audio: []string{"eng"}, AddedAt: &at, Watch: map[string]model.Watch{}}
 				if show {
 					g := fmt.Sprintf("Season %d", season)
 					key := fmt.Sprintf("S%02dE%02d", season, ep)
 					t.Units = append(t.Units, model.Unit{ID: fid, Key: key, Name: fmt.Sprintf("Part %d", u+1), Group: g, GroupID: fmt.Sprint(season), Monitored: model.P(true)})
+					it.Show, it.ShowID, it.ShowIDs, it.IDs = name, id, it.IDs, nil
 					it.Show, it.Name, it.UnitKey, it.Group = name, fmt.Sprintf("Part %d", u+1), key, g
 				}
 				for k, who := range []string{"u1", "u2"} {
@@ -127,10 +130,22 @@ func Fill(e *core.Engine, w *World) {
 				w.EventsL = append(w.EventsL, model.Event{Conn: conn, ID: "e" + job.ID, TitleID: id, Type: "imported", DownloadID: strings.ToLower(job.ID), At: at})
 			}
 		}
+		for _, x := range []struct {
+			p string
+			g int64
+		}{{"/demo/downloads/old laptop backup/holiday 2019.mkv", 9}, {"/demo/downloads/Unsorted/untitled project FINAL (2).mkv", 14}, {"/demo/library/The Lamplighters/The Lamplighters (sample).mkv", 1}} {
+			w.Disk.next++
+			w.Disk.Files[x.p] = &inode{id: fsx.Ident{Dev: 'A', Ino: w.Disk.next, Size: x.g*GiB + 77, Mtime: 1}, alloc: x.g * GiB, nlink: 1, pool: "A", body: x.p}
+			used["A"] += x.g * GiB
+		}
 		for p, spare := range map[string]int64{"A": 31, "B": 214} {
 			w.Disk.Free[p] = spare * GiB
 			w.Disk.Total[p] = used[p] + spare*GiB + 100*GiB + 42*GiB
 		}
 	})
+	s := e.Settings()
+	s.Roots[0].Label, s.Roots[1].Label = "Film downloads", "Films"
+	s.Roots = append(s.Roots, fsx.Root{ID: "dl2", Host: "demo", Label: "Show downloads", Path: "/demo/b/downloads", Purpose: "downloads", Ident: "demo"}, fsx.Root{ID: "lib2", Host: "demo", Label: "Shows", Path: "/demo/b/library", Purpose: "library", Ident: "demo"})
+	e.SaveSettings(s)
 	e.SyncAll(context.Background())
 }

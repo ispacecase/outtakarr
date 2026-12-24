@@ -1,0 +1,51 @@
+import { $, h, put, add, api, clock, say, oops, saved } from './lib.js';
+import { shelf } from './shelf.js';
+import { library } from './library.js';
+import { op, bin, trouble, history } from './places.js';
+
+const icon = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = `<path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`; return s; };
+const rooms = [
+  ['shelf', 'Shelf', shelf, 1, 'M3 20h18M5 20V6h3v14M8 20V4h4v16M14 20l3.5-14 3 .8L17.5 20'],
+  ['library', 'Library', library, 1, 'M4 6h16M4 12h16M4 18h10'],
+  ['trouble', 'Loose ends', trouble, 2, 'M4 7c6 0 4 10 10 10M20 7c-6 0-4 10-10 10M4 17h2M18 17h2'],
+  ['bin', 'Recycle bin', bin, 2, 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13'],
+  ['history', 'History', history, 2, 'M12 7v5l3 2M4 12a8 8 0 1 0 3-6M4 4v4h4'],
+];
+let me, last, leaving = [], ver = 0, badge = 0;
+
+const ctx = {
+  fields: {}, level: 0, binDays: 14, last: () => last,
+  tray(x) { put($('#tray'), x ? h('div', { class: 'tray', role: 'region', 'aria-label': 'Your picks' }, x) : null); },
+  home(x) { last = x; ver = x.ver; clock(x.now); ctx.count(x.trouble); }, count(n) { badge = n; nav(); },
+  again: () => go(), leave: f => leaving.push(f),
+};
+
+function nav() {
+  const at = location.hash.split('/')[1] || 'shelf', mine = rooms.filter(r => r[3] <= ctx.level);
+  const link = (r, small) => h('li', {}, h('a', { href: '#/' + r[0], 'aria-current': at === r[0] ? 'page' : null }, small ? icon(r[4]) : null, r[1], r[0] === 'trouble' && badge ? h('span', { class: 'count' }, badge) : null));
+  put($('#top'), h('a', { class: 'brand', href: '#/shelf' }, h('img', { src: 'icon.svg', alt: '' }), 'Reclaimarr'), me?.name ? h('nav', { 'aria-label': 'Main' }, h('ul', {}, mine.map(r => link(r)))) : null,
+    h('div', { class: 'end' }, me?.demo ? h('span', { class: 'demo' }, 'Demo: nothing here is real') : null));
+  put($('#tabs'), me?.name ? h('ul', {}, mine.map(r => link(r, true))) : null);
+}
+
+async function go() {
+  const [, room = 'shelf', arg] = location.hash.split('/').map(decodeURIComponent);
+  leaving.forEach(f => f()); leaving = []; ctx.tray(null); nav();
+  const main = h('div'); put($('#main'), main);
+  const r = rooms.find(x => x[0] === room);
+  document.title = (r ? r[1] : 'Cleanup') + ' | Reclaimarr';
+  try { if (room === 'op') await op(main, ctx, arg); else await (r || rooms[0])[2](main, ctx, arg); }
+  catch (e) { put(main, h('div', { class: 'empty' }, h('h2', {}, 'This page could not be shown'), h('p', {}, e.message), h('p', { class: 'bar' }, h('button', { class: 'btn', onclick: go }, 'Try again')))); if (!e.code) console.error(e); }
+}
+
+addEventListener('hashchange', () => { document.querySelectorAll('dialog').forEach(d => d.close()); scrollTo(0, 0); go(); });
+addEventListener('signedout', () => location.reload());
+
+async function begin() {
+  me = await api('me');
+  ctx.level = { viewer: 1, operator: 2, admin: 3 }[me.role] || 0;
+  ctx.fields = await api('fields');
+  if (ctx.level >= 3) ctx.binDays = (await api('settings')).settings.binDays;
+  await go();
+}
+begin().catch(e => put($('#main'), h('div', { class: 'empty' }, h('h2', {}, 'Reclaimarr is not answering'), h('p', {}, e.message))));

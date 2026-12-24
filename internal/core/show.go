@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ispacecase/reclaimarr/internal/adapter"
 	"github.com/ispacecase/reclaimarr/internal/model"
 )
 
@@ -317,4 +318,96 @@ func days(d time.Duration) string {
 		return fmt.Sprintf("%d days", n)
 	}
 	return fmt.Sprintf("%.0f hours", d.Hours())
+}
+
+// Search is the text a row can be found by.
+func (r *Row) Search() string {
+	return strings.ToLower(strings.Join(append(append([]string{r.Title, r.Name, r.Sub, fmt.Sprint(r.Year)}, r.Requester...), r.Trackers...), " "))
+}
+
+// Say puts one column of a row into words, for grouping.
+func Say(r *Row, field string) string {
+	v, ok := r.Field(field)
+	if !ok {
+		return "Unknown"
+	}
+	switch x := v.(type) {
+	case bool:
+		return map[bool]string{true: "Yes", false: "No"}[x]
+	case []string:
+		return strings.Join(x, ", ")
+	case float64:
+		switch Fields[field] {
+		case "bytes":
+			for _, g := range []float64{100, 50, 25, 10, 5, 1} {
+				if x >= g*(1<<30) {
+					return fmt.Sprintf("%.0f GiB or more", g)
+				}
+			}
+			return "Under 1 GiB"
+		case "days":
+			for _, d := range []struct {
+				n float64
+				s string
+			}{{365, "Over a year"}, {180, "Over 6 months"}, {90, "Over 3 months"}, {30, "Over a month"}} {
+				if x >= d.n {
+					return d.s
+				}
+			}
+			return "Within a month"
+		}
+		if field == "year" && x > 0 {
+			return fmt.Sprintf("%.0fs", float64(int(x)/10*10))
+		}
+		return num(float64(int(x)))
+	case string:
+		if x == "" {
+			return "None"
+		}
+		return x
+	}
+	return fmt.Sprint(v)
+}
+
+type FolderMatch struct {
+	Path  string `json:"path"`  // as the program says it
+	Found string `json:"found"` // where that is in the chosen folders; empty when it is not in any
+	There bool   `json:"there"` // and a file is really there
+	From  string `json:"from,omitempty"`
+	To    string `json:"to,omitempty"` // a suggested pair, found by looking for the same file under the chosen folders
+}
+
+// MatchPaths checks a few paths a program reports against the chosen folders. When one does not fit, it looks for
+// the same file by its last parts, and suggests how the program's folder lines up with ours.
+func (e *Engine) MatchPaths(c adapter.Conn, sample []string) []FolderMatch {
+	l := e.Lib()
+	out := []FolderMatch{}
+	for _, s := range sample {
+		m := FolderMatch{Path: s}
+		if p, ok := model.Translate(c.Mappings, s); ok {
+			if r := rootFor(l.W, c.Host, p); r != nil {
+				m.Found = showPath(l.W, c.Host, p)
+				m.There = l.Paths[c.Host+"|"+p] != nil
+			}
+		}
+		if !m.There {
+			parts := strings.Split(strings.ReplaceAll(s, "\\", "/"), "/")
+			best := 1 // at least the file name and its folder must agree
+			for _, p := range l.Paths {
+				if p.Host != c.Host || p.E == nil {
+					continue
+				}
+				q := strings.Split(p.Path, "/")
+				n := 0
+				for n < len(parts)-1 && n < len(q)-1 && parts[len(parts)-1-n] == q[len(q)-1-n] {
+					n++
+				}
+				if n > best || n == best && n == 1 && len(parts) <= 3 {
+					best, m.From, m.To = n, strings.Join(parts[:len(parts)-n], "/"), strings.Join(q[:len(q)-n], "/")
+				}
+			}
+		}
+		out = append(out, m)
+	}
+	return out
 }

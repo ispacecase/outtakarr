@@ -102,24 +102,36 @@ func (e *Engine) putBack(ctx context.Context, f fsx.FS, b BinItem) error {
 	return err
 }
 
+// letGo drops a held name, but only while the file still has its real one. Otherwise the file is put back.
 func (e *Engine) letGo(ctx context.Context, f fsx.FS, b BinItem) error {
+	ss, err := f.Stat(ctx, []string{b.Path})
+	if err != nil {
+		return err
+	}
+	if !ss[0].Exists && ss[0].Err == "" {
+		return e.putBack(ctx, f, b)
+	}
+	if ss[0].Err != "" || ss[0].ID != b.Want {
+		return errors.New(b.Shown + " is not what it was, so its held copy stays")
+	}
+	return e.drop(ctx, f, b)
+}
+
+func (e *Engine) drop(ctx context.Context, f fsx.FS, b BinItem) error {
 	if err := f.Purge(ctx, fsx.Move{Bin: b.Bin, Dest: b.Path, Want: b.Want}); err != nil {
 		return err
 	}
 	return e.DB.Del("bin", b.ID)
 }
 
-// unpin lets go of a file that is itself about to be removed, so its space can really come back.
-func (e *Engine) unpin(ctx context.Context, host string, want fsx.Ident) error {
-	f := e.FS(host)
+// pins are the held names of one exact file.
+func (e *Engine) pins(host string, want fsx.Ident) (out []BinItem) {
 	for _, b := range e.Bin() {
-		if b.Pin && f != nil && pinKey(b.Host, b.Want) == pinKey(host, want) {
-			if err := e.letGo(ctx, f, b); err != nil {
-				return fmt.Errorf("a held copy could not be let go: %w", err)
-			}
+		if b.Pin && b.State == "here" && pinKey(b.Host, b.Want) == pinKey(host, want) {
+			out = append(out, b)
 		}
 	}
-	return nil
+	return
 }
 
 // checkPins looks at every held file again. A file that went missing is put back at once. One that is still

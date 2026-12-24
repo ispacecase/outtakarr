@@ -368,7 +368,11 @@ func (b *joiner) item(s *Source, i *model.Item) {
 	switch i.Kind {
 	case model.Show, model.Music:
 		if i.ShowID != "" || i.Show != "" { // all episodes of a show belong together
-			n.key, n.name, n.ids = "s:"+i.Conn+"|"+i.Kind+"|"+i.ShowID, i.Show, i.ShowIDs
+			id := i.ShowID
+			if id == "" { // a server that leaves it out must not make every show one show
+				id = "name:" + strings.ToLower(i.Show)
+			}
+			n.key, n.name, n.ids = "s:"+i.Conn+"|"+i.Kind+"|"+id, i.Show, i.ShowIDs
 			if i.Kind == model.Music {
 				n.key = "s:" + i.Conn + "|music|" + strings.ToLower(i.Show)
 				n.ids = i.IDs
@@ -535,13 +539,13 @@ func (t *T) units(l *Library) {
 	sort.SliceStable(t.Units, func(i, j int) bool {
 		a, b := t.Units[i], t.Units[j]
 		if a.Group != b.Group {
-			return natural(a.Group, b.Group)
+			return Natural(a.Group, b.Group)
 		}
-		return natural(a.Key, b.Key)
+		return Natural(a.Key, b.Key)
 	})
 }
 
-func natural(a, b string) bool { // so Season 10 follows Season 9
+func Natural(a, b string) bool { // so Season 10 follows Season 9
 	for a != "" && b != "" {
 		if a[0] >= '0' && a[0] <= '9' && b[0] >= '0' && b[0] <= '9' {
 			i, j, x, y := 0, 0, 0, 0

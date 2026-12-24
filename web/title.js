@@ -1,0 +1,91 @@
+// One title, and everything holding on to it. A file is only really gone when every thread is cut, so the page
+// draws the threads and lets each be cut on its own.
+import { h, put, api, bytes, tint, many, pick, sheet, svg, ago, oops, say, up, busy } from './lib.js';
+import { review } from './review.js';
+
+const roleName = { download: 'Download folder', library: 'Library', other: 'Somewhere else' };
+
+export async function openTitle(row, ctx) {
+  let d; try { d = await api('detail?row=' + encodeURIComponent(row)); } catch (e) { return oops(e); }
+  const r = d.row, t = tint(r.title), op = ctx.level >= 2;
+  const s = sheet(r.title + (r.year ? ` (${r.year})` : ''), [r.name && r.name !== r.title ? r.name + ', ' : '', bytes(r.size), r.quality?.length ? ', ' + r.quality.join(', ') : '']);
+  s.d.style.setProperty('--c', t.c);
+
+  const groups = new Map(); // files that are held in the same way are drawn as one tape
+  for (const f of d.files) { const sig = [...new Set(f.names.filter(n => !n.missing).map(n => n.role))].sort().join() + (f.unseen ? ',unseen' : ''); const g = groups.get(sig) || groups.set(sig, { roles: new Set(sig.split(',').filter(Boolean)), files: [], bytes: 0 }).get(sig); g.files.push(f); g.bytes += f.alloc || f.size; }
+  const jobs = new Map(), managers = new Map(), players = new Set(), count = {}, one = {}; let unseen = 0;
+  for (const f of d.files) { unseen += f.unseen; for (const n of f.names) { if (!n.missing) { count[n.role] = (count[n.role] || 0) + 1; one[n.role] ||= n.shown; } for (const x of n.threads) { if (x.kind === 'download') jobs.set(x.row, x); else if (x.kind === 'manager') managers.set(x.in, x); else players.add(x.in); } } }
+  for (const x of d.lone) if (x.kind === 'manager') managers.set(x.in, x);
+
+  const ch = { rows: [r.key], jobs: 'keep', copies: [], manager: 'leave', block: false, refresh: true, forever: true };
+  const web = h('div', { class: 'web' }), verdict = h('div'), foot = h('div');
+  const strings = svg('svg', { 'aria-hidden': 'true' });
+  const G = [...groups.values()], reels = G.map(g => h('div', { class: 'reel' }));
+  const holders = [];
+  const hold = (kind, role, info, ...kids) => { const e = h('div', { class: 'holder' + (info ? ' info' : '') }, kids); holders.push({ e, kind, role, info }); return e; };
+
+  function draw() {
+    holders.length = 0;
+    const cut = v => ({ onchange: v });
+    const list = h('div', { class: 'holders' },
+      jobs.size ? hold('job', 'download', false, h('div', { class: 'what' }, h('h3', {}, many(jobs.size, 'download') + ' in ' + [...new Set([...jobs.values()].map(j => j.in))].join(', '))),
+        [...jobs.values()].slice(0, 4).map(j => h('div', { class: 'small' }, h('span', { class: 'path' }, j.name), h('br'), up(j.facts.join(', ')), j.ok === false || j.ok == null ? h('div', { class: 'bad' }, up((j.ok === false ? 'Seeding rule not met: ' : 'Seeding rule unknown: ') + j.why)) : h('div', { class: 'good' }, 'Seeding rule met.'))),
+        op ? pick('Download', ch.jobs, [['keep', 'Keep sharing'], ['stop', 'Stop'], ['remove', 'Remove']], v => { ch.jobs = v; again(); }) : null) : null,
+      ['download', 'library', 'other'].filter(k => count[k]).map(k => hold('copy', k, false, h('h3', { class: 'what' }, roleName[k]), h('div', { class: 'path' }, count[k] > 1 ? `${many(count[k], 'file')}, such as ${one[k]}` : one[k]),
+        op ? pick(roleName[k], ch.copies.includes(k), [[false, 'Keep it here'], [true, 'Remove it here']], v => { ch.copies = v ? [...ch.copies, k] : ch.copies.filter(x => x !== k); again(); }) : null)),
+      [...managers].map(([name, m], i) => hold('manager', 'library', true, h('h3', { class: 'what' }, name), h('div', { class: 'small' }, up(m.facts?.join(', ') || 'Knows about it')),
+        op && i === 0 ? [pick('Manager', ch.manager, [['leave', 'Leave as is'], ['unmonitor', 'Stop watching for it'], ['remove', 'Take off the list']], v => { ch.manager = v; again(); }), h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: ch.block, onchange: e => { ch.block = e.target.checked; again(); } }), 'Never add it again by itself')] : null)),
+      players.size ? hold('player', 'library', true, h('h3', {}, [...players].join(', ')), h('div', { class: 'small' }, 'Shows it to people. It is told to look again after a cleanup.')) : null,
+      unseen ? hold('unseen', 'unseen', false, h('h3', { class: 'bad' }, `${many(unseen, 'name')} Reclaimarr cannot see`), h('div', { class: 'small' }, 'Something outside your folders also holds these files. Their space cannot come back until that goes too.')) : null);
+    put(web, strings, h('div', { class: 'reels' }, reels), list);
+    paint();
+  }
+
+  const gone = x => x.kind === 'job' ? ch.jobs === 'remove' : x.kind === 'copy' && ch.copies.includes(x.role);
+  function paint() {
+    G.forEach((g, i) => {
+      const free = [...g.roles].length && [...g.roles].every(k => ch.copies.includes(k));
+      reels[i].className = 'reel' + (free ? ' free' : '');
+      put(reels[i], h('b', {}, bytes(g.bytes)), h('span', {}, many(g.files.length, 'file')), free ? h('span', {}, 'let go') : g.roles.size > 1 ? h('span', {}, 'one copy, ' + many(g.roles.size, 'name')) : null);
+    });
+    for (const x of holders) x.e.classList.toggle('cut', gone(x));
+    requestAnimationFrame(thread);
+  }
+  function thread() {
+    const o = web.getBoundingClientRect(); strings.replaceChildren();
+    G.forEach((g, i) => { const a = reels[i].getBoundingClientRect(); const mine = holders.filter(x => x.role === 'unseen' ? g.roles.has('unseen') : g.roles.has(x.role));
+      mine.forEach((x, n) => { const b = x.e.getBoundingClientRect(), x1 = a.right - o.left, y1 = a.top - o.top + a.height * (n + 1) / (mine.length + 1), x2 = b.left - o.left, y2 = b.top - o.top + Math.min(26, b.height / 2), m = (x1 + x2) / 2;
+        strings.append(svg('path', { d: `M${x1} ${y1} C${m} ${y1} ${m} ${y2} ${x2} ${y2}`, class: gone(x) ? 'cut' : x.info ? 'info' : '' })); }); });
+  }
+
+  let turn = 0;
+  async function again() {
+    paint(); const me = ++turn, any = ch.jobs !== 'keep' || ch.copies.length || ch.manager !== 'leave' || ch.block;
+    if (!any) { put(verdict, h('p', { class: 'verdict mid' }, `${many(d.files.length, 'file')}, held as shown. Cut the threads you want gone and see what comes back.`)); put(foot); return; }
+    let p; try { p = await api('whatif', ch); } catch (e) { return put(verdict, h('p', { class: 'verdict no' }, e.message)); }
+    if (me !== turn) return;
+    const T = p.totals, b = p.blocks || [];
+    put(verdict, b.length ? h('div', { class: 'verdict no' }, h('b', {}, 'This cannot go ahead.'), b.slice(0, 4).map(x => h('p', {}, x.text, x.fix ? ' ' + x.fix : ''))) :
+      h('div', { class: 'verdict' + (T.now ? '' : ' mid') }, h('b', {}, T.now ? `${bytes(T.now)} would come back.` : 'No space would come back.'), T.unsure ? h('p', {}, `${bytes(T.unsure)} more cannot be promised.`) : null, (p.stays || []).slice(0, 3).map(x => h('p', { class: 'small' }, up(`${x.title}: ${x.text}`))), (p.returns || []).slice(0, 2).map(x => h('p', { class: 'small' }, up(x)))));
+    put(foot, b.length ? null : h('button', { class: 'btn main', onclick: () => { s.close(); review({ ...ch, forever: false }, ctx); } }, 'Look it over'));
+  }
+
+  const everything = () => { ch.jobs = jobs.size ? 'remove' : 'keep'; ch.copies = Object.keys(count); ch.manager = managers.size ? 'unmonitor' : 'leave'; draw(); again(); };
+  const viewers = (r.viewers || []).map(v => h('li', {}, h('b', {}, v.name), ' ', v.watched == null ? h('span', { class: 'unk' }, 'unknown') : v.watched ? `watched it${v.last ? ' ' + ago(v.last) : ''}` : v.percent > 0 ? `is ${Math.round(v.percent)}% through` : 'has not watched it'));
+  const keep = d.marks.find(m => m.kind === 'keep'), asked = d.marks.filter(m => m.kind === 'ask');
+  put(s.body,
+    r.reasons?.length ? h('div', { class: 'verdict mid' }, h('b', {}, 'Why it stays'), r.reasons.map(x => h('p', {}, up(x.text)))) : r.ready ? h('p', { class: 'good' }, 'Nothing is protecting this, and its seeding rules are met.') : null,
+    asked.map(m => h('p', { class: 'verdict mid' }, h('b', {}, m.by), ` asked to keep this${m.why ? ': ' + m.why : '.'}`)),
+    h('div', { class: 'bar' }, op ? h('button', { class: 'btn', onclick: everything }, 'Cut every thread') : null,
+      op ? h('button', { class: 'btn', onclick: busy(null, async () => { if (keep) await api('unmark', { ID: keep.id }); else await api('mark', { kind: 'keep', row: r.key }); s.close(); say(keep ? `${r.title} is no longer kept.` : `${r.title} will always be kept.`); ctx.again(); }) }, keep ? 'Stop keeping it' : 'Always keep it')
+        : h('button', { class: 'btn main', onclick: busy(null, async () => { await api('mark', { kind: 'ask', row: r.key }); s.close(); say('Asked. An operator will see it.'); }) }, 'Ask to keep it')),
+    verdict, web, foot,
+    viewers.length ? h('section', { class: 'sect' }, h('h2', {}, 'Who has seen it'), h('ul', { class: 'plain' }, viewers)) : null,
+    d.requests?.length ? h('section', { class: 'sect' }, h('h2', {}, 'Who asked for it'), h('ul', { class: 'plain' }, d.requests.map(q => h('li', {}, h('b', {}, q.name || 'Someone'), `, ${q.status}${q.at ? ', ' + ago(q.at) : ''}`)))) : null,
+    d.parts.length ? h('section', { class: 'sect' }, h('h2', {}, r.level === 'title' ? 'Take only part of it' : 'One at a time'), h('ul', { class: 'plain' }, d.parts.map(p => h('li', { style: { display: 'flex', gap: '12px', 'justify-content': 'space-between' } }, h('button', { class: 'link', onclick: () => { s.close(); openTitle(p.key, ctx); } }, p.name), h('span', {}, bytes(p.size)))))) : null,
+    r.scoreWhy?.length ? h('section', { class: 'sect' }, h('h2', {}, `How missable it is: ${Math.round(r.score)}`), h('p', { class: 'soft small' }, 'Higher means it would be missed less. Protections always win over this.'), h('ul', { class: 'plain' }, r.scoreWhy.map(x => h('li', {}, x.text)))) : null,
+    h('details', { class: 'sect' }, h('summary', {}, 'Every file, and how it was matched'), d.why.length ? h('ul', { class: 'plain small' }, d.why.map(x => h('li', {}, up(x)))) : null,
+      h('ul', { class: 'plain small' }, d.files.slice(0, 300).map(f => h('li', {}, h('b', {}, bytes(f.alloc || f.size)), f.part ? ` ${f.part}` : '', f.names.map(n => h('div', { class: 'path' }, n.shown, n.missing ? ' (missing)' : '')))))));
+  const ro = new ResizeObserver(thread); ro.observe(web); s.d.addEventListener('close', () => ro.disconnect());
+  draw(); again();
+}

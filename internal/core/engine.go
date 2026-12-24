@@ -818,7 +818,7 @@ func (e *Engine) again(ctx context.Context, p *Plan) (*Plan, error) {
 	case "restore", "empty":
 		return e.binPlan(ctx, p.Kind, p.Choice)
 	case "join":
-		return e.joinPlan(ctx, p.Choice.Rows[0], p.Choice.Rows[1])
+		return e.joinPlan(ctx, p.Choice.Rows)
 	case "replace":
 		return e.replacePlan(ctx, p.Choice)
 	}

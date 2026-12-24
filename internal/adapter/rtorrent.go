@@ -96,6 +96,11 @@ func (v xval) list() []xval {
 	return v.Array.V
 }
 
+// rfault is a clear answer that the command was refused or failed, unlike a lost connection.
+type rfault string
+
+func (f rfault) Error() string { return string(f) }
+
 func xdec(b []byte) (xval, error) {
 	var r struct {
 		XMLName xml.Name `xml:"methodResponse"`
@@ -117,7 +122,7 @@ func xdec(b []byte) (xval, error) {
 				}
 			}
 		}
-		return xval{}, errors.New("rTorrent said: " + Redact(msg))
+		return xval{}, rfault("rTorrent said: " + Redact(msg))
 	}
 	if r.P == nil {
 		return xval{}, errors.New("the answer was empty")
@@ -142,6 +147,9 @@ func (r *rtor) call(ctx context.Context, change bool, method string, args ...any
 		out, _, err = r.do(ctx, req{method: "POST", path: r.door, body: b.Bytes(), ctype: "text/xml", change: change})
 	}
 	if err != nil {
+		if _, e := xdec(out); len(out) > 0 && errors.As(e, new(rfault)) { // ruTorrent sends its refusals with an error status
+			return xval{}, e
+		}
 		return xval{}, err
 	}
 	return xdec(out)
@@ -232,6 +240,11 @@ func (r *rtor) Probe(ctx context.Context) (Probe, error) {
 // watched .torrent file. Anything else might delete the data, so it is refused.
 var harmless = regexp.MustCompile(`^(ui\.unfocus_download=|cat=|d\.delete_tied=|execute2?\.nothrow(\.bg)?=\{sh,-c,"?\\?"\$0\\?" \\?"\$@\\?" </dev/null >/dev/null 2>&1 &"?,php[0-9.]*,/[^,;&|` + "`" + `]*/plugins/(history|telegram|xmpp)/update\.php,[^;&|` + "`" + `]*\})$`)
 
+// deletes is for a server known to run something of its own on removal, or that cannot be read.
+type deletes string
+
+func (d deletes) Error() string { return string(d) }
+
 var errWontSay = errors.New("this server will not say whether it also deletes files when a download is removed")
 
 // keeps answers whether removing a download is certain to leave its data alone.
@@ -241,10 +254,13 @@ func (r *rtor) keeps(ctx context.Context) error {
 	}
 	v, err := r.call(ctx, false, "method.get", "", "event.download.erased")
 	if err != nil {
+		if !errors.As(err, new(rfault)) { // a lost connection says nothing about what this server does
+			return fmt.Errorf("it could not be checked what this server does when a download is removed: %w", err)
+		}
 		return errWontSay
 	}
 	if v.Struct == nil {
-		return errors.New("this server gave an answer that could not be understood when asked whether it also deletes files with a download. If you know it does not, say so in this connection's settings")
+		return deletes("this server gave an answer that could not be understood when asked whether it also deletes files with a download. If you know it does not, say so in this connection's settings")
 	}
 	var bad []string
 	for _, m := range v.Struct.M {
@@ -253,7 +269,7 @@ func (r *rtor) keeps(ctx context.Context) error {
 		}
 	}
 	if len(bad) > 0 {
-		return errors.New("this server runs extra commands when a download is removed (" + Redact(strings.Join(bad, ", ")) + ") and they might delete its files. If you know they do not, say so in this connection's settings")
+		return deletes("this server runs extra commands when a download is removed (" + Redact(strings.Join(bad, ", ")) + ") and they might delete its files. If you know they do not, say so in this connection's settings")
 	}
 	return nil
 }
@@ -365,6 +381,9 @@ func (r *rtor) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snapshot
 	ask := reuse(js, prev)
 	s := &model.Snapshot{Jobs: js}
 	if err := r.keeps(ctx); err != nil {
+		if !errors.Is(err, errWontSay) && !errors.As(err, new(deletes)) {
+			return nil, err
+		}
 		s.Unproven, s.Refuses = err.Error(), !errors.Is(err, errWontSay)
 	}
 	return s, each(ctx, len(ask), 4, func(i int) error { return r.files(ctx, &js[ask[i]]) })
@@ -420,7 +439,9 @@ func (r *rtor) RemoveJob(ctx context.Context, id string, withData bool) error {
 	if v.s() != "" && v.s() != "0" {
 		return errors.New("this download is marked to delete its data when removed")
 	}
-	_, err = r.call(ctx, true, "d.erase", id)
+	if _, err = r.call(ctx, true, "d.erase", id); err != nil && !errors.As(err, new(Unsure)) {
+		return Unsure{err} // it was sent, so whatever went wrong, it may have happened
+	}
 	return err
 }
 

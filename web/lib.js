@@ -1,0 +1,85 @@
+// Small shared helpers: asking the server, building elements, and saying numbers plainly.
+export const $ = (s, r = document) => r.querySelector(s);
+
+export function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'class') e.className = v;
+    else if (k === 'style' && typeof v === 'object') for (const [a, b] of Object.entries(v)) e.style.setProperty(a, b);
+    else if (['value', 'checked', 'disabled', 'indeterminate', 'selected'].includes(k)) e[k] = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  add(e, kids);
+  return e;
+}
+export function add(e, kids) {
+  for (const k of kids.flat(9)) if (k != null && k !== false) e.append(k.nodeType ? k : String(k));
+  return e;
+}
+export function put(e, ...kids) { e.replaceChildren(); return add(e, kids); }
+export function svg(tag, props) { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in props) e.setAttribute(k, props[k]); return e; }
+
+export class Problem extends Error { constructor(code, text, data) { super(text); this.code = code; this.data = data; } }
+
+export async function api(path, body) {
+  let r;
+  try {
+    r = await fetch('api/' + path, body === undefined ? { headers: { 'X-Reclaimarr': '1' } } : { method: 'POST', headers: { 'X-Reclaimarr': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  } catch { throw new Problem(0, 'Reclaimarr is not answering. Check that it is still running.'); }
+  let j = null;
+  try { j = await r.json(); } catch { throw new Problem(r.status, 'Reclaimarr gave an answer this page could not read.'); }
+  if (!r.ok) {
+    if (r.status === 401 && path !== 'login') dispatchEvent(new Event('signedout'));
+    throw new Problem(r.status, up(j.error || 'That did not work'), j.data);
+  }
+  return j;
+}
+
+export const up = s => s ? s[0].toUpperCase() + s.slice(1) + (/[.!?”]$/.test(s) ? '' : '.') : s;
+export const G = 2 ** 30;
+export function bytes(n) {
+  if (n == null) return 'unknown';
+  const u = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB']; let i = 0, x = Math.abs(n);
+  while (x >= 1024 && i < 5) { x /= 1024; i++; }
+  return (n < 0 ? '−' : '') + (x >= 100 || i < 2 || Number.isInteger(x) ? Math.round(x) : x.toFixed(i === 4 ? 2 : 1)) + ' ' + u[i];
+}
+export const many = (n, one, more) => n.toLocaleString() + ' ' + (n === 1 ? one : more || one + 's');
+export let now = () => Date.now(), skew = 0;
+export function clock(t) { const d = new Date(t) - Date.now(); now = () => Date.now() + d; }
+export function ago(t) {
+  if (!t) return null;
+  const s = (now() - new Date(t)) / 1000, a = Math.abs(s);
+  const f = a < 90 ? 'a minute' : a < 5400 ? many(Math.round(a / 60), 'minute') : a < 129600 ? many(Math.round(a / 3600), 'hour') : a < 5.2e6 ? many(Math.round(a / 86400), 'day') : a < 6.3e7 ? many(Math.round(a / 2.63e6), 'month') : (a / 3.156e7).toFixed(1) + ' years';
+  return a < 45 ? 'just now' : s > 0 ? f + ' ago' : 'in ' + f;
+}
+export const day = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+export const when = t => new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+const inks = ['--teal', '--orange', '--red', '--blue', '--moss', '--gold'];
+export function tint(name) { // the same title always gets the same tape
+  let x = 7; for (const c of name) x = (x * 31 + c.codePointAt(0)) >>> 0;
+  return { c: `var(${inks[x % 5]})`, c2: `var(${inks[(x >> 4) % 5 === x % 5 ? 5 : (x >> 4) % 5]})`, p: (x >> 8) % 4 };
+}
+
+let hush;
+export function say(t) { const e = $('#say'); e.textContent = t; clearTimeout(hush); hush = setTimeout(() => e.textContent = '', 5000); }
+export const oops = e => say(e.message || String(e));
+export function busy(b, f) { return async ev => { b = ev.currentTarget; b.disabled = true; try { await f(ev); } catch (e) { oops(e); } finally { b.disabled = false; } }; }
+
+export function pick(name, value, opts, on, off) { // a row of choices, one of which is always on
+  const id = name + Math.random().toString(36).slice(2);
+  return h('div', { class: 'pick', role: 'radiogroup', 'aria-label': name }, opts.map(([v, t]) => h('label', {}, h('input', { type: 'radio', name: id, checked: v === value, disabled: off, onchange: () => on(v) }), h('span', {}, t))));
+}
+export function sheet(title, sub) {
+  const back = document.activeElement;
+  const body = h('div', { class: 'sheetbody' });
+  const head = h('div', {}, h('h2', {}, title), sub ? h('p', { class: 'soft' }, sub) : null);
+  const d = h('dialog', { class: 'sheet', 'aria-label': title }, h('div', { class: 'sheethead' }, head, h('button', { class: 'x', 'aria-label': 'Close', onclick: () => d.close() }, '×')), body);
+  d.addEventListener('close', () => { d.remove(); back?.focus?.(); });
+  d.addEventListener('click', e => { if (e.target === d) d.close(); });
+  document.body.append(d); d.showModal();
+  return { d, head, body, close: () => d.close() };
+}
+export const saved = { get(k, d) { try { return JSON.parse(localStorage.getItem('rcl.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('rcl.' + k, JSON.stringify(v)); } catch { /* private window */ } } };

@@ -1,0 +1,399 @@
+package server
+
+import (
+	"context"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/ispacecase/reclaimarr/internal/adapter"
+	"github.com/ispacecase/reclaimarr/internal/core"
+	"github.com/ispacecase/reclaimarr/internal/fsx"
+	"github.com/ispacecase/reclaimarr/internal/store"
+)
+
+const kept = "•••" // what the page is given in place of a saved secret
+
+func masked(m map[string]string) map[string]string {
+	o := map[string]string{}
+	for k, v := range m {
+		if v != "" {
+			o[k] = kept
+		}
+	}
+	return o
+}
+
+// unmask puts saved secrets back, unless the address moved: a password is never sent somewhere new by itself.
+func unmask(now, old map[string]string, same bool) (map[string]string, error) {
+	o := map[string]string{}
+	for k, v := range now {
+		if v == kept {
+			if !same {
+				return nil, bad("the address changed, so enter the password or key again")
+			}
+			v = old[k]
+		}
+		if v != "" {
+			o[k] = v
+		}
+	}
+	return o, nil
+}
+
+func place(u string) string {
+	x, err := url.Parse(u)
+	if err != nil {
+		return u
+	}
+	return x.Scheme + "://" + x.Host
+}
+
+var slug = regexp.MustCompile(`[^a-z0-9]+`)
+
+func (s *Server) conn(c *call) (adapter.Conn, error) {
+	var k adapter.Conn
+	if err := c.into(&k); err != nil {
+		return k, err
+	}
+	kind := adapter.Find(k.Kind)
+	if kind == nil {
+		return k, bad("choose which program this is")
+	}
+	old, had := s.E.Conn(k.ID)
+	if k.ID != "" && !had {
+		return k, bad("that connection does not exist any more")
+	}
+	k.URL = strings.TrimSpace(k.URL)
+	if x, err := url.Parse(k.URL); err != nil || x.Host == "" && x.Scheme != "unix" {
+		return k, bad("the address should look like %s", kind.URL)
+	} else if x.User != nil {
+		return k, bad("put the user name and password in their own boxes, not in the address")
+	}
+	sec, err := unmask(k.Secret, old.Secret, had && place(old.URL) == place(k.URL))
+	if err != nil {
+		return k, err
+	}
+	k.Secret = sec
+	if k.Host == "" {
+		k.Host = "local"
+	}
+	if k.Name = strings.TrimSpace(k.Name); k.Name == "" {
+		k.Name = kind.Name
+	}
+	if k.ID == "" {
+		base := strings.Trim(slug.ReplaceAllString(strings.ToLower(k.Name), "-"), "-")
+		if base == "" {
+			base = k.Kind
+		}
+		k.ID = base
+		for i := 2; ; i++ {
+			if _, used := s.E.Conn(k.ID); !used {
+				break
+			}
+			k.ID = base + "-" + string(rune('0'+i%10)) + core.NewID()[:2]
+		}
+	}
+	return k, nil
+}
+
+func (s *Server) admin() map[string]route {
+	return map[string]route{
+		"GET kinds": {Admin, func(c *call) (any, error) { return adapter.Kinds, nil }},
+		"GET conns": {Admin, func(c *call) (any, error) {
+			out := []adapter.Conn{}
+			for _, k := range s.E.Conns() {
+				k.Secret = masked(k.Secret)
+				out = append(out, k)
+			}
+			return out, nil
+		}},
+		"POST conn": {Admin, func(c *call) (any, error) {
+			k, err := s.conn(c)
+			if err != nil {
+				return nil, err
+			}
+			if err := s.E.SaveConn(k); err != nil {
+				return nil, err
+			}
+			go s.E.Sync(context.Background(), k.ID)
+			k.Secret = masked(k.Secret)
+			return k, nil
+		}},
+		"POST conn/test": {Admin, func(c *call) (any, error) {
+			k, err := s.conn(c)
+			if err != nil {
+				return nil, err
+			}
+			a, err := s.E.Make(k)
+			if err != nil {
+				return nil, err
+			}
+			ctx, stop := context.WithTimeout(c.Context(), 30*time.Second)
+			defer stop()
+			p, err := a.Probe(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"probe": p, "folders": s.match(k, p.Sample)}, nil
+		}},
+		"POST conn/drop": {Admin, func(c *call) (any, error) {
+			var x struct{ ID string }
+			if err := c.into(&x); err != nil {
+				return nil, err
+			}
+			return ok, s.E.DropConn(x.ID)
+		}},
+		"GET settings": {Admin, func(c *call) (any, error) {
+			x := s.E.Settings()
+			ns := append([]core.Destination{}, x.Notify...)
+			for i := range ns {
+				ns[i].Secret = masked(ns[i].Secret)
+			}
+			x.Notify = ns
+			return map[string]any{"settings": x, "roots": s.E.Lib().W.Roots, "trackers": s.trackers(), "users": s.accounts()}, nil
+		}},
+		"POST settings": {Admin, s.saveSettings},
+		"POST views": {Operator, func(c *call) (any, error) {
+			var vs []core.View
+			if err := c.into(&vs); err != nil {
+				return nil, err
+			}
+			for i := range vs {
+				if err := vs[i].Filter.Check(); err != nil {
+					return nil, err
+				}
+				if vs[i].ID == "" {
+					vs[i].ID = core.NewID()
+				}
+			}
+			x := s.E.Settings()
+			x.Views = vs
+			return vs, s.E.SaveSettings(x)
+		}},
+		"GET views": {Viewer, func(c *call) (any, error) { return s.E.Settings().Views, nil }},
+		"POST folders": {Admin, func(c *call) (any, error) { // look around for a folder to add
+			var x struct{ Path string }
+			if err := c.into(&x); err != nil {
+				return nil, err
+			}
+			if s.Open {
+				return map[string]any{"path": "/demo", "folders": []string{"downloads", "library"}}, nil
+			}
+			if x.Path == "" {
+				x.Path, _ = os.UserHomeDir()
+			}
+			p := filepath.Clean("/" + x.Path)
+			es, err := os.ReadDir(p)
+			if err != nil {
+				return nil, bad("that folder cannot be opened")
+			}
+			out := []string{}
+			for _, e := range es {
+				if t, err := os.Stat(filepath.Join(p, e.Name())); err == nil && t.IsDir() && !strings.HasPrefix(e.Name(), ".") {
+					out = append(out, e.Name())
+				}
+			}
+			sort.Strings(out)
+			return map[string]any{"path": p, "folders": out}, nil
+		}},
+		"GET users": {Admin, func(c *call) (any, error) { return s.accounts(), nil }},
+		"POST user": {Admin, func(c *call) (any, error) {
+			var x struct {
+				User
+				Password string `json:"password"`
+			}
+			if err := c.into(&x); err != nil {
+				return nil, err
+			}
+			old, had := s.user(strings.TrimSpace(x.Name))
+			x.Hash = old.Hash
+			if had && old.Role == "admin" && x.Role != "admin" && s.admins() < 2 {
+				return nil, bad("there must always be one admin")
+			}
+			if err := s.saveUser(x.User, x.Password); err != nil {
+				return nil, err
+			}
+			if had && (x.Password != "" || old.Role != x.Role) {
+				keep := ""
+				if strings.EqualFold(old.Name, c.Who.Name) {
+					keep = c.Who.Session
+				}
+				s.dropSessions(old.Name, keep)
+			}
+			return s.accounts(), nil
+		}},
+		"POST user/drop": {Admin, func(c *call) (any, error) {
+			var x struct{ Name string }
+			if err := c.into(&x); err != nil {
+				return nil, err
+			}
+			u, had := s.user(x.Name)
+			if had && u.Role == "admin" && s.admins() < 2 {
+				return nil, bad("there must always be one admin")
+			}
+			s.dropSessions(x.Name, "")
+			return ok, s.E.DB.Del("user", strings.ToLower(x.Name))
+		}},
+		"GET tokens": {Admin, func(c *call) (any, error) {
+			ts, err := store.All[Session](s.E.DB, "token")
+			return ts, err
+		}},
+		"POST token": {Admin, func(c *call) (any, error) {
+			var x struct{ Name, Role string }
+			if err := c.into(&x); err != nil {
+				return nil, err
+			}
+			if x.Name = strings.TrimSpace(x.Name); x.Name == "" || roles[x.Role] == 0 {
+				return nil, bad("give it a name and say what it may do")
+			}
+			if s.Open {
+				return nil, bad("the demo has no accounts, so it has no tokens either")
+			}
+			name, _, _ := strings.Cut(c.Who.Name, " (")
+			t := "rcl_" + secret()
+			k := Session{ID: print(t), User: strings.ToLower(name), Name: x.Name, Role: x.Role, Made: time.Now()}
+			return map[string]string{"token": t}, s.E.DB.Put("token", k.ID, k)
+		}},
+		"POST token/drop": {Admin, func(c *call) (any, error) {
+			var x struct{ ID string }
+			if err := c.into(&x); err != nil {
+				return nil, err
+			}
+			return ok, s.E.DB.Del("token", x.ID)
+		}},
+	}
+}
+
+func (s *Server) admins() (n int) {
+	for _, u := range s.users() {
+		if u.Role == "admin" {
+			n++
+		}
+	}
+	return
+}
+
+func (s *Server) accounts() []User {
+	us := s.users()
+	out := []User{}
+	for _, u := range us {
+		u.Hash = ""
+		out = append(out, u)
+	}
+	return out
+}
+
+func (s *Server) trackers() []string {
+	seen := map[string]bool{}
+	for _, x := range s.E.Lib().W.Sources {
+		if x.Snap != nil {
+			for i := range x.Snap.Jobs {
+				for _, t := range x.Snap.Jobs[i].Trackers {
+					seen[t] = true
+				}
+			}
+		}
+	}
+	out := []string{}
+	for t := range seen {
+		out = append(out, t)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (s *Server) saveSettings(c *call) (any, error) {
+	old := s.E.Settings()
+	x := old
+	x.Weights = nil // so a removed weight is really gone
+	if err := c.into(&x); err != nil {
+		return nil, err
+	}
+	if x.Weights == nil {
+		x.Weights = old.Weights
+	}
+	byID := map[string]core.Destination{}
+	for _, d := range old.Notify {
+		byID[d.ID] = d
+	}
+	for i := range x.Notify {
+		d := &x.Notify[i]
+		o, had := byID[d.ID]
+		same := had && o.Kind == d.Kind
+		for k, v := range d.Opt {
+			same = same && (o.Opt[k] == v || k != "url" && k != "server" && k != "port")
+		}
+		sec, err := unmask(d.Secret, o.Secret, same)
+		if err != nil {
+			return nil, err
+		}
+		d.Secret = sec
+		if d.ID == "" {
+			d.ID = core.NewID()
+		}
+	}
+	was := map[string]fsx.Root{}
+	for _, r := range old.Roots {
+		was[r.ID] = r
+	}
+	for i := range x.Roots {
+		r := &x.Roots[i]
+		if r.Host == "" {
+			r.Host = "local"
+		}
+		if s.Open && r.Host != "demo" {
+			return nil, bad("the demo can never use a real folder")
+		}
+		if p := filepath.Clean(r.Path); !filepath.IsAbs(p) || p == "/" {
+			return nil, bad("a folder needs its full path, and cannot be the whole machine")
+		} else {
+			r.Path = p
+		}
+		if r.Label = strings.TrimSpace(r.Label); r.Label == "" {
+			r.Label = filepath.Base(r.Path)
+		}
+		if r.ID == "" {
+			r.ID = core.NewID()
+		}
+		if o := was[r.ID]; o.Path != r.Path || o.Host != r.Host {
+			r.Ident = "" // approve it afresh
+		}
+	}
+	for _, k := range x.Keep {
+		if err := k.Filter.Check(); err != nil {
+			return nil, err
+		}
+	}
+	for i := range x.Automatic.Rules {
+		r := &x.Automatic.Rules[i]
+		if err := r.Filter.Check(); err != nil {
+			return nil, err
+		}
+		if r.ID == "" {
+			r.ID = core.NewID()
+		}
+	}
+	if x.BinDays < 0 || x.BinDays > 3650 || x.SyncMins < 1 || x.SyncMins > 1440 {
+		return nil, bad("days in the recycle bin must be 0 to 3650, and minutes between refreshes 1 to 1440")
+	}
+	if err := s.E.SaveSettings(x); err != nil {
+		return nil, err
+	}
+	for _, r := range x.Roots {
+		if was[r.ID].Path != r.Path {
+			go s.E.SyncAll(context.Background())
+			break
+		}
+	}
+	return ok, nil
+}
+
+// match checks whether the paths a program reports can be found in the chosen folders, and if not, what to map.
+func (s *Server) match(k adapter.Conn, sample []string) []core.FolderMatch {
+	return s.E.MatchPaths(k, sample)
+}

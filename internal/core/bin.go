@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"sort"
 	"strings"
 
 	"github.com/ispacecase/reclaimarr/internal/adapter"
@@ -234,8 +235,44 @@ func (e *Engine) folderRules(host, p, shown string) (out []Block) {
 }
 
 // joinPlan previews turning two identical copies into one shared file. Both paths are named exactly.
-func (e *Engine) joinPlan(ctx context.Context, keep, other string) (*Plan, error) {
+// Rows are pairs: the file to keep, then its copy.
+func (e *Engine) joinPlan(ctx context.Context, rows []string) (*Plan, error) {
+	if len(rows) < 2 || len(rows)%2 != 0 || len(rows) > 400 {
+		return nil, errors.New("name the two exact files")
+	}
 	l := e.fresh(ctx, nil)
+	all := newPlan("join", Choice{Rows: rows})
+	used := map[string]bool{}
+	for i := 0; i < len(rows); i += 2 {
+		if used[rows[i+1]] || used["keep "+rows[i+1]] || used[rows[i]] {
+			return nil, errors.New("the same file was named twice")
+		}
+		used[rows[i+1]], used["keep "+rows[i]] = true, true
+		p, err := e.joinOne(ctx, l, rows[i], rows[i+1])
+		if err != nil {
+			return nil, err
+		}
+		all.Blocks, all.Steps = append(all.Blocks, p.Blocks...), append(all.Steps, p.Steps...)
+		all.Titles, all.Warn = model.Uniq(append(all.Titles, p.Titles...)), model.Uniq(append(all.Warn, p.Warn...))
+		all.Locks = model.Uniq(append(all.Locks, p.Locks...))
+		for _, x := range p.Pools {
+			found := false
+			for k := range all.Pools {
+				if y := &all.Pools[k]; y.Pool == x.Pool {
+					y.Later, y.Logical, found = y.Later+x.Later, y.Logical+x.Logical, true
+				}
+			}
+			if !found {
+				all.Pools = append(all.Pools, x)
+			}
+		}
+	}
+	sort.Strings(all.Locks)
+	sealSteps(all)
+	return all, nil
+}
+
+func (e *Engine) joinOne(ctx context.Context, l *Library, keep, other string) (*Plan, error) {
 	p := newPlan("join", Choice{Rows: []string{keep, other}})
 	a, b := l.Paths[keep], l.Paths[other]
 	if a == nil || b == nil || a.E == nil || b.E == nil {
@@ -290,12 +327,11 @@ func (e *Engine) joinPlan(ctx context.Context, keep, other string) (*Plan, error
 			p.Blocks = append(p.Blocks, Block{Code: "locked", Text: "Another cleanup is working on one of these."})
 		}
 	}
-	sealSteps(p)
 	return p, nil
 }
 
-func (e *Engine) PreviewJoin(ctx context.Context, user, keep, other string) (*Plan, error) {
-	p, err := e.joinPlan(ctx, keep, other)
+func (e *Engine) PreviewJoin(ctx context.Context, user string, pairs ...string) (*Plan, error) {
+	p, err := e.joinPlan(ctx, pairs)
 	if err != nil {
 		return nil, err
 	}

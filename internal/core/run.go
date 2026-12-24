@@ -270,15 +270,27 @@ func (e *Engine) do(ctx context.Context, op *Op, s *Step) error {
 	switch s.Kind {
 	case "bin", "delete", "hold":
 		now := e.Clock()
+		var held []BinItem // names we hold it by ourselves; they go last, once the removal is certain
 		if s.Kind != "hold" {
-			if err := e.unpin(ctx, s.Host, s.Want); err != nil {
-				return err
-			}
+			held = e.pins(s.Host, s.Want)
 		}
 		d := fsx.Discard{Op: oid, Path: s.Path, Want: s.Want, Nlink: s.Nlink, Permanent: s.Kind == "delete"}
+		if d.Nlink > 0 {
+			d.Nlink += uint64(len(held))
+		}
+		free := func() error {
+			for _, b := range held {
+				if err := e.drop(ctx, f, b); err != nil {
+					return fmt.Errorf("it was removed, but a held copy could not be let go, so its space is still taken: %w", err)
+				}
+			}
+			return nil
+		}
 		if s.Kind == "delete" {
-			_, err := f.Discard(ctx, d)
-			return err
+			if _, err := f.Discard(ctx, d); err != nil {
+				return err
+			}
+			return free()
 		}
 		b := BinItem{ID: oid, Op: op.ID, Host: s.Host, Path: s.Path, Shown: s.Shown, Title: s.Name, Want: s.Want, Alloc: s.Alloc, At: now, Expires: now.Add(time.Duration(e.Settings().BinDays) * 24 * time.Hour), State: "moving", Hold: s.Kind == "hold"}
 		if r := rootFor(&World{Roots: e.oldRoots()}, s.Host, s.Path); r != nil {
@@ -301,7 +313,10 @@ func (e *Engine) do(ctx context.Context, op *Op, s *Step) error {
 			return err
 		}
 		b.Bin, b.State = o.BinPath, "here"
-		return e.DB.Put("bin", b.ID, b)
+		if err := e.DB.Put("bin", b.ID, b); err != nil {
+			return err
+		}
+		return free()
 	case "restore":
 		return f.Restore(ctx, fsx.Move{Bin: s.Bin, Dest: s.Path, Want: s.Want})
 	case "purge":

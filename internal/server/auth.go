@@ -1,0 +1,230 @@
+package server
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"golang.org/x/crypto/bcrypt"
+
+	"github.com/ispacecase/reclaimarr/internal/store"
+)
+
+const (
+	Viewer   = 1
+	Operator = 2
+	Admin    = 3
+)
+
+var roles = map[string]int{"viewer": Viewer, "operator": Operator, "admin": Admin}
+
+type User struct {
+	Name   string `json:"name"`
+	Role   string `json:"role"`
+	Hash   string `json:"hash,omitempty"`
+	Person string `json:"person,omitempty"` // which viewer they are, so they can see their own requests
+}
+
+// Session is a signed-in browser, or a token for another tool. Only a fingerprint of the secret is stored.
+type Session struct {
+	ID    string    `json:"id"`
+	User  string    `json:"user"`
+	Name  string    `json:"name,omitempty"` // tokens only
+	Role  string    `json:"role,omitempty"` // tokens only
+	Until time.Time `json:"until"`
+	Made  time.Time `json:"made"`
+}
+
+func secret() string {
+	b := make([]byte, 32)
+	rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func print(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
+
+// gate slows down guessing: per address and per name.
+type gate struct {
+	mu sync.Mutex
+	m  map[string][]time.Time
+}
+
+func (g *gate) full(k string, n int, now time.Time) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	keep := g.m[k][:0]
+	for _, t := range g.m[k] {
+		if now.Sub(t) < 15*time.Minute {
+			keep = append(keep, t)
+		}
+	}
+	if len(keep) == 0 {
+		delete(g.m, k)
+	} else {
+		g.m[k] = keep
+	}
+	return len(keep) >= n
+}
+
+func (g *gate) miss(k string, now time.Time) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if len(g.m) > 10000 {
+		g.m = map[string][]time.Time{}
+	}
+	g.m[k] = append(g.m[k], now)
+}
+
+type who struct {
+	Name, Role, Person string
+	Level              int
+	Session            string
+}
+
+func (s *Server) users() []User { us, _ := store.All[User](s.E.DB, "user"); return us }
+
+func (s *Server) user(name string) (User, bool) {
+	var u User
+	return u, s.E.DB.Get("user", strings.ToLower(name), &u) == nil
+}
+
+func (s *Server) saveUser(u User, password string) error {
+	u.Name = strings.TrimSpace(u.Name)
+	if u.Name == "" || len(u.Name) > 60 || strings.ContainsAny(u.Name, "\n\r\t") {
+		return errors.New("give this person a name")
+	}
+	if roles[u.Role] == 0 {
+		return errors.New("choose viewer, operator or admin")
+	}
+	if password != "" {
+		if len(password) < 10 || len(password) > 72 {
+			return errors.New("use a password of 10 to 72 characters")
+		}
+		h, err := bcrypt.GenerateFromPassword([]byte(password), 11)
+		if err != nil {
+			return err
+		}
+		u.Hash = string(h)
+	}
+	if u.Hash == "" {
+		return errors.New("a password is needed")
+	}
+	return s.E.DB.Put("user", strings.ToLower(u.Name), u)
+}
+
+func (s *Server) who(r *http.Request) *who {
+	if s.Open {
+		return &who{Name: "you", Role: "admin", Level: Admin}
+	}
+	tok, bearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	kind := "token"
+	if !bearer {
+		c, err := r.Cookie(s.cookie(r))
+		if err != nil {
+			return nil
+		}
+		tok, kind = c.Value, "session"
+	}
+	var x Session
+	if s.E.DB.Get(kind, print(tok), &x) != nil || kind == "session" && time.Now().After(x.Until) {
+		return nil
+	}
+	u, ok := s.user(x.User)
+	if !ok {
+		return nil
+	}
+	w := &who{Name: u.Name, Role: u.Role, Person: u.Person, Level: roles[u.Role], Session: x.ID}
+	if kind == "token" { // never more than the person who made it
+		w.Name = u.Name + " (" + x.Name + ")"
+		if n := roles[x.Role]; n < w.Level {
+			w.Level, w.Role = n, x.Role
+		}
+	}
+	return w
+}
+
+func (s *Server) https(r *http.Request) bool {
+	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
+}
+
+func (s *Server) cookie(r *http.Request) string { return "reclaimarr" }
+
+func (s *Server) signIn(w http.ResponseWriter, r *http.Request, u User) error {
+	t := secret()
+	x := Session{ID: print(t), User: strings.ToLower(u.Name), Made: time.Now(), Until: time.Now().Add(30 * 24 * time.Hour)}
+	if err := s.E.DB.Put("session", x.ID, x); err != nil {
+		return err
+	}
+	http.SetCookie(w, &http.Cookie{Name: s.cookie(r), Value: t, Path: s.Base + "/", MaxAge: 30 * 86400, HttpOnly: true, Secure: s.https(r), SameSite: http.SameSiteStrictMode})
+	return nil
+}
+
+func (s *Server) dropSessions(user, except string) {
+	for _, k := range []string{"session", "token"} {
+		xs, _ := store.All[Session](s.E.DB, k)
+		for _, x := range xs {
+			if x.User == strings.ToLower(user) && x.ID != except {
+				s.E.DB.Del(k, x.ID)
+			}
+		}
+	}
+}
+
+func addr(r *http.Request) string {
+	h, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return h
+}
+
+// ownPage says whether a change came from our own page. Other sites cannot add this header, and the origin is
+// checked as well. Tools using a token do not carry cookies, so nobody can borrow them.
+func ownPage(r *http.Request) bool {
+	if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+		return true
+	}
+	if r.Header.Get("X-Reclaimarr") == "" {
+		return false
+	}
+	if o := r.Header.Get("Origin"); o != "" {
+		u, err := url.Parse(o)
+		if err != nil {
+			return false
+		}
+		host := r.Host
+		if f := r.Header.Get("X-Forwarded-Host"); f != "" {
+			return u.Host == host || u.Host == f
+		}
+		return u.Host == host
+	}
+	return true
+}
+
+var dummy, _ = bcrypt.GenerateFromPassword([]byte("nobody has this one"), 11)
+
+func (s *Server) login(w http.ResponseWriter, r *http.Request, name, password string) error {
+	now, ip, who := time.Now(), "ip:"+addr(r), "name:"+strings.ToLower(name)
+	if s.g.full(ip, 30, now) || s.g.full(who, 8, now) {
+		return errors.New("too many tries; wait fifteen minutes")
+	}
+	u, ok := s.user(name)
+	h := []byte(u.Hash)
+	if !ok {
+		h = dummy
+	}
+	if bcrypt.CompareHashAndPassword(h, []byte(password)) != nil || !ok {
+		s.g.miss(ip, now)
+		s.g.miss(who, now)
+		return errors.New("that name and password do not match")
+	}
+	return s.signIn(w, r, u)
+}
