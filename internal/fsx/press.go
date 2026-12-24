@@ -2,6 +2,8 @@ package fsx
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -38,7 +40,12 @@ type Pressed struct {
 	Alloc  int64   `json:"alloc,omitempty"`
 }
 
-const unfinished = ".pressing"
+// Work happens in folders of its own inside the bin, which no other change may use, so clearing up after it can never
+// meet a file that somebody threw away.
+const (
+	workshop   = "press-"
+	unfinished = ".pressing"
+)
 
 // ErrFull ends the work before the drive does.
 var ErrFull = errors.New("the drive was getting too full, so it was stopped and cleaned up")
@@ -68,6 +75,9 @@ func (l *Local) Studio(ctx context.Context) (press.Studio, error) { return press
 
 // open gets a file for reading after every rule has had its say, and the folder its smaller version grows in.
 func (l *Local) open(p Press) (*os.File, *spot, int, error) {
+	if strings.HasSuffix(p.Path, unfinished) || p.Op == "" {
+		return nil, nil, -1, ErrOutside
+	}
 	s, err := l.spot(p.Path, false)
 	if err != nil {
 		return nil, nil, -1, err
@@ -89,7 +99,7 @@ func (l *Local) open(p Press) (*os.File, *spot, int, error) {
 		err = ErrChanged
 	}
 	if err == nil {
-		b, err = binFor(s.root, p.Op, true)
+		b, err = binFor(s.root, workshop+p.Op, true)
 	}
 	if err == nil {
 		if err = unix.Fstat(b, &bin); err == nil && bin.Dev != st.Dev {
@@ -100,7 +110,7 @@ func (l *Local) open(p Press) (*os.File, *spot, int, error) {
 		in.Close()
 		if b >= 0 {
 			unix.Close(b)
-			dropBin(s.root, p.Op)
+			dropBin(s.root, workshop+p.Op)
 		}
 		s.close()
 		return nil, nil, -1, err
@@ -110,6 +120,9 @@ func (l *Local) open(p Press) (*os.File, *spot, int, error) {
 
 // Taste tries a few seconds of a file, for real.
 func (l *Local) Taste(ctx context.Context, p Press) (*press.Taste, error) {
+	var r [8]byte
+	rand.Read(r[:])
+	p.Op = "try-" + hex.EncodeToString(r[:]) // never a folder that anything is in
 	in, s, b, err := l.open(p)
 	if err != nil {
 		return nil, err
@@ -121,7 +134,7 @@ func (l *Local) Taste(ctx context.Context, p Press) (*press.Taste, error) {
 			unix.Unlinkat(b, n, 0)
 		}
 		unix.Close(b)
-		dropBin(s.root, p.Op)
+		dropBin(s.root, workshop+p.Op)
 	}()
 	return press.Try(ctx, in, p.Want.Size, p.Level, fmt.Sprintf("/proc/self/fd/%d", b))
 }
@@ -164,7 +177,7 @@ func (l *Local) Press(ctx context.Context, p Press) (Pressed, error) {
 		done, err := l.press(work, x.job, p, in, out, s, b, name)
 		if err != nil {
 			unix.Unlinkat(b, name+unfinished, 0)
-			dropBin(s.root, p.Op)
+			dropBin(s.root, workshop+p.Op)
 			done = Pressed{State: "failed", Err: err.Error(), NoGain: errors.Is(err, press.ErrNoGain)}
 		}
 		in.Close()
@@ -223,7 +236,7 @@ func (l *Local) press(ctx context.Context, j *press.Job, p Press, in, out *os.Fi
 	if err != nil {
 		return Pressed{}, err
 	}
-	return Pressed{State: "done", Bin: clean(s.r.Path) + "/" + BinDir + "/" + p.Op + "/" + name, ID: ident(&now), Alloc: now.Blocks * 512}, nil
+	return Pressed{State: "done", Bin: clean(s.r.Path) + "/" + BinDir + "/" + workshop + p.Op + "/" + name, ID: ident(&now), Alloc: now.Blocks * 512}, nil
 }
 
 // Steer pauses, continues or ends the work: "pause", "go" or "stop". Stopping leaves nothing behind, except that a
@@ -265,7 +278,7 @@ func (l *Local) sweep(op string) error {
 		if err != nil {
 			continue
 		}
-		if b, err := binFor(root, op, false); err == nil {
+		if b, err := binFor(root, workshop+op, false); err == nil {
 			d, _ := unix.Dup(b)
 			f := os.NewFile(uintptr(d), op)
 			ns, _ := f.Readdirnames(-1)
@@ -276,7 +289,7 @@ func (l *Local) sweep(op string) error {
 				}
 			}
 			unix.Close(b)
-			dropBin(root, op)
+			dropBin(root, workshop+op)
 		}
 		unix.Close(root)
 	}

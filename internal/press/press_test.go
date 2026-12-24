@@ -215,3 +215,21 @@ func TestPauseAndCancel(t *testing.T) {
 		t.Fatal("a paused job could not be stopped")
 	}
 }
+
+// A "film" that is really a list naming somebody else's files must not be opened at all.
+func TestAPlaylistIsNotAFilm(t *testing.T) {
+	good := full(t, "a.mkv")
+	for what, body := range map[string]string{
+		"concat": "ffconcat version 1.0\nfile " + good + "\n",
+		"hls":    "#EXTM3U\n#EXT-X-TARGETDURATION:40\n#EXTINF:40,\nfile://" + good + "\n#EXT-X-ENDLIST\n",
+		"text":   "root:x:0:0:root:/root:/bin/sh\n",
+	} {
+		p := filepath.Join(t.TempDir(), "b.mkv")
+		os.WriteFile(p, []byte(body), 0o600)
+		_, err := pressed(t, p, Same)
+		t.Log(what, err)
+		if err == nil {
+			t.Error(what, "was opened")
+		}
+	}
+}

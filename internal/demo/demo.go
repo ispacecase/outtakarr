@@ -77,6 +77,10 @@ type World struct {
 	For      map[string][]string      // the units each was looked up for
 	Asked    int                      // how many times anything was read from a program
 	Poor     bool                     // what arrives lacks a language
+	Takes    time.Duration            // how long making something smaller takes
+	Stubborn bool                     // nothing gets smaller
+	Spoils   string                   // what is wrong with every smaller file
+	NoPress  string                   // why nothing can be made smaller here
 }
 
 // Shown lists every file outside the recycle bin, for comparing before and after.
@@ -126,6 +130,8 @@ type Disk struct {
 	Total map[string]int64
 	Gone  bool // not mounted
 	next  uint64
+
+	presses map[string]*pressing
 }
 
 // Move renames a file.

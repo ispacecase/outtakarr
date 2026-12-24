@@ -136,7 +136,7 @@ func (l *Library) protections(s *Scope, r *Row) []Reason {
 				if who == "" {
 					who = "someone"
 				}
-				out = one(out, Reason{"playing", who + " is watching it right now"})
+				out = one(out, Reason{"playing", who + " is playing it right now"})
 			}
 		}
 	}
@@ -160,7 +160,7 @@ func (l *Library) protections(s *Scope, r *Row) []Reason {
 				}
 				e, ok := l.W.Ends[q.Key()]
 				if p.Requests && r != nil && l.reqSeen(q, r) == No && !(ok && !e.After(l.W.Now)) {
-					out = one(out, Reason{"request", q.Name + " asked for it and has not watched it yet"})
+					out = one(out, Reason{"request", q.Name + " asked for it and has not played it yet"})
 				}
 			}
 		}

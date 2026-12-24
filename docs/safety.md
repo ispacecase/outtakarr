@@ -4,7 +4,7 @@ Reclaimarr deletes files, and a file that is gone may be gone for good. This is 
 
 ## Before anything happens
 
-- **You see it first.** Every cleanup starts with a list of each step: which files, which torrents, what changes in Radarr or Sonarr, and what stays. Looking never changes anything.
+- **You see it first.** Every cleanup starts with a list of each step: which files, which torrents, what changes in your collection manager, and what stays. Looking never changes anything.
 - **You agree to that list and nothing else.** Right before each step it looks again. If a file changed, somebody pressed play, or a rule was added, it stops and shows you the new list.
 - **Deleting for good asks one more time.** You have to tick that you know the files cannot be put back, also when that is what you usually choose.
 
@@ -14,13 +14,13 @@ Reclaimarr deletes files, and a file that is gone may be gone for good. This is 
 - Anything that is being watched, downloaded or unpacked right now.
 - Favorites, things you marked to keep, and anything one of your rules protects.
 - A torrent that still has to be shared, or a file that another torrent still needs.
-- Anything it is unsure about. If Plex does not answer, a film counts as “I do not know who watched it”, never as “nobody watched it”.
+- Anything it is unsure about. If your media server does not answer, a title counts as “I do not know who played it”, never as “nobody played it”.
 
 You can change your own rules, but no score or setting goes around them.
 
 ## How it counts space
 
-The same file can have several names. That is how a film can be in your downloads and in your library without using room twice.
+The same file can have several names. That is how something can be in your downloads and in your library without using room twice.
 
 | You remove | You get back |
 |---|---|

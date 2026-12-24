@@ -200,6 +200,18 @@ func (h *Held) Pause(on bool) {
 
 func (h *Held) Paused() bool { h.mu.Lock(); defer h.mu.Unlock(); return h.wait }
 
+// careful puts limits before every file that is read. What calls itself a film could be a playlist naming other files on
+// this machine, and their contents would end up in the picture. So only real containers, and only the file itself.
+func careful(args []string) (out []string) {
+	for _, a := range args {
+		if a == "-i" {
+			out = append(out, "-protocol_whitelist", "file", "-format_whitelist", "matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,avi,mpegts,mpeg,mpegvideo,asf,flv,ogg")
+		}
+		out = append(out, a)
+	}
+	return
+}
+
 // run starts one program at the very back of the queue for processor and disk, and takes it down with us.
 func run(ctx context.Context, h *Held, out io.Writer, files []*os.File, prog string, args ...string) error {
 	done := make(chan error, 1)
@@ -209,7 +221,7 @@ func run(ctx context.Context, h *Held, out io.Writer, files []*os.File, prog str
 		runtime.LockOSThread()
 		unix.Setpriority(unix.PRIO_PROCESS, 0, 19)
 		unix.Syscall(unix.SYS_IOPRIO_SET, 1, 0, 3<<13) // idle: only when nobody else wants the disk
-		c := exec.Command(prog, args...)
+		c := exec.Command(prog, careful(args)...)
 		c.ExtraFiles, c.Stdout = files, out
 		c.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 		c.Env = append(os.Environ(), "LC_ALL=C", "AV_LOG_FORCE_NOCOLOR=1")

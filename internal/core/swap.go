@@ -658,7 +658,7 @@ func (e *Engine) arriving(ctx context.Context, s *Swap) {
 	l := e.fresh(ctx, []string{s.Row})
 	for id, x := range l.W.StreamX {
 		if x != "" {
-			s.Note = "It has arrived. " + e.name(id) + " does not say who is watching right now, so it waits."
+			s.Note = "It has arrived. " + e.name(id) + " does not say what is being played right now, so it waits."
 			return
 		}
 	}

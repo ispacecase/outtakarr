@@ -90,7 +90,7 @@ export async function welcome(main, ctx) {
   async function ready() {
     const s = (await api('settings')).settings; s.setupDone = true; await api('settings', s); ctx.setup = false;
     put(body, h('h1', {}, 'Your shelf is filling up.'), h('p', { class: 'lead' }, 'Reclaimarr is reading everything for the first time. Big libraries take a few minutes; you can already look around.'),
-      h('ul', { class: 'plain sect', style: { 'max-width': '62ch' } }, ['Whatever you remove waits in a recycle bin for 14 days, so you can change your mind.', 'Favorites, things being watched, and requests nobody has watched yet are protected.', 'Nothing is ever removed by itself, unless you turn that on.'].map(t => h('li', {}, t))),
+      h('ul', { class: 'plain sect', style: { 'max-width': '62ch' } }, ['Whatever you remove waits in a recycle bin for 14 days, so you can change your mind.', 'Favorites, things somebody is part way through, and requests nobody has played yet are protected.', 'Nothing is ever removed by itself, unless you turn that on.'].map(t => h('li', {}, t))),
       h('div', { class: 'bar sect' }, h('a', { class: 'btn main', href: '#/shelf' }, 'Show me the shelf'), h('a', { class: 'btn', href: '#/settings/people' }, 'Say who watches')));
     api('sync', {}).catch(() => {});
   }

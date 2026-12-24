@@ -156,12 +156,28 @@ func TestPress(t *testing.T) {
 	x.binEmpty()
 
 	// after a crash
-	os.MkdirAll(x.p("media/"+BinDir+"/op3"), 0o700)
-	x.write("media/"+BinDir+"/op3/a.mkv"+unfinished, "half")
+	os.MkdirAll(x.p("media/"+BinDir+"/press-op3"), 0o700)
+	x.write("media/"+BinDir+"/press-op3/a.mkv"+unfinished, "half")
 	if err := x.l.Steer(bg, "op3", "stop"); err != nil {
 		t.Fatal(err)
 	}
 	x.binEmpty()
+
+	// what somebody threw away is safe from all of this, whatever it is called and whatever number is asked for
+	os.MkdirAll(x.p("media/"+BinDir+"/op7"), 0o700)
+	for _, n := range []string{"a.mkv", "b.mkv", "a.mkv" + unfinished} {
+		x.write("media/"+BinDir+"/op7/"+n, "mine")
+	}
+	x.l.Taste(bg, Press{Op: "op7", Path: a, Want: id, Level: press.Same})
+	x.l.Steer(bg, "op7", "stop")
+	for _, n := range []string{"a.mkv", "b.mkv", "a.mkv" + unfinished} {
+		x.body(x.p("media/"+BinDir+"/op7/"+n), "mine")
+	}
+	os.RemoveAll(x.p("media/" + BinDir + "/op7"))
+	_, err := x.l.Discard(bg, Discard{Op: workshop + "op1", Path: a, Want: id})
+	x.want(err, ErrOutside)
+	_, err = x.l.Hold(bg, Discard{Op: workshop + "op1", Path: a, Want: id})
+	x.want(err, ErrOutside)
 
 	// a drive that fills up
 	p.Op, p.Spare = "op4", 1<<60
@@ -179,7 +195,7 @@ func TestPress(t *testing.T) {
 	}
 	x.binEmpty()
 	p.Op = "op6"
-	_, err := x.l.Press(bg, p)
+	_, err = x.l.Press(bg, p)
 	x.want(err, ErrChanged)
 	x.rs[0].LookOnly = true
 	_, err = x.l.Press(bg, p)

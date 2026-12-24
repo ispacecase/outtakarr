@@ -540,7 +540,7 @@ func (x *planner) fresh(conn, row, name string, streams bool) {
 	if src.Trouble != "" || src.Snap == nil {
 		x.block("stale", "", "", src.Name+" is not answering, so its last good information cannot be trusted for deleting. "+src.Trouble, "Fix the connection, or remove it in Settings if you no longer use it.")
 	} else if e := x.l.W.StreamX[conn]; streams && e != "" {
-		x.block("stale", "", "", "It is not possible to see who is watching on "+src.Name+" right now. "+e, "Try again in a moment.")
+		x.block("stale", "", "", "It is not possible to see what is being played on "+src.Name+" right now. "+e, "Try again in a moment.")
 	}
 }
 

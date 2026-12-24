@@ -239,7 +239,7 @@ func (s *Server) opShow(o *core.Op) *OpShow {
 }
 
 // neutral says why something stays without naming anybody.
-var neutral = map[string]string{"favorite": "a favorite", "watching": "someone is part way through it", "playing": "it is being watched right now", "request": "it was asked for and not watched yet", "keep": "it was marked to keep", "seeding": "it still has to be shared for a while", "rare": "few others share it", "busy": "it is still being worked on", "rule": "a rule keeps it"}
+var neutral = map[string]string{"favorite": "a favorite", "watching": "someone is part way through it", "playing": "it is being played right now", "request": "it was asked for and not played yet", "keep": "it was marked to keep", "seeding": "it still has to be shared for a while", "rare": "few others share it", "busy": "it is still being worked on", "rule": "a rule keeps it"}
 
 // private columns say something about a person, so people who only look cannot search, sort or group by them:
 // an answer that depends on a hidden value gives the value away.

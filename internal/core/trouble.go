@@ -149,9 +149,9 @@ func (e *Engine) Trouble() []Finding {
 			f := Finding{ID: "ended:" + q.Key(), Kind: "ended", Title: r.Title, At: end, Size: r.Size, Rows: []string{row}, Text: or(q.Name, "Someone") + " asked for this until " + end.Format("2 January 2006") + "."}
 			switch l.reqSeen(q, r) {
 			case Yes:
-				f.Detail = append(f.Detail, or(q.Name, "Someone")+" has watched it.")
+				f.Detail = append(f.Detail, or(q.Name, "Someone")+" has played it.")
 			case No:
-				f.Detail = append(f.Detail, or(q.Name, "Someone")+" has not watched it.")
+				f.Detail = append(f.Detail, or(q.Name, "Someone")+" has not played it.")
 			}
 			f.Finish = &Choice{Rows: []string{row}, How: How{Jobs: "remove", Copies: []string{"library", "download"}, Manager: map[bool]string{true: "unmonitor", false: "leave"}[len(t.Refs) > 0], Refresh: true}}
 			out = append(out, f)

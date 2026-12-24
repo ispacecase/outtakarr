@@ -547,6 +547,9 @@ func (l *Local) Discard(ctx context.Context, d Discard) (Outcome, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	var out Outcome
+	if strings.HasPrefix(d.Op, workshop) {
+		return out, ErrOutside
+	}
 	s, err := l.spot(d.Path, false)
 	if err != nil {
 		return out, err
@@ -799,6 +802,9 @@ func sameBytes(ctx context.Context, a, b io.Reader) (bool, error) {
 
 func (l *Local) Join(ctx context.Context, p Pair) (Outcome, error) {
 	var out Outcome
+	if strings.HasPrefix(p.Op, workshop) {
+		return out, ErrOutside
+	}
 	if p.KeepI.Dev != p.OthI.Dev {
 		return out, ErrOtherDisk
 	}
@@ -862,6 +868,9 @@ func (l *Local) Hold(ctx context.Context, d Discard) (Outcome, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	var out Outcome
+	if strings.HasPrefix(d.Op, workshop) {
+		return out, ErrOutside
+	}
 	s, err := l.spot(d.Path, false)
 	if err != nil {
 		return out, err

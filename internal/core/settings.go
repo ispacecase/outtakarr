@@ -121,9 +121,9 @@ func Defaults() Settings {
 		How:     CleanAll().How, BinDays: 14, SyncMins: 15, SaveJobs: true, Automatic: Automation{Mode: "manual"},
 		Views: []View{
 			{ID: "all", Name: "Everything", Level: "title", Sort: "size", Desc: true},
-			{ID: "watched", Name: "Watched and seeded", Level: "title", Sort: "size", Desc: true, Filter: &Filter{All: []Filter{{Field: "watchedAll", Op: "is", Value: true}, {Field: "ratio", Op: ">=", Value: 2.0}, {Field: "age", Op: ">=", Value: 30.0}, {Field: "protected", Op: "is", Value: false}}}},
-			{ID: "never", Name: "Nobody watched", Level: "title", Sort: "age", Desc: true, Filter: &Filter{All: []Filter{{Field: "watchedAny", Op: "is", Value: false}, {Field: "age", Op: ">=", Value: 90.0}}}},
-			{ID: "unknown", Name: "Watch state unknown", Level: "title", Sort: "size", Desc: true, Filter: &Filter{Field: "watchedAll", Op: "unknown"}},
+			{ID: "watched", Name: "Played and seeded", Level: "title", Sort: "size", Desc: true, Filter: &Filter{All: []Filter{{Field: "watchedAll", Op: "is", Value: true}, {Field: "ratio", Op: ">=", Value: 2.0}, {Field: "age", Op: ">=", Value: 30.0}, {Field: "protected", Op: "is", Value: false}}}},
+			{ID: "never", Name: "Nobody played", Level: "title", Sort: "age", Desc: true, Filter: &Filter{All: []Filter{{Field: "watchedAny", Op: "is", Value: false}, {Field: "age", Op: ">=", Value: 90.0}}}},
+			{ID: "unknown", Name: "Not known who played it", Level: "title", Sort: "size", Desc: true, Filter: &Filter{Field: "watchedAll", Op: "unknown"}},
 			{ID: "seeding", Name: "Downloads by ratio", Level: "job", Sort: "ratio", Desc: true},
 		},
 	}

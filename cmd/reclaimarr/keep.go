@@ -89,7 +89,7 @@ func backup(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Saved to %s\nIt can open the passwords you gave Reclaimarr, so keep it somewhere private.\nIt holds settings and history, not films or shows.\n", to)
+	fmt.Printf("Saved to %s\nIt can open the passwords you gave Reclaimarr, so keep it somewhere private.\nIt holds settings and history, not your media.\n", to)
 	return nil
 }
 
@@ -332,6 +332,6 @@ func uninstall(args []string) error {
 	if err := os.Remove(me); err != nil {
 		return err
 	}
-	fmt.Println("Reclaimarr is uninstalled. Your films and shows were not touched.")
+	fmt.Println("Reclaimarr is uninstalled. Your media was not touched.")
 	return nil
 }

@@ -1,10 +1,10 @@
 <img src="brand/reclaimarr-banner.jpg" width="100%" alt="Reclaimarr. Delete it once. It's gone everywhere.">
 
-**See what fills your drives, and safely get the space back.**
+**See what's filling your drives and safely get the space back.**
 
-You delete a torrent, and your free space stays the same. The film in your Plex folder is the same data under a second name, so nothing was really removed. Then Radarr notices the download is gone and fetches it again.
+You delete a download, and your free space stays the same. The copy in your library is the same data under a second name, so nothing was really removed. You delete that one too, and the app that fetched it notices something is missing and fetches it again.
 
-Reclaimarr shows you everything you have on one shelf: who watched it, how much it has been shared, and how much room you would really get back. Pick what can go, look over what will happen, and delete it once. It is then gone everywhere: the torrent, the download, the copy in your library, and the list in Radarr or Sonarr that would bring it back.
+Reclaimarr puts your movies, shows, music and books on one shelf, and shows who played them, how much they have been shared, and how much room you would really get back. Pick what can go, look over what will happen, and delete it once. It is then gone everywhere: your downloads, your media server, and the apps that would grab it again.
 
 ![Your collection as a shelf of posters. Push the bookend along it to choose what goes](docs/pictures/shelf.png)
 
@@ -28,22 +28,22 @@ curl -fsSL https://github.com/ispacecase/reclaimarr/releases/latest/download/ins
 
 ## What it does
 
-- **Tells you the real number.** A film that is stored under three names is counted once, and its space only counts when the last name goes.
-- **Keeps what people care about.** Favorites, half-watched shows, open requests, torrents that still have to be shared, and any rule you add.
-- **Has a recycle bin.** If you change your mind, it puts back the files, the torrent, and the entry in Radarr or Sonarr together.
-- **Finds smaller versions.** Trade a huge film for a smaller one. The old file is kept until the new one has arrived and plays.
-- **Finds what was left behind.** Downloads that belong to nothing, the same film twice, and titles that keep coming back.
+- **Tells you the real number.** Something stored under three names is counted once, and its space only counts when the last name goes.
+- **Keeps what people care about.** Favorites, anything somebody is part way through, open requests, torrents that still have to be shared, and any rule you add.
+- **Has a recycle bin.** If you change your mind, it puts back the files, the torrent, and the entry in your collection manager together.
+- **Finds smaller versions.** Trade something huge for a smaller copy of the same thing. The old file is kept until the new one has arrived and plays.
+- **Finds what was left behind.** Downloads that belong to nothing, the same thing twice, and titles that keep coming back.
 - **Cleans up by itself, if you want.** It starts by only suggesting. You set the limits, and anyone in the house can object.
 - **Is for the whole household.** Others can sign in, see what is leaving soon, and ask to keep it.
 
 | | |
 |---|---|
-| ![Everything that will happen, shown before it happens](docs/pictures/review.png) | ![One film, and everything that is tied to it](docs/pictures/title.png) |
+| ![Everything that will happen, shown before it happens](docs/pictures/review.png) | ![One title, and everything that is tied to it](docs/pictures/title.png) |
 
 ## What it works with
 
 - **Torrents and Usenet:** qBittorrent, Transmission, Deluge, rTorrent, ruTorrent, µTorrent, BiglyBT, SABnzbd, NZBGet
-- **Collection managers:** Radarr, Sonarr, Lidarr, Readarr, Whisparr
+- **Collection managers, for movies, shows, music and books:** Radarr, Sonarr, Lidarr, Readarr, Whisparr
 - **Media servers:** Plex, Jellyfin, Emby
 - **Requests and watch history:** Seerr, Overseerr, Jellyseerr, Tautulli, Jellystat
 - **Something else?** [You can still connect it](docs/adding-a-service.md)
