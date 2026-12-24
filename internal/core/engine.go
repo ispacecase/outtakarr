@@ -1,0 +1,836 @@
+package core
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log"
+	"path"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/ispacecase/reclaimarr/internal/adapter"
+	"github.com/ispacecase/reclaimarr/internal/fsx"
+	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/reclaimarr/internal/store"
+)
+
+type Engine struct {
+	DB    *store.DB
+	Clock func() time.Time
+	Hook  func(point string, s *Step) error // tests use this to simulate a crash
+	Make  func(adapter.Conn) (adapter.Adapter, error)
+	Demo  bool
+
+	mu      sync.RWMutex
+	set     Settings
+	conns   []adapter.Conn
+	ads     map[string]adapter.Adapter
+	hosts   map[string]fsx.FS
+	snaps   map[string]*model.Snapshot
+	trouble map[string]string
+	hold    map[string]*model.Snapshot // a suspiciously small answer waiting for the owner's word
+	ours    map[string]bool            // sources we just changed, so fewer entries are expected
+	inv     map[string][]fsx.Entry
+	invAt   map[string]time.Time
+	roots   []fsx.RootInfo
+	streams map[string][]model.Stream
+	streamX map[string]string
+	lib     *Library
+	busy    map[string]bool
+
+	run  sync.Mutex // one set of changes at a time
+	Tell func(kind, title, text string, private bool)
+}
+
+func NewEngine(db *store.DB) (*Engine, error) {
+	e := &Engine{DB: db, Clock: func() time.Time { return time.Now().UTC() }, Make: adapter.New, ads: map[string]adapter.Adapter{}, hosts: map[string]fsx.FS{}, snaps: map[string]*model.Snapshot{}, trouble: map[string]string{}, hold: map[string]*model.Snapshot{}, ours: map[string]bool{}, inv: map[string][]fsx.Entry{}, invAt: map[string]time.Time{}, streams: map[string][]model.Stream{}, streamX: map[string]string{}, busy: map[string]bool{}, Tell: func(string, string, string, bool) {}}
+	e.set = Defaults()
+	if err := db.Get("settings", "main", &e.set); err != nil && !errors.Is(err, store.ErrNone) {
+		return nil, err
+	}
+	return e, nil
+}
+
+// Start loads the last good information and settles anything that was cut off.
+func (e *Engine) Start(ctx context.Context) error {
+	e.mu.Lock()
+	e.hosts["local"] = &fsx.Local{Roots: func() []fsx.Root { return e.rootsOf("local") }}
+	e.mu.Unlock()
+	return e.Load(ctx)
+}
+
+func (e *Engine) Load(ctx context.Context) error {
+	cs, err := store.All[adapter.Conn](e.DB, "conn")
+	if err != nil {
+		return err
+	}
+	hs, err := store.All[HostConf](e.DB, "host")
+	if err != nil {
+		return err
+	}
+	e.mu.Lock()
+	e.conns = nil
+	for _, c := range cs {
+		sec, err := e.DB.Unseal(c.Secret["sealed"])
+		if err != nil {
+			e.trouble[c.ID] = err.Error()
+		}
+		c.Secret = sec
+		e.conns = append(e.conns, c)
+		if e.ads[c.ID] == nil {
+			if a, err := e.Make(c); err == nil {
+				e.ads[c.ID] = a
+			} else {
+				e.trouble[c.ID] = err.Error()
+			}
+		}
+		if e.snaps[c.ID] == nil {
+			var s model.Snapshot
+			if e.DB.Get("snap", c.ID, &s) == nil {
+				e.snaps[c.ID] = &s
+			}
+		}
+	}
+	for _, h := range hs {
+		if e.hosts[h.ID] == nil {
+			if f, err := h.open(e.DB); err == nil {
+				e.hosts[h.ID] = f
+			}
+		}
+	}
+	for _, r := range e.set.Roots {
+		if e.inv[r.ID] == nil {
+			var es []fsx.Entry
+			if e.DB.Get("inv", r.ID, &es) == nil {
+				e.inv[r.ID] = es
+			}
+		}
+	}
+	e.mu.Unlock()
+	e.look(ctx)
+	e.rebuild()
+	return e.recover(ctx)
+}
+
+func (e *Engine) SetFS(host string, f fsx.FS) { e.mu.Lock(); e.hosts[host] = f; e.mu.Unlock() }
+
+func (e *Engine) rootsOf(host string) []fsx.Root {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	var out []fsx.Root
+	for _, r := range e.set.Roots {
+		if r.Host == host {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func (e *Engine) Settings() Settings { e.mu.RLock(); defer e.mu.RUnlock(); return e.set }
+
+func (e *Engine) SaveSettings(s Settings) error {
+	if err := e.DB.Put("settings", "main", s); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	e.set = s
+	e.mu.Unlock()
+	e.look(context.Background())
+	e.rebuild()
+	return nil
+}
+
+func (e *Engine) Conns() []adapter.Conn {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return append([]adapter.Conn{}, e.conns...)
+}
+
+func (e *Engine) Conn(id string) (adapter.Conn, bool) {
+	for _, c := range e.Conns() {
+		if c.ID == id {
+			return c, true
+		}
+	}
+	return adapter.Conn{}, false
+}
+
+func (e *Engine) SaveConn(c adapter.Conn) error {
+	d := c
+	d.Secret = map[string]string{"sealed": e.DB.Seal(c.Secret)}
+	if err := e.DB.Put("conn", c.ID, d); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	delete(e.ads, c.ID)
+	delete(e.trouble, c.ID)
+	e.mu.Unlock()
+	return e.Load(context.Background())
+}
+
+func (e *Engine) DropConn(id string) error {
+	for _, k := range []string{"conn", "snap"} {
+		if err := e.DB.Del(k, id); err != nil {
+			return err
+		}
+	}
+	e.mu.Lock()
+	delete(e.ads, id)
+	delete(e.snaps, id)
+	delete(e.trouble, id)
+	delete(e.hold, id)
+	e.mu.Unlock()
+	return e.Load(context.Background())
+}
+
+func (e *Engine) Adapter(id string) adapter.Adapter {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return e.ads[id]
+}
+func (e *Engine) FS(host string) fsx.FS { e.mu.RLock(); defer e.mu.RUnlock(); return e.hosts[host] }
+
+func (e *Engine) Lib() *Library { e.mu.RLock(); defer e.mu.RUnlock(); return e.lib }
+
+// look reads folder health and free space from every machine.
+func (e *Engine) look(ctx context.Context) {
+	e.mu.RLock()
+	hosts := map[string]fsx.FS{}
+	for k, v := range e.hosts {
+		hosts[k] = v
+	}
+	e.mu.RUnlock()
+	var all []fsx.RootInfo
+	for id, h := range hosts {
+		want := e.rootsOf(id)
+		if len(want) == 0 {
+			continue
+		}
+		c, cancel := context.WithTimeout(ctx, 20*time.Second)
+		is, err := h.Info(c)
+		cancel()
+		got := map[string]fsx.RootInfo{}
+		for _, i := range is {
+			got[i.ID] = i
+		}
+		for _, r := range want {
+			i, ok := got[r.ID]
+			if err != nil || !ok {
+				i = fsx.RootInfo{Problem: "That machine is not answering."}
+				for _, o := range e.oldRoots() { // keep what we knew about its disk
+					if o.ID == r.ID {
+						i.Pool, i.Total, i.Free, i.FSType, i.Fuzzy = o.Pool, o.Total, o.Free, o.FSType, o.Fuzzy
+					}
+				}
+			}
+			i.Root = r
+			all = append(all, i)
+		}
+	}
+	e.mu.Lock()
+	e.roots = all
+	e.mu.Unlock()
+}
+
+func (e *Engine) oldRoots() []fsx.RootInfo { e.mu.RLock(); defer e.mu.RUnlock(); return e.roots }
+
+func family(kind string) string {
+	if f := map[string]string{"rtorrent": "downloads", "plex": "player"}[kind]; f != "" {
+		return f
+	}
+	if k := adapter.Find(kind); k != nil {
+		return k.Family
+	}
+	return "extra"
+}
+
+func (e *Engine) world() *World {
+	marks, _ := store.All[Mark](e.DB, "mark")
+	ends := map[string]time.Time{}
+	es, _ := store.All[EndDate](e.DB, "end")
+	for _, x := range es {
+		ends[x.Request] = x.At
+	}
+	locks := e.locks()
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	w := &World{Now: e.Clock(), Set: e.set, Roots: e.roots, Inv: map[string][]fsx.Entry{}, InvAt: e.invAt, Streams: map[string][]model.Stream{}, StreamX: map[string]string{}, Marks: marks, Ends: ends, Locks: locks}
+	for k, v := range e.inv {
+		w.Inv[k] = v
+	}
+	for k, v := range e.streams {
+		w.Streams[k] = v
+	}
+	for k, v := range e.streamX {
+		w.StreamX[k] = v
+	}
+	for _, c := range e.conns {
+		if c.Off {
+			continue
+		}
+		f := family(c.Kind)
+		w.Sources = append(w.Sources, &Source{ID: c.ID, Kind: c.Kind, Name: c.Name, Family: f, Host: c.Host, Mappings: c.Mappings, Optional: f == "extra" || f == "requests", Trouble: e.trouble[c.ID], Snap: e.snaps[c.ID]})
+	}
+	return w
+}
+
+type EndDate struct {
+	Request string    `json:"request"`
+	At      time.Time `json:"at"`
+}
+
+func (e *Engine) rebuild() *Library {
+	l := Build(e.world())
+	e.mu.Lock()
+	e.lib = l
+	e.mu.Unlock()
+	return l
+}
+
+func (e *Engine) Rebuild() { e.rebuild() }
+
+// Sync refreshes one source. On any doubt the last good information stays.
+func (e *Engine) Sync(ctx context.Context, id string) error {
+	c, ok := e.Conn(id)
+	if !ok || c.Off {
+		return nil
+	}
+	e.mu.Lock()
+	if e.busy[id] {
+		e.mu.Unlock()
+		return nil
+	}
+	e.busy[id] = true
+	a, prev := e.ads[id], e.snaps[id]
+	e.mu.Unlock()
+	defer func() { e.mu.Lock(); delete(e.busy, id); e.mu.Unlock() }()
+	if a == nil {
+		return errors.New("not connected")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
+	defer cancel()
+	s, err := a.Fetch(ctx, prev)
+	if err != nil {
+		return e.fail(c, err)
+	}
+	return e.accept(c, s, false)
+}
+
+func (e *Engine) fail(c adapter.Conn, err error) error {
+	msg := adapter.Redact(err.Error())
+	e.mu.Lock()
+	was := e.trouble[c.ID]
+	e.trouble[c.ID] = msg
+	e.mu.Unlock()
+	if was == "" {
+		log.Printf("%s: %s", c.Name, msg)
+	}
+	return err
+}
+
+func (e *Engine) accept(c adapter.Conn, s *model.Snapshot, sure bool) error {
+	s.Conn, s.At = c.ID, e.Clock()
+	e.mu.Lock()
+	prev := e.snaps[c.ID]
+	ours := e.ours[c.ID]
+	e.mu.Unlock()
+	if prev != nil && !sure && !ours {
+		was, now := prev.Count(), s.Count()
+		if was > 0 && now == 0 || was >= 20 && now*2 < was {
+			e.mu.Lock()
+			e.hold[c.ID] = s
+			e.mu.Unlock()
+			return e.fail(c, fmt.Errorf("it suddenly lists %d things instead of %d. The last good information is kept until you say whether that is right", now, was))
+		}
+	}
+	if prev != nil {
+		e.vanished(c, prev, s)
+	}
+	if err := e.DB.Put("snap", c.ID, s); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	e.snaps[c.ID] = s
+	delete(e.trouble, c.ID)
+	delete(e.hold, c.ID)
+	delete(e.ours, c.ID)
+	e.mu.Unlock()
+	return nil
+}
+
+// Believe accepts a held answer after the owner confirms it.
+func (e *Engine) Believe(id string) error {
+	c, ok := e.Conn(id)
+	e.mu.RLock()
+	s := e.hold[id]
+	e.mu.RUnlock()
+	if !ok || s == nil {
+		return errors.New("there is nothing waiting for an answer")
+	}
+	err := e.accept(c, s, true)
+	e.rebuild()
+	return err
+}
+
+func (e *Engine) Held(id string) bool { e.mu.RLock(); defer e.mu.RUnlock(); return e.hold[id] != nil }
+
+// Vanish is a download that disappeared without Reclaimarr doing it.
+type Vanish struct {
+	ID    string    `json:"id"`
+	Conn  string    `json:"conn"`
+	Job   string    `json:"job"`
+	Name  string    `json:"name"`
+	At    time.Time `json:"at"`
+	Keys  []string  `json:"keys"`
+	Title string    `json:"title"`
+}
+
+func (e *Engine) vanished(c adapter.Conn, prev, now *model.Snapshot) {
+	if len(prev.Jobs) == 0 {
+		return
+	}
+	have := map[string]bool{}
+	for i := range now.Jobs {
+		have[now.Jobs[i].ID] = true
+	}
+	lib := e.Lib()
+	for i := range prev.Jobs {
+		j := &prev.Jobs[i]
+		if have[j.ID] {
+			e.DB.Del("vanish", j.Key())
+			continue
+		}
+		var mine struct{ Op string }
+		if e.DB.Get("removed", j.Key(), &mine) == nil || j.Usenet {
+			continue
+		}
+		v := Vanish{ID: j.Key(), Conn: c.ID, Job: j.ID, Name: j.Name, At: e.Clock()}
+		if lib != nil {
+			if n := lib.jobs[j.Key()]; n != nil {
+				for _, t := range n.Ts {
+					if t.Key != "j:"+j.Key() {
+						v.Keys, v.Title = append(v.Keys, t.Key), t.Name
+						if len(n.At) > 0 {
+							v.Name = n.Name
+						}
+					}
+				}
+			}
+		}
+		e.DB.Put("vanish", v.ID, v)
+		if v.Title != "" {
+			e.Tell("trouble", "A download disappeared", v.Title+" is no longer in "+c.Name+", but it is still in the library.", false)
+		}
+	}
+}
+
+// Scan reads one folder again.
+func (e *Engine) Scan(ctx context.Context, root fsx.Root) error {
+	f := e.FS(root.Host)
+	if f == nil {
+		return errors.New("that machine is not connected")
+	}
+	es, err := f.Scan(ctx, root.ID)
+	if err != nil {
+		return err
+	}
+	if es == nil {
+		es = []fsx.Entry{}
+	}
+	e.DB.Put("inv", root.ID, es)
+	e.mu.Lock()
+	e.inv[root.ID], e.invAt[root.ID] = es, e.Clock()
+	e.mu.Unlock()
+	return nil
+}
+
+// SyncAll refreshes everything and takes the storage samples trends are built from.
+func (e *Engine) SyncAll(ctx context.Context) {
+	var wg sync.WaitGroup
+	for _, c := range e.Conns() {
+		wg.Add(1)
+		go func() { defer wg.Done(); e.Sync(ctx, c.ID) }()
+	}
+	e.look(ctx)
+	for _, r := range e.Settings().Roots {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := e.Scan(ctx, r); err != nil {
+				log.Printf("folder %s: %v", r.Label, err)
+			}
+		}()
+	}
+	wg.Wait()
+	e.liveStreams(ctx)
+	e.rebuild()
+	e.sample()
+}
+
+func (e *Engine) liveStreams(ctx context.Context) {
+	for _, c := range e.Conns() {
+		p, ok := e.Adapter(c.ID).(adapter.Player)
+		if !ok || c.Off {
+			continue
+		}
+		x, cancel := context.WithTimeout(ctx, 20*time.Second)
+		ss, err := p.Streams(x)
+		cancel()
+		e.mu.Lock()
+		delete(e.streamX, c.ID)
+		if err != nil {
+			e.streamX[c.ID] = adapter.Redact(err.Error())
+		} else {
+			e.streams[c.ID] = ss
+		}
+		e.mu.Unlock()
+	}
+}
+
+func (e *Engine) sample() {
+	now := e.Clock().Truncate(time.Hour)
+	l := e.Lib()
+	seen := map[string]bool{}
+	for _, r := range l.W.Roots {
+		if k := r.Host + "/" + r.Pool; r.OK && !seen[k] {
+			seen[k] = true
+			e.DB.Sample("space", k, now, r.Free, r.Total)
+		}
+	}
+	day := e.Clock().Truncate(24 * time.Hour)
+	for _, s := range l.W.Sources {
+		if s.Snap == nil || s.Trouble != "" {
+			continue
+		}
+		var up, size int64
+		for i := range s.Snap.Jobs {
+			if u := s.Snap.Jobs[i].Uploaded; u != nil {
+				up += *u
+				size += s.Snap.Jobs[i].Size
+			}
+		}
+		if size > 0 {
+			e.DB.Sample("upload", s.ID, day, up, size)
+		}
+	}
+}
+
+// fresh asks again about everything a selection touches, right before it is previewed or run.
+func (e *Engine) fresh(ctx context.Context, rows []string) *Library {
+	l := e.Lib()
+	jobs, items, titles := map[string][]string{}, map[string][]string{}, map[string][]string{}
+	stat := map[string][]string{}
+	for _, r := range rows {
+		s := l.Scope(r)
+		if s == nil {
+			continue
+		}
+		for _, j := range s.Jobs {
+			jobs[j.Conn] = append(jobs[j.Conn], j.ID)
+		}
+		ts := []*T{}
+		if s.T != nil {
+			ts = append(ts, s.T)
+		}
+		for _, o := range s.Objs {
+			for _, p := range o.Paths {
+				stat[p.Host] = append(stat[p.Host], p.Path)
+				for _, i := range p.Items {
+					items[i.Conn] = append(items[i.Conn], i.ID)
+				}
+			}
+			for _, t := range o.Ts {
+				ts = addT(ts, t)
+			}
+		}
+		for _, t := range ts {
+			for _, r := range t.Refs {
+				titles[r.Conn] = append(titles[r.Conn], r.ID)
+			}
+		}
+	}
+	e.look(ctx)
+	e.liveStreams(ctx)
+	var wg sync.WaitGroup
+	for _, c := range e.Conns() {
+		a := e.Adapter(c.ID)
+		if a == nil || c.Off {
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			e.mu.RLock()
+			snap := e.snaps[c.ID]
+			e.mu.RUnlock()
+			if d, ok := a.(adapter.Downloads); ok { // the whole list: a new cross-seed may have appeared
+				var prev *model.Snapshot
+				if snap != nil { // forget the file lists that matter here, so they are read again
+					p := *snap
+					p.Jobs = append([]model.Job{}, snap.Jobs...)
+					want := map[string]bool{}
+					for _, id := range jobs[c.ID] {
+						want[id] = true
+					}
+					for i := range p.Jobs {
+						if want[p.Jobs[i].ID] {
+							p.Jobs[i].FilesKnown = false
+						}
+					}
+					prev = &p
+				}
+				_ = d
+				s, err := a.Fetch(ctx, prev)
+				if err != nil {
+					e.fail(c, err)
+					return
+				}
+				e.accept(c, s, false)
+				return
+			}
+			if snap == nil {
+				return
+			}
+			n := *snap
+			if m, ok := a.(adapter.Manager); ok && len(titles[c.ID]) > 0 {
+				q, err := m.Queue(ctx)
+				if err != nil {
+					e.fail(c, err)
+					return
+				}
+				n.Queue = q
+				n.Titles = append([]model.Title{}, snap.Titles...)
+				for _, id := range model.Uniq(titles[c.ID]) {
+					t, err := m.Title(ctx, id)
+					if err != nil {
+						e.fail(c, err)
+						return
+					}
+					for i := range n.Titles {
+						if n.Titles[i].ID == id {
+							if t == nil {
+								n.Titles = append(n.Titles[:i], n.Titles[i+1:]...)
+							} else {
+								n.Titles[i] = *t
+							}
+							break
+						}
+					}
+				}
+			}
+			if p, ok := a.(adapter.Player); ok && len(items[c.ID]) > 0 {
+				is, err := p.Recheck(ctx, model.Uniq(items[c.ID]))
+				if err != nil {
+					e.fail(c, err)
+					return
+				}
+				by := map[string]model.Item{}
+				for _, i := range is {
+					by[i.ID] = i
+				}
+				n.Items = append([]model.Item{}, snap.Items...)
+				for i := range n.Items {
+					if x, ok := by[n.Items[i].ID]; ok {
+						n.Items[i] = x
+					}
+				}
+			}
+			e.mu.Lock()
+			e.snaps[c.ID] = &n
+			if e.hold[c.ID] == nil {
+				delete(e.trouble, c.ID)
+			}
+			e.mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	for h, ps := range stat {
+		f := e.FS(h)
+		if f == nil {
+			continue
+		}
+		ps = model.Uniq(ps)
+		ss, err := f.Stat(ctx, ps)
+		if err != nil {
+			continue
+		}
+		e.restat(h, ss)
+	}
+	return e.rebuild()
+}
+
+// restat folds fresh facts about a few paths into the folder listings.
+func (e *Engine) restat(host string, ss []fsx.Stat) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	w := &World{Roots: e.roots}
+	by := map[string]map[string]*fsx.Stat{}
+	for i := range ss {
+		if r := rootFor(w, host, ss[i].Path); r != nil && ss[i].Err == "" {
+			if by[r.ID] == nil {
+				by[r.ID] = map[string]*fsx.Stat{}
+			}
+			by[r.ID][ss[i].Path] = &ss[i]
+		}
+	}
+	for id, m := range by {
+		out := make([]fsx.Entry, 0, len(e.inv[id]))
+		for _, x := range e.inv[id] {
+			s := m[x.Path]
+			if s == nil {
+				out = append(out, x)
+				continue
+			}
+			if s.Exists {
+				out = append(out, s.Entry)
+			}
+			delete(m, x.Path)
+		}
+		for _, s := range m {
+			if s.Exists {
+				out = append(out, s.Entry)
+			}
+		}
+		e.inv[id] = out
+	}
+}
+
+func NewID() string {
+	b := make([]byte, 6)
+	rand.Read(b)
+	return time.Now().UTC().Format("20060102-150405-") + hex.EncodeToString(b)
+}
+
+const planLife = 15 * time.Minute
+
+// Preview freezes what a choice would do. Running it later does exactly this or nothing.
+func (e *Engine) Preview(ctx context.Context, user string, c Choice) (*Plan, error) {
+	l := e.fresh(ctx, c.Rows)
+	return e.freeze(user, l.Plan(c))
+}
+
+func (e *Engine) freeze(user string, p *Plan) (*Plan, error) {
+	p.ID, p.By, p.At = NewID(), user, e.Clock()
+	p.Expires = p.At.Add(planLife)
+	return p, e.DB.Put("plan", p.ID, p)
+}
+
+type Changed struct{ Plan *Plan }
+
+func (c Changed) Error() string {
+	return "something changed since the preview, so nothing was done. Look at the new preview and confirm again"
+}
+
+// Run carries out a frozen plan. It returns once the plan is accepted; the work continues in the background.
+func (e *Engine) Run(ctx context.Context, user, id string) (*Op, error) {
+	e.run.Lock()
+	ok := false
+	defer func() {
+		if !ok {
+			e.run.Unlock()
+		}
+	}()
+	var p Plan
+	if err := e.DB.Get("plan", id, &p); err != nil {
+		return nil, errors.New("there is no such preview")
+	}
+	switch {
+	case p.By != user:
+		return nil, errors.New("this preview belongs to someone else")
+	case p.Used:
+		return nil, errors.New("this preview was already used")
+	case e.Clock().After(p.Expires):
+		return nil, errors.New("this preview is too old; make a new one")
+	case len(p.Blocks) > 0:
+		return nil, errors.New("this cannot run: " + p.Blocks[0].Text)
+	case len(p.Steps) == 0:
+		return nil, errors.New("there is nothing to do")
+	}
+	p.Used = true
+	if err := e.DB.Put("plan", id, &p); err != nil {
+		return nil, err
+	}
+	n, err := e.again(ctx, &p)
+	if err != nil {
+		return nil, err
+	}
+	if n.Digest != p.Digest {
+		n.Rule = p.Rule
+		if n, err = e.freeze(user, n); err != nil {
+			return nil, err
+		}
+		return nil, Changed{n}
+	}
+	op := &Op{ID: strings.ReplaceAll(id, "-", ""), Plan: p, By: user, State: "running", Started: e.Clock(), Locks: p.Locks}
+	for _, s := range p.Steps {
+		op.Steps = append(op.Steps, OpStep{Step: s, State: "waiting"})
+	}
+	op.Before = e.measure(ctx, &p)
+	if err := e.DB.Put("op", op.ID, op); err != nil {
+		return nil, err
+	}
+	ok = true
+	out := *op
+	go func() {
+		defer e.run.Unlock()
+		e.perform(context.Background(), op)
+	}()
+	return &out, nil
+}
+
+func (e *Engine) again(ctx context.Context, p *Plan) (*Plan, error) {
+	switch p.Kind {
+	case "restore", "empty":
+		return e.binPlan(ctx, p.Kind, p.Choice)
+	case "join":
+		return e.joinPlan(ctx, p.Choice.Rows[0], p.Choice.Rows[1])
+	case "replace":
+		return e.replacePlan(ctx, p.Choice)
+	}
+	return e.fresh(ctx, p.Choice.Rows).Plan(p.Choice), nil
+}
+
+func (e *Engine) measure(ctx context.Context, p *Plan) []model.Space {
+	e.look(ctx)
+	var out []model.Space
+	seen := map[string]bool{}
+	for _, s := range p.Pools {
+		for _, r := range e.oldRoots() {
+			if k := r.Host + "/" + r.Pool; k == s.Pool && r.Pool != "" && r.Problem != "That machine is not answering." && !seen[k] {
+				seen[k] = true
+				out = append(out, model.Space{Path: k, Free: r.Free, Total: r.Total})
+			}
+		}
+		if !seen[s.Pool] && strings.HasSuffix(s.Pool, "/?") { // no direct access: ask the programs that can see it
+			for _, st := range p.Steps {
+				if st.Conn == "" || len(out) > 0 {
+					continue
+				}
+				if a := e.Adapter(st.Conn); a != nil {
+					e.mu.RLock()
+					prev := e.snaps[st.Conn]
+					e.mu.RUnlock()
+					if n, err := a.Fetch(ctx, prev); err == nil {
+						best := model.Space{}
+						for _, x := range n.Spaces {
+							if len(x.Path) >= len(best.Path) && (st.Path == "" || model.Under(st.Path, x.Path)) {
+								best = x
+							}
+						}
+						if best.Path != "" {
+							seen[s.Pool] = true
+							out = append(out, model.Space{Path: s.Pool, Free: best.Free, Total: best.Total})
+						}
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
+func baseDir(p string) string { return path.Dir(p) }

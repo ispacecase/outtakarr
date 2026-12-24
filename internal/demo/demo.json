@@ -1,0 +1,238 @@
+{
+  "clock": "2026-12-23T12:00:00Z",
+  "policy": {
+    "viewers": [
+      "u1",
+      "u2"
+    ],
+    "watch": "all",
+    "minimumRatio": 2,
+    "minimumAgeDays": 30
+  },
+  "items": [
+    {
+      "title": "Northbound",
+      "id": "NB",
+      "manager": "radarr-demo",
+      "ageDays": 90,
+      "activePlayback": false,
+      "watched": {
+        "u1": true,
+        "u2": true
+      },
+      "paths": {
+        "download": "/demo/downloads/NB.mkv",
+        "library": "/demo/library/Northbound/Northbound.mkv"
+      },
+      "files": [
+        {
+          "id": "NB0",
+          "pool": "A",
+          "allocatedGiB": 8,
+          "linkCount": 2,
+          "entries": [
+            "download",
+            "library"
+          ]
+        }
+      ],
+      "jobs": [
+        {
+          "id": "NB1",
+          "client": "rtorrent-demo",
+          "path": "download",
+          "ratio": 3.42
+        }
+      ]
+    },
+    {
+      "title": "Low Tide",
+      "id": "LT",
+      "manager": "radarr-demo",
+      "ageDays": 90,
+      "activePlayback": false,
+      "watched": {
+        "u1": true,
+        "u2": true
+      },
+      "paths": {
+        "download": "/demo/downloads/LT.mkv",
+        "library": "/demo/library/Low Tide/Low Tide.mkv"
+      },
+      "files": [
+        {
+          "id": "LT0",
+          "pool": "A",
+          "allocatedGiB": 18,
+          "linkCount": 2,
+          "entries": [
+            "download",
+            "library"
+          ]
+        }
+      ],
+      "jobs": [
+        {
+          "id": "LT1",
+          "client": "rtorrent-demo",
+          "path": "download",
+          "ratio": 3.1
+        },
+        {
+          "id": "LT2",
+          "client": "rtorrent-demo",
+          "path": "download",
+          "ratio": 0.4
+        }
+      ]
+    },
+    {
+      "title": "Glass Harbor",
+      "id": "GH",
+      "manager": "radarr-demo",
+      "ageDays": 30,
+      "activePlayback": false,
+      "watched": {
+        "u1": true,
+        "u2": true
+      },
+      "paths": {
+        "download": "/demo/downloads/GH.mkv",
+        "library": "/demo/library/Glass Harbor/Glass Harbor.mkv"
+      },
+      "files": [
+        {
+          "id": "GH0",
+          "pool": "A",
+          "allocatedGiB": 6,
+          "linkCount": 1,
+          "entries": [
+            "download"
+          ]
+        },
+        {
+          "id": "GH1",
+          "pool": "A",
+          "allocatedGiB": 6,
+          "linkCount": 1,
+          "entries": [
+            "library"
+          ]
+        }
+      ],
+      "jobs": [
+        {
+          "id": "GH1",
+          "client": "rtorrent-demo",
+          "path": "download",
+          "ratio": 2
+        }
+      ]
+    },
+    {
+      "title": "Signal Hill",
+      "id": "SH",
+      "manager": "radarr-demo",
+      "ageDays": 90,
+      "activePlayback": false,
+      "watched": {
+        "u1": true,
+        "u2": null
+      },
+      "paths": {
+        "download": "/demo/downloads/SH.mkv",
+        "library": "/demo/library/Signal Hill/Signal Hill.mkv"
+      },
+      "files": [
+        {
+          "id": "SH0",
+          "pool": "A",
+          "allocatedGiB": 12,
+          "linkCount": 2,
+          "entries": [
+            "download",
+            "library"
+          ]
+        }
+      ],
+      "jobs": [
+        {
+          "id": "SH1",
+          "client": "rtorrent-demo",
+          "path": "download",
+          "ratio": 4
+        }
+      ]
+    },
+    {
+      "title": "Last Ferry",
+      "id": "LF",
+      "manager": "radarr-demo",
+      "ageDays": 90,
+      "activePlayback": false,
+      "watched": {
+        "u1": true,
+        "u2": true
+      },
+      "paths": {
+        "download": "/demo/downloads/LF.mkv",
+        "library": "/demo/library/Last Ferry/Last Ferry.mkv"
+      },
+      "files": [
+        {
+          "id": "LF0",
+          "pool": "A",
+          "allocatedGiB": 10,
+          "linkCount": 3,
+          "entries": [
+            "download",
+            "library"
+          ]
+        }
+      ],
+      "jobs": [
+        {
+          "id": "LF1",
+          "client": "rtorrent-demo",
+          "path": "download",
+          "ratio": 1.5
+        }
+      ]
+    },
+    {
+      "title": "Dawn Patrol",
+      "id": "DP",
+      "manager": "radarr-demo",
+      "ageDays": 90,
+      "activePlayback": true,
+      "watched": {
+        "u1": true,
+        "u2": false
+      },
+      "paths": {
+        "download": "/demo/downloads/DP.mkv",
+        "library": "/demo/library/Dawn Patrol/Dawn Patrol.mkv"
+      },
+      "files": [
+        {
+          "id": "DP0",
+          "pool": "A",
+          "allocatedGiB": 5,
+          "linkCount": 2,
+          "entries": [
+            "download",
+            "library"
+          ]
+        }
+      ],
+      "jobs": [
+        {
+          "id": "DP1",
+          "client": "rtorrent-demo",
+          "path": "download",
+          "ratio": 3
+        }
+      ]
+    }
+  ]
+}

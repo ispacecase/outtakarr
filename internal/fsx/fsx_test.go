@@ -287,3 +287,13 @@ func TestSwapRace(t *testing.T) { // someone keeps swapping the file and its fol
 	}
 	t.Log("deletes won during the race:", n)
 }
+
+func TestUnapprovedRoot(t *testing.T) {
+	x := newLab(t)
+	a := x.write("media/lib/A/a.mkv", "hello")
+	s := x.stat(a)
+	x.rs[0].Ident = ""
+	_, err := x.l.Discard(bg, Discard{Op: "u", Path: a, Want: s.ID})
+	x.want(err, ErrRoot)
+	x.body(a, "hello")
+}

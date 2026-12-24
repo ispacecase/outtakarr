@@ -680,3 +680,25 @@ func (a *arr) Replace(ctx context.Context, t model.Title, units []string, profil
 	}
 	return a.command(ctx, a.f.search, m)
 }
+
+func (a *arr) Queue(ctx context.Context) ([]model.QueueItem, error) {
+	var s model.Snapshot
+	err := a.queue(ctx, &s)
+	return s.Queue, err
+}
+
+func (a *arr) Unexclude(ctx context.Context, t model.Title) error {
+	k, v, _ := a.exclusion(t)
+	var xs []map[string]any
+	if err := a.get(ctx, a.p("%s", a.f.exclude), nil, &xs); err != nil {
+		return err
+	}
+	for _, x := range xs {
+		f, _ := x[k].(float64)
+		s, _ := x[k].(string)
+		if f != 0 && f == float64(toInt(v)) || s != "" && s == fmt.Sprint(v) {
+			return a.send(ctx, "DELETE", a.p("%s/%v", a.f.exclude, x["id"]), nil, nil, nil)
+		}
+	}
+	return nil
+}

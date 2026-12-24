@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -83,7 +85,7 @@ func openRoot(r Root) (int, error) {
 	if err != nil {
 		return -1, fmt.Errorf("%w (%v)", ErrRoot, err)
 	}
-	if id, err := rootIdent(fd); err != nil || (r.Ident != "" && id != r.Ident) {
+	if id, err := rootIdent(fd); err != nil || r.Ident == "" || id != r.Ident { // never approved counts as wrong
 		unix.Close(fd)
 		return -1, ErrRoot
 	}
@@ -219,8 +221,10 @@ func (l *Local) Info(ctx context.Context) ([]RootInfo, error) {
 		unix.Close(fd)
 		i.Pool, i.FSType, i.Fuzzy = pool(ms, clean(r.Path), uint64(s.Dev))
 		i.Free, i.Total = int64(f.Bavail)*int64(f.Bsize), int64(f.Blocks-f.Bfree+f.Bavail)*int64(f.Bsize)
-		i.OK = r.Ident == "" || r.Ident == i.Now
-		if !i.OK {
+		i.OK = r.Ident != "" && r.Ident == i.Now
+		if r.Ident == "" {
+			i.Problem = "You have not approved this folder yet."
+		} else if !i.OK {
 			i.Problem = "This is not the folder you approved. The disk may not be mounted."
 		}
 		out = append(out, i)
@@ -419,7 +423,24 @@ func rename(ofd int, on string, nfd int, nn string) error {
 			}
 			return fmt.Errorf("this disk cannot move files safely: %w", e)
 		}
-		return unix.Unlinkat(ofd, on, 0)
+		// Take the old name away under a random name first, so what gets removed is certainly the linked file.
+		var r [8]byte
+		rand.Read(r[:])
+		tmp := ".reclaimarr-" + hex.EncodeToString(r[:])
+		if e := unix.Renameat(ofd, on, ofd, tmp); e != nil {
+			return Unsure{e}
+		}
+		a, e1 := statAt(ofd, tmp)
+		b, e2 := statAt(nfd, nn)
+		if e1 != nil || e2 != nil || a.Ino != b.Ino || a.Dev != b.Dev {
+			unix.Linkat(ofd, tmp, ofd, on, 0) // never overwrites
+			if s, e := statAt(ofd, on); e == nil && s.Ino == a.Ino {
+				unix.Unlinkat(ofd, tmp, 0)
+			}
+			unix.Unlinkat(nfd, nn, 0)
+			return ErrChanged
+		}
+		return unix.Unlinkat(ofd, tmp, 0)
 	}
 	return err
 }

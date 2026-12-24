@@ -61,11 +61,15 @@ type Manager interface {
 	Raw(ctx context.Context, id string) ([]byte, error)  // everything needed to add it back
 	PutBack(ctx context.Context, raw []byte) (string, error)
 	Replace(ctx context.Context, t model.Title, units []string, profile int) error
+	Unexclude(ctx context.Context, t model.Title) error
+	Queue(ctx context.Context) ([]model.QueueItem, error)
 }
 
 type Player interface {
 	Streams(ctx context.Context) ([]model.Stream, error)
 	Refresh(ctx context.Context, paths []string) error
+	// Recheck reads a few items again for every viewer: watched, progress and favorites, right now.
+	Recheck(ctx context.Context, ids []string) ([]model.Item, error)
 }
 
 var (

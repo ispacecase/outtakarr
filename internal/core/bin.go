@@ -1,0 +1,303 @@
+package core
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"strings"
+
+	"github.com/ispacecase/reclaimarr/internal/adapter"
+	"github.com/ispacecase/reclaimarr/internal/fsx"
+	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/reclaimarr/internal/store"
+)
+
+func (e *Engine) Bin() []BinItem { b, _ := store.All[BinItem](e.DB, "bin"); return b }
+
+func sealSteps(p *Plan) {
+	for i := range p.Steps {
+		p.Steps[i].ID = fmt.Sprintf("s%03d", i+1)
+	}
+	b, _ := json.Marshal([]any{p.Steps, p.Blocks})
+	h := sha256.Sum256(b)
+	p.Digest = hex.EncodeToString(h[:])
+}
+
+func newPlan(kind string, c Choice) *Plan {
+	return &Plan{Kind: kind, Choice: c, Steps: []Step{}, Blocks: []Block{}, Auto: []Block{}, Stays: []Survivor{}, Returns: []string{}, Warn: []string{}, Pools: []PoolSum{}, Titles: []string{}, Locks: []string{}}
+}
+
+// binPlan previews restoring or emptying. For a restore, Jobs "remove" means also put the downloads back,
+// and Manager "remove" means also give the manager its title and watching back.
+func (e *Engine) binPlan(ctx context.Context, kind string, c Choice) (*Plan, error) {
+	p := newPlan(kind, c)
+	e.look(ctx)
+	w := &World{Roots: e.oldRoots()}
+	all := map[string]BinItem{}
+	for _, b := range e.Bin() {
+		all[b.ID] = b
+	}
+	sums := map[string]*PoolSum{}
+	ops := map[string]bool{}
+	going := map[string]map[string]bool{}
+	for _, id := range c.Rows {
+		b, ok := all[id]
+		if !ok {
+			p.Blocks = append(p.Blocks, Block{Code: "gone", Text: "One of these is no longer in the recycle bin."})
+			continue
+		}
+		p.Titles = append(p.Titles, b.Title)
+		ops[b.Op] = true
+		p.Locks = append(p.Locks, "b:"+b.ID)
+		f := e.FS(b.Host)
+		if f == nil {
+			p.Blocks = append(p.Blocks, Block{Code: "stale", Title: b.Title, Text: "The machine holding it is not connected."})
+			continue
+		}
+		ss, err := f.Stat(ctx, []string{b.Bin, b.Path})
+		switch {
+		case err != nil:
+			p.Blocks = append(p.Blocks, Block{Code: "stale", Title: b.Title, Text: "The machine holding it is not answering."})
+			continue
+		case ss[0].Err != "":
+			p.Blocks = append(p.Blocks, Block{Code: "folder", Title: b.Title, Text: b.Shown + ": " + ss[0].Err})
+			continue
+		case !ss[0].Exists:
+			p.Blocks = append(p.Blocks, Block{Code: "lost", Title: b.Title, Text: b.Shown + " is not in the recycle bin folder any more. Someone removed it by hand, and it cannot be restored."})
+			continue
+		case ss[0].ID != b.Want:
+			p.Blocks = append(p.Blocks, Block{Code: "changed", Title: b.Title, Text: b.Shown + " was changed while it was in the recycle bin."})
+			continue
+		}
+		pool := b.Host + "/?"
+		fuzzy := ss[0].Shared
+		if r := rootFor(w, b.Host, b.Path); r != nil {
+			pool, fuzzy = b.Host+"/"+r.Pool, fuzzy || r.Fuzzy
+		}
+		s := Step{Host: b.Host, Path: b.Path, Bin: b.Bin, Want: b.Want, Shown: b.Shown, Name: b.Title, Target: b.ID, Alloc: b.Alloc}
+		if kind == "restore" {
+			s.Kind, s.Text = "restore", "Put "+b.Shown+" back"
+			if b.Hold {
+				p.Blocks = append(p.Blocks, Block{Code: "hold", Title: b.Title, Text: b.Shown + " is a safety copy of a file whose place is in use.", Fix: "Remove the file in its place first."})
+			} else if ss[1].Exists {
+				p.Blocks = append(p.Blocks, Block{Code: "occupied", Title: b.Title, Text: "Something else is already at " + b.Shown + ". It will not be overwritten.", Fix: "Move that file away first."})
+			}
+		} else {
+			s.Kind, s.Text, s.NoUndo = "purge", "Delete "+b.Shown+" for good", true
+			s.Nlink = ss[0].Nlink
+			k := fmt.Sprintf("%s|%d|%d", b.Host, b.Want.Dev, b.Want.Ino)
+			if going[k] == nil {
+				going[k] = map[string]bool{}
+			}
+			going[k][b.ID] = true
+			if sums[pool] == nil {
+				sums[pool] = &PoolSum{Pool: pool, Name: e.Lib().poolName(pool)}
+			}
+			if uint64(len(going[k])) == ss[0].Nlink { // the last name it has
+				if fuzzy {
+					sums[pool].Unsure += ss[0].Alloc
+				} else {
+					sums[pool].Now += ss[0].Alloc
+				}
+			}
+			if len(going[k]) == 1 {
+				sums[pool].Logical += b.Want.Size
+			}
+		}
+		p.Steps = append(p.Steps, s)
+	}
+	for _, k := range sortedKeys(sums) {
+		p.Pools = append(p.Pools, *sums[k])
+	}
+	p.Titles = model.Uniq(p.Titles)
+	if kind == "restore" {
+		for _, id := range sortedKeys(ops) {
+			op, err := e.Op(id)
+			if err != nil {
+				continue
+			}
+			for _, s := range op.Steps {
+				if s.State != "done" {
+					continue
+				}
+				src := e.name(s.Conn)
+				key := op.ID + "|" + s.Conn + "|" + s.Target
+				switch {
+				case s.Kind == "remove" && c.Jobs == "remove":
+					var v savedJob
+					_, can := e.Adapter(s.Conn).(adapter.Rejoin)
+					if can && e.DB.Get("savedjob", op.ID+"|"+s.ID, &v) == nil {
+						p.Steps = append(p.Steps, Step{Kind: "rejoin", Conn: s.Conn, Target: s.Target, Name: s.Name, Dest: op.ID + "|" + s.ID, Soft: true, Text: "Add “" + s.Name + "” back to " + src})
+					} else {
+						p.Warn = append(p.Warn, "“"+s.Name+"” cannot be put back into "+src+" automatically. Add its torrent again by hand; the files will be there.")
+					}
+				case s.Kind == "unmonitor" && c.Manager == "remove":
+					forgot := false
+					for _, x := range op.Steps {
+						forgot = forgot || x.Kind == "forget" && x.State == "done" && x.Conn == s.Conn && x.Target == s.Target
+						if x.Kind == "exclude" && x.State == "done" && x.Conn == s.Conn && x.Target == s.Target {
+							p.Steps = append(p.Steps, Step{Kind: "unexclude", Conn: s.Conn, Target: s.Target, Name: s.Name, IDs: s.IDs, Year: s.Year, MKind: s.MKind, Soft: true, Text: "Allow " + s.Name + " in " + src + " again"})
+						}
+					}
+					if forgot {
+						p.Steps = append(p.Steps, Step{Kind: "readd", Conn: s.Conn, Name: s.Name, Dest: key, Soft: true, Text: "Add " + s.Name + " back to " + src + " with its old settings"})
+					} else if s.Was == nil || *s.Was {
+						p.Steps = append(p.Steps, Step{Kind: "monitor", Conn: s.Conn, Target: s.Target, Name: s.Name, Units: s.Units, IDs: s.IDs, Soft: true, Text: "Have " + src + " watch for " + s.Name + " again"})
+					}
+					if !forgot {
+						p.Steps = append(p.Steps, Step{Kind: "rescan", Conn: s.Conn, Target: s.Target, Name: s.Name, Soft: true, Text: "Have " + src + " look for the restored files"})
+					}
+				case s.Kind == "refresh":
+					p.Steps = append(p.Steps, Step{Kind: "refresh", Conn: s.Conn, Paths: s.Paths, Soft: true, Text: "Refresh just this part of " + src})
+				}
+			}
+		}
+	}
+	sealSteps(p)
+	return p, nil
+}
+
+func (e *Engine) name(conn string) string {
+	if c, ok := e.Conn(conn); ok {
+		return c.Name
+	}
+	return "a connection that was removed"
+}
+
+func (e *Engine) PreviewBin(ctx context.Context, user, kind string, c Choice) (*Plan, error) {
+	if kind != "restore" && kind != "empty" {
+		return nil, errors.New("unknown action")
+	}
+	if len(c.Rows) == 0 {
+		return nil, errors.New("nothing is selected")
+	}
+	p, err := e.binPlan(ctx, kind, c)
+	if err != nil {
+		return nil, err
+	}
+	return e.freeze(user, p)
+}
+
+// Expire removes what has waited in the bin for as long as the owner chose.
+func (e *Engine) Expire(ctx context.Context) {
+	if e.Settings().Automatic.Stop {
+		return
+	}
+	var due []string
+	for _, b := range e.Bin() {
+		if b.State == "here" && e.Clock().After(b.Expires) {
+			due = append(due, b.ID)
+		}
+	}
+	if len(due) == 0 {
+		return
+	}
+	for _, id := range due { // one by one, so one stuck file does not hold up the rest
+		p, err := e.PreviewBin(ctx, "the recycle bin", "empty", Choice{Rows: []string{id}})
+		if err == nil && len(p.Blocks) == 0 {
+			_, err = e.Run(ctx, "the recycle bin", p.ID)
+		}
+		if err != nil {
+			log.Printf("recycle bin: %v", err)
+		}
+	}
+}
+
+// joinPlan previews turning two identical copies into one shared file. Both paths are named exactly.
+func (e *Engine) joinPlan(ctx context.Context, keep, other string) (*Plan, error) {
+	l := e.fresh(ctx, nil)
+	p := newPlan("join", Choice{Rows: []string{keep, other}})
+	a, b := l.Paths[keep], l.Paths[other]
+	if a == nil || b == nil || a.E == nil || b.E == nil {
+		return nil, errors.New("both files must be ones Reclaimarr can see")
+	}
+	if a == b || a.Obj == b.Obj {
+		return nil, errors.New("these are already one shared file")
+	}
+	f := e.FS(a.Host)
+	if a.Host != b.Host || a.Obj.Pool != b.Obj.Pool || f == nil {
+		return nil, errors.New("only files on the same disk can be shared")
+	}
+	ss, err := f.Stat(ctx, []string{a.Path, b.Path})
+	if err != nil || !ss[0].Exists || !ss[1].Exists {
+		return nil, errors.New("one of the files cannot be read")
+	}
+	same, err := f.Same(ctx, fsx.Pair{Keep: a.Path, Other: b.Path, KeepI: ss[0].ID, OthI: ss[1].ID})
+	if err != nil {
+		return nil, err
+	}
+	if !same {
+		p.Blocks = append(p.Blocks, Block{Code: "differ", Text: "The two files have the same size but different contents. They are not copies."})
+	}
+	for _, x := range []*Path{a, b} {
+		for _, r := range x.Obj.Paths {
+			for _, j := range r.Jobs {
+				if j.Busy || !j.Complete {
+					p.Blocks = append(p.Blocks, Block{Code: "busy", Text: "“" + j.Name + "” is still changing one of them."})
+				}
+			}
+		}
+		for _, r := range e.oldRoots() {
+			if r.Host == x.Host && model.Under(x.Path, r.Path) {
+				if r.LookOnly || !r.OK {
+					p.Blocks = append(p.Blocks, Block{Code: "folder", Text: l.Show(x) + " is in a folder that cannot be changed."})
+				}
+				for _, d := range r.Protected {
+					if model.Under(x.Path, model.Clean(r.Path+"/"+d)) {
+						p.Blocks = append(p.Blocks, Block{Code: "folder", Text: l.Show(x) + " is in a protected folder."})
+					}
+				}
+			}
+		}
+	}
+	name := base(b.Path)
+	if len(b.Obj.Ts) > 0 {
+		name = b.Obj.Ts[0].Name
+	}
+	p.Titles = []string{name}
+	k := ss[0].ID
+	p.Steps = []Step{{Kind: "join", Host: b.Host, Path: b.Path, Dest: a.Path, Want: ss[1].ID, IDs: map[string]string{"keep": fmt.Sprintf("%d:%d:%d:%d", k.Dev, k.Ino, k.Size, k.Mtime)}, Shown: l.Show(b), Name: name, Alloc: ss[1].Alloc,
+		Text: "Make " + l.Show(b) + " a second name for the same data as " + l.Show(a)}}
+	later := ss[1].Alloc
+	if ss[1].Nlink > 1 {
+		later = 0
+		p.Warn = append(p.Warn, "The replaced copy has other names too, so no space comes back until those are joined as well.")
+	}
+	p.Pools = []PoolSum{{Pool: a.Obj.Pool, Name: l.poolName(a.Obj.Pool), Later: later, Logical: ss[1].ID.Size}}
+	p.Warn = append(p.Warn, "Every byte was compared and matches. The old copy waits in the recycle bin, so the space comes back when that is emptied.", "From then on the two paths are one file: editing one changes both, and they share one owner, one set of permissions and one date.")
+	p.Locks = []string{"o:" + a.Obj.Key, "o:" + b.Obj.Key}
+	for _, x := range p.Locks {
+		if e.locks()[x] != "" {
+			p.Blocks = append(p.Blocks, Block{Code: "locked", Text: "Another cleanup is working on one of these."})
+		}
+	}
+	sealSteps(p)
+	return p, nil
+}
+
+func (e *Engine) PreviewJoin(ctx context.Context, user, keep, other string) (*Plan, error) {
+	p, err := e.joinPlan(ctx, keep, other)
+	if err != nil {
+		return nil, err
+	}
+	return e.freeze(user, p)
+}
+
+func (e *Engine) replacePlan(ctx context.Context, c Choice) (*Plan, error) {
+	return nil, errors.New("not available")
+}
+
+type HostConf struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	URL    string `json:"url"`
+	Secret string `json:"secret"`
+}
+
+func (h HostConf) open(db *store.DB) (fsx.FS, error) { return nil, errors.New("no helper support yet") }
+
+var _ = strings.TrimSpace

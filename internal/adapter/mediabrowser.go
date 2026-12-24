@@ -104,7 +104,7 @@ func provider(in map[string]string) map[string]string {
 	return out
 }
 
-func (m *mb) items(ctx context.Context, user, types string) ([]mbItem, error) {
+func (m *mb) items(ctx context.Context, user, types string, ids ...string) ([]mbItem, error) {
 	var all []mbItem
 	for {
 		var r struct {
@@ -112,6 +112,9 @@ func (m *mb) items(ctx context.Context, user, types string) ([]mbItem, error) {
 			TotalRecordCount int
 		}
 		q := url.Values{"userId": {user}, "Recursive": {"true"}, "IncludeItemTypes": {types}, "EnableUserData": {"true"}, "Fields": {"Path,ProviderIds,MediaSources,DateCreated,UserDataLastPlayedDate,UserDataPlayCount,ProductionYear"}, "StartIndex": {strconv.Itoa(len(all))}, "Limit": {"500"}, "SortBy": {"DateCreated,SortName"}, "EnableTotalRecordCount": {"true"}, "IsMissing": {"false"}}
+		if len(ids) > 0 {
+			q.Set("Ids", strings.Join(ids, ","))
+		}
 		p := "/Items"
 		if m.emby {
 			p = "/Users/" + user + "/Items"
@@ -135,17 +138,36 @@ func (m *mb) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snapshot, 
 	if s.Sections, err = m.sections(ctx); err != nil {
 		return nil, err
 	}
+	return s, m.read(ctx, s, nil)
+}
+
+func (m *mb) Recheck(ctx context.Context, ids []string) ([]model.Item, error) {
+	s := &model.Snapshot{}
+	for len(ids) > 0 { // long addresses are refused, so ask in parts
+		n := min(len(ids), 50)
+		if err := m.read(ctx, s, ids[:n]); err != nil {
+			return nil, err
+		}
+		ids = ids[n:]
+	}
+	return s.Items, nil
+}
+
+func (m *mb) read(ctx context.Context, s *model.Snapshot, only []string) error {
 	var us []struct{ Id, Name string }
 	if err := m.get(ctx, "/Users", nil, &us); err != nil {
-		return nil, err
+		return err
 	}
 	byID := map[string]*model.Item{}
 	var order []string
 	var mu sync.Mutex
 	for _, u := range us {
+		if only != nil {
+			break
+		}
 		s.Users = append(s.Users, model.User{Conn: m.c.ID, ID: u.Id, Name: u.Name})
 	}
-	err = each(ctx, len(us), 3, func(i int) error {
+	err := each(ctx, len(us), 3, func(i int) error {
 		uid := us[i].Id
 		// favourites and ids of the parents, so a favourite show protects its episodes
 		ps, err := m.items(ctx, uid, "Series,Season,MusicAlbum,MusicArtist")
@@ -157,7 +179,7 @@ func (m *mb) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snapshot, 
 			fav[p.Id] = p.UserData != nil && p.UserData.IsFavorite
 			ids[p.Id] = provider(p.ProviderIds)
 		}
-		is, err := m.items(ctx, uid, "Movie,Episode,Audio,AudioBook,Book,MusicVideo,Video")
+		is, err := m.items(ctx, uid, "Movie,Episode,Audio,AudioBook,Book,MusicVideo,Video", only...)
 		if err != nil {
 			return err
 		}
@@ -219,12 +241,12 @@ func (m *mb) Fetch(ctx context.Context, prev *model.Snapshot) (*model.Snapshot, 
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for _, id := range order {
 		s.Items = append(s.Items, *byID[id])
 	}
-	return s, nil
+	return nil
 }
 
 func stdRes(h int) int {

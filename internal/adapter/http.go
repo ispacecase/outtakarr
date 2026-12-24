@@ -205,10 +205,11 @@ func brief(b []byte) string {
 	if strings.HasPrefix(s, "<") {
 		return ""
 	}
-	if len(s) > 200 {
-		s = s[:200] + "…"
+	r := []rune(Redact(s)) // redact first: cutting a key in half would hide it from the redactor
+	if len(r) > 200 {
+		return string(r[:200]) + "…"
 	}
-	return Redact(s)
+	return string(r)
 }
 
 // get reads JSON into out.
