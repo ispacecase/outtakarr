@@ -1,6 +1,4 @@
-<img src="brand/reclaimarr-logo.svg" width="88" alt="">
-
-# Reclaimarr
+<img src="brand/reclaimarr-banner.jpg" width="100%" alt="Reclaimarr. Delete it once. It's gone everywhere.">
 
 **See what fills your drives, and safely get the space back.**
 
