@@ -1,3 +1,5 @@
+<img src="web/icon.svg" width="88" alt="">
+
 # Reclaimarr
 
 **See what fills your drives, and safely get the space back.**
