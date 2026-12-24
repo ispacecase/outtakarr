@@ -26,10 +26,10 @@ export class Problem extends Error { constructor(code, text, data) { super(text)
 export async function api(path, body) {
   let r;
   try {
-    r = await fetch('api/' + path, body === undefined ? { headers: { 'X-Reclaimarr': '1' } } : { method: 'POST', headers: { 'X-Reclaimarr': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  } catch { throw new Problem(0, 'Reclaimarr is not answering. Check that it is still running.'); }
+    r = await fetch('api/' + path, body === undefined ? { headers: { 'X-Outtakarr': '1' } } : { method: 'POST', headers: { 'X-Outtakarr': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  } catch { throw new Problem(0, 'Outtakarr is not answering. Check that it is still running.'); }
   let j = null;
-  try { j = await r.json(); } catch { throw new Problem(r.status, 'Reclaimarr gave an answer this page could not read.'); }
+  try { j = await r.json(); } catch { throw new Problem(r.status, 'Outtakarr gave an answer this page could not read.'); }
   if (!r.ok) {
     if (r.status === 401 && path !== 'login') dispatchEvent(new Event('signedout'));
     throw new Problem(r.status, up(j.error || 'That did not work'), j.data);
@@ -97,4 +97,4 @@ export function sheet(title, sub, art) {
   document.body.append(d); d.showModal();
   return { d, head, body, close: () => d.close() };
 }
-export const saved = { get(k, d) { try { return JSON.parse(localStorage.getItem('rcl.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('rcl.' + k, JSON.stringify(v)); } catch { /* private window */ } } };
+export const saved = { get(k, d) { try { return JSON.parse(localStorage.getItem('ott.' + k) ?? localStorage.getItem('rcl.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('ott.' + k, JSON.stringify(v)); } catch { /* private window */ } } };

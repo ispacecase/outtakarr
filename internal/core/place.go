@@ -9,8 +9,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/ispacecase/reclaimarr/internal/fsx"
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/fsx"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 // Place is a folder the connected programs talk about, so the owner can say yes to it instead of typing it.

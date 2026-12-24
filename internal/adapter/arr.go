@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 // The managers share one ancestry. What differs is written down here, per program.

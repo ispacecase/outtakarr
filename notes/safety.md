@@ -50,7 +50,7 @@ Compare sizes, then verify full content equality and recheck stable identities f
 - Never infer that something was watched, met a tracker rule, belongs to someone or will free space when the evidence is missing. Unknown stays unknown.
 - Never choose something to delete by matching its title.
 - If a source fails or suddenly returns nothing, keep the last good information and block unsafe steps. An empty answer is not proof that something is gone.
-- A download removed outside Reclaimarr never causes a library file to be deleted. Show the mismatch instead.
+- A download removed outside Outtakarr never causes a library file to be deleted. Show the mismatch instead.
 - What the preview shows is exactly what runs.
 - Time since completion is not seeding time, and local ratio is not tracker credit.
 

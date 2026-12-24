@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 // Fields lists what can be shown, sorted and filtered, with its type.

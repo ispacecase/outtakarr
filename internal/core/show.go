@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/adapter"
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/adapter"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 // Spine is one title on the shelf (or several that can only leave together), as thick as the space it takes.

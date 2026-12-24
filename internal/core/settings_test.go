@@ -3,7 +3,7 @@ package core
 import (
 	"testing"
 
-	"github.com/ispacecase/reclaimarr/internal/store"
+	"github.com/ispacecase/outtakarr/internal/store"
 )
 
 // After a restart the saved views are the saved ones, without pieces of the views that come with the program.

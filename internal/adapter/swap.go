@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 // Swapper gets one exact release for something a manager already has, and puts it in the old one's place.

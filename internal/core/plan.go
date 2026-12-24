@@ -6,15 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/ispacecase/reclaimarr/internal/adapter"
+	"github.com/ispacecase/outtakarr/internal/adapter"
 	"path"
 	"slices"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/fsx"
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/fsx"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 // How is what to do with a title. The owner has a usual one, a cleanup starts from that, and any title in it can
@@ -812,16 +812,16 @@ func (x *planner) path(p *Path) {
 	if p.E != nil && p.E.Stuck != "" {
 		fix := "Nothing is started that could not be finished. Solve that and look again."
 		if p.E.Stuck == fsx.ErrNotOurs.Error() {
-			fix = "Run Reclaimarr as the user that owns the media, or give that folder's group the right to write."
+			fix = "Run Outtakarr as the user that owns the media, or give that folder's group the right to write."
 		}
-		x.block("folder", "", name, "Reclaimarr cannot move "+shown+": "+strings.TrimSuffix(p.E.Stuck, ".")+".", fix)
+		x.block("folder", "", name, "Outtakarr cannot move "+shown+": "+strings.TrimSuffix(p.E.Stuck, ".")+".", fix)
 	}
 	if p.E == nil { // no direct access to the disk
 		x.remote(p)
 		return
 	}
 	if r == nil {
-		x.block("folder", "", name, shown+" is not in a folder Reclaimarr may touch.", "Add its folder in Settings.")
+		x.block("folder", "", name, shown+" is not in a folder Outtakarr may touch.", "Add its folder in Settings.")
 	}
 }
 
@@ -830,13 +830,13 @@ func (x *planner) remote(p *Path) {
 	l := x.l
 	shown := l.Show(p)
 	if !x.hows[p.Obj].Forever {
-		x.block("remote", "", base(p.Path), shown+" can only be deleted for good, because Reclaimarr cannot reach that disk itself.", "Choose permanent deletion, or run the helper on that machine to get a recycle bin.")
+		x.block("remote", "", base(p.Path), shown+" can only be deleted for good, because Outtakarr cannot reach that disk itself.", "Choose permanent deletion, or run the helper on that machine to get a recycle bin.")
 		return
 	}
 	switch l.role(p) {
 	case "library":
 		if len(p.Files) == 0 {
-			x.block("remote", "", base(p.Path), "No manager knows "+shown+", and Reclaimarr cannot reach that disk itself.", "Run the helper on that machine.")
+			x.block("remote", "", base(p.Path), "No manager knows "+shown+", and Outtakarr cannot reach that disk itself.", "Run the helper on that machine.")
 		}
 	case "download":
 		if len(p.Jobs) != 1 {
@@ -850,7 +850,7 @@ func (x *planner) remote(p *Path) {
 			}
 		}
 	default:
-		x.block("remote", "", base(p.Path), "One path, "+shown+", is both the download and the library copy, and Reclaimarr cannot reach that disk itself.", "Run the helper on that machine.")
+		x.block("remote", "", base(p.Path), "One path, "+shown+", is both the download and the library copy, and Outtakarr cannot reach that disk itself.", "Run the helper on that machine.")
 	}
 }
 
@@ -883,7 +883,7 @@ func (x *planner) account() {
 		if s == nil {
 			s = &PoolSum{Pool: pool, Name: l.poolName(pool)}
 			if s.Name == "" {
-				s.Name = "a disk Reclaimarr cannot see"
+				s.Name = "a disk Outtakarr cannot see"
 			}
 			sums[pool] = s
 		}
@@ -909,9 +909,9 @@ func (x *planner) account() {
 			x.p.Auto = append(x.p.Auto, Block{"unsure", "", title, "Its link count does not add up.", ""})
 		case n == 0 || n < all:
 		case n < o.Nlink:
-			t := fmt.Sprintf("%s has %s somewhere Reclaimarr cannot see, so nothing comes back until that goes too.", title, count(int(o.Nlink-n), "more name"))
+			t := fmt.Sprintf("%s has %s somewhere Outtakarr cannot see, so nothing comes back until that goes too.", title, count(int(o.Nlink-n), "more name"))
 			x.p.Warn = append(x.p.Warn, t)
-			x.p.Stays = append(x.p.Stays, Survivor{title, "file", fmt.Sprintf("%s in a place Reclaimarr cannot see", count(int(o.Nlink-n), "name"))})
+			x.p.Stays = append(x.p.Stays, Survivor{title, "file", fmt.Sprintf("%s in a place Outtakarr cannot see", count(int(o.Nlink-n), "name"))})
 			x.p.Auto = append(x.p.Auto, Block{"unseen", "", title, t, "Add the folder it is in."})
 		case o.Fuzzy:
 			s.Unsure += o.Alloc
@@ -1159,7 +1159,7 @@ func (x *planner) steps(jobs []*JobN) {
 	}
 	for _, j := range jobs {
 		if j.Src.Snap != nil && j.Src.Snap.ReadOnly {
-			x.block("readonly", "j:"+j.Key(), j.Name, "“"+j.Name+"” comes from "+j.Src.Name+", which only informs. Reclaimarr cannot tell it to do anything.", "Remove the download in the program it belongs to, then bring in a newer list.")
+			x.block("readonly", "j:"+j.Key(), j.Name, "“"+j.Name+"” comes from "+j.Src.Name+", which only informs. Outtakarr cannot tell it to do anything.", "Remove the download in the program it belongs to, then bring in a newer list.")
 			continue
 		}
 		s := Step{Conn: j.Conn, Target: j.ID, Name: j.Name}
@@ -1190,7 +1190,7 @@ func (x *planner) steps(jobs []*JobN) {
 				} else if why := x.crowded(j); why != "" {
 					x.block("unproven", "j:"+j.Key(), j.Name, "Removing “"+j.Name+"” might delete files, because "+j.Src.Snap.Unproven+", and "+why+".", "If you know that server leaves files alone, say so in the settings of "+j.Src.Name+".")
 				} else if !j.FilesKnown || len(s.Paths) < len(j.At) || len(s.Paths) == 0 {
-					x.block("unproven", "j:"+j.Key(), j.Name, "Removing “"+j.Name+"” might delete its files: "+j.Src.Snap.Unproven+".", "Give Reclaimarr access to the folder it is in, and it can hold on to the files while the download is removed.")
+					x.block("unproven", "j:"+j.Key(), j.Name, "Removing “"+j.Name+"” might delete its files: "+j.Src.Snap.Unproven+".", "Give Outtakarr access to the folder it is in, and it can hold on to the files while the download is removed.")
 				}
 			}
 			if s.Data {

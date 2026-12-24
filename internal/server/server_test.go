@@ -9,8 +9,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/ispacecase/reclaimarr/internal/core"
-	"github.com/ispacecase/reclaimarr/internal/demo"
+	"github.com/ispacecase/outtakarr/internal/core"
+	"github.com/ispacecase/outtakarr/internal/demo"
 )
 
 const pass = "made-up-password"
@@ -54,7 +54,7 @@ func open(t *testing.T) *rig {
 func (r *rig) req(as, method, path string, body any) *http.Request {
 	b, _ := json.Marshal(body)
 	q := httptest.NewRequest(method, "http://box.test/api/"+path, strings.NewReader(string(b)))
-	q.Header.Set("X-Reclaimarr", "1")
+	q.Header.Set("X-Outtakarr", "1")
 	if c := r.c[as]; c != nil {
 		q.AddCookie(c)
 	}
@@ -96,7 +96,7 @@ func TestEveryDoorIsGuarded(t *testing.T) {
 		}
 		if m != "GET" { // another site, using the browser's cookie
 			q := r.req("admin", m, p, map[string]any{})
-			q.Header.Del("X-Reclaimarr")
+			q.Header.Del("X-Outtakarr")
 			if w := r.send(q); w.Code != 403 {
 				t.Errorf("%s without our header: %d", k, w.Code)
 			}
@@ -183,7 +183,7 @@ func TestOldPageCannotUndo(t *testing.T) {
 func TestSharedSetupOnlyAddsCare(t *testing.T) {
 	r := open(t)
 	before := r.settings()
-	x := map[string]any{"reclaimarr": 1, "protect": core.Protect{RareSeeders: 9}, "binDays": 0, "seeding": []core.SeedRule{{None: true}, {MinRatio: new(float64)}}, "automatic": []core.AutoRule{{Name: "theirs", Pool: "x"}}}
+	x := map[string]any{"outtakarr": 1, "protect": core.Protect{RareSeeders: 9}, "binDays": 0, "seeding": []core.SeedRule{{None: true}, {MinRatio: new(float64)}}, "automatic": []core.AutoRule{{Name: "theirs", Pool: "x"}}}
 	if w := r.do("admin", "POST", "share", x); w.Code != 200 {
 		t.Fatal(w.Body)
 	}

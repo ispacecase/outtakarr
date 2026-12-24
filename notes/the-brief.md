@@ -1,4 +1,4 @@
-# Reclaimarr
+# Outtakarr
 
 > This is what Cody asked for, kept as it was written. The front page is now for people who use the app.
 
@@ -8,7 +8,7 @@ A self-hosted app for deciding which media to keep, which downloads can stop see
 
 Someone with a seedbox removes a torrent and its data. The file in the Plex library survives, because it is another hardlink to the same data, so no space comes back. The manager (Radarr, in the case that started this) still lists the movie and may download it again. The same thing happens with shows, music and books, whichever apps they use. Nothing shows them how those pieces connect.
 
-Reclaimarr should let them sort by what has been watched, how well it has seeded, how old it is and how much room it takes, then choose exactly what disappears and see the true result before anything happens.
+Outtakarr should let them sort by what has been watched, how well it has seeded, how old it is and how much room it takes, then choose exactly what disappears and see the true result before anything happens.
 
 ## What using it is like
 

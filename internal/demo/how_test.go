@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ispacecase/reclaimarr/internal/core"
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/core"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 // one gives a single title in a batch its own choices.

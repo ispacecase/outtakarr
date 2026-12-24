@@ -17,9 +17,9 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/ispacecase/reclaimarr/internal/core"
-	"github.com/ispacecase/reclaimarr/internal/server"
-	"github.com/ispacecase/reclaimarr/internal/store"
+	"github.com/ispacecase/outtakarr/internal/core"
+	"github.com/ispacecase/outtakarr/internal/server"
+	"github.com/ispacecase/outtakarr/internal/store"
 )
 
 // open finds the address to listen on. The first time, if 8787 is taken, the next free number is used and
@@ -63,7 +63,7 @@ func serve(args []string) error {
 	}
 	mine, _ := os.UserHomeDir()
 	e.Seek = append([]string{mine}, core.Usual...)
-	if d := os.Getenv("RECLAIMARR_SEEK"); d != "" { // for testing on a machine with real media
+	if d := env("SEEK"); d != "" { // for testing on a machine with real media
 		e.Seek = filepath.SplitList(d)
 	}
 	ctx, end := context.WithCancel(context.Background())
@@ -75,7 +75,7 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
-	s := &server.Server{E: e, Web: page(), Base: h.Base, Version: version, Used: func() { os.Remove(h.at("setup-code")) }}
+	s := &server.Server{E: e, Web: page(), Base: h.Base, Version: version, Was: isLink(share(oldName)), Used: func() { os.Remove(h.at("setup-code")) }}
 	if us, err := store.All[server.User](db, "user"); err == nil && len(us) == 0 {
 		if s.Code, err = h.newCode(); err != nil {
 			return err
@@ -85,6 +85,7 @@ func serve(args []string) error {
 		os.Remove(h.at("setup-code"))
 	}
 	go e.Live(ctx)
+	os.Remove(h.at(unproven))
 	log.Printf("version %s is at %s", version, h.url())
 	return listen(l, s.Handler())
 }
@@ -116,7 +117,7 @@ func start(args []string) error {
 		if quiet {
 			return nil
 		}
-		fmt.Println("Reclaimarr is already running. Use “reclaimarr restart” if you changed something.")
+		fmt.Println("Outtakarr is already running. Use “outtakarr restart” if you changed something.")
 		return h.tell()
 	}
 	if quiet {
@@ -130,7 +131,7 @@ func start(args []string) error {
 		h.unstay() // or it would be tried again every minute
 		return err
 	}
-	fmt.Println("Reclaimarr is running.", after)
+	fmt.Println("Outtakarr is running.", after)
 	return h.tell()
 }
 
@@ -220,7 +221,7 @@ func stop(args []string) error {
 	if err := h.halt(); err != nil {
 		return err
 	}
-	fmt.Println("Reclaimarr is stopped, and stays stopped until you start it.")
+	fmt.Println("Outtakarr is stopped, and stays stopped until you start it.")
 	return nil
 }
 
@@ -258,10 +259,10 @@ func status(args []string) error {
 		return err
 	}
 	if h.pid() == 0 {
-		fmt.Println("Reclaimarr is not running. Start it with “reclaimarr start”.")
+		fmt.Println("Outtakarr is not running. Start it with “outtakarr start”.")
 		return nil
 	}
-	fmt.Println("Reclaimarr", version, "is running.")
+	fmt.Println("Outtakarr", version, "is running.")
 	return h.tell()
 }
 
@@ -306,7 +307,7 @@ func password(args []string) error {
 // Staying up needs one line in the user's own crontab. It is looked at every minute, so it covers both a machine
 // that restarted and a program that crashed. Where there is no cron, the user's own systemd does the same.
 func (h *home) mark() string {
-	return "# reclaimarr" + h.role + ": keep running " + strings.ReplaceAll(h.dir, "%", `\%`)
+	return "# outtakarr" + h.role + ": keep running " + strings.ReplaceAll(h.dir, "%", `\%`)
 }
 
 // oneLine refuses names that would not stay on one line there: a line break in a folder's name would start a line
@@ -338,7 +339,7 @@ func (h *home) line() string {
 
 func (h *home) unit() (string, string) {
 	d, _ := os.UserConfigDir()
-	return "reclaimarr" + h.role + ".service", filepath.Join(d, "systemd", "user", "reclaimarr"+h.role+".service")
+	return "outtakarr" + h.role + ".service", filepath.Join(d, "systemd", "user", "outtakarr"+h.role+".service")
 }
 
 func cron() ([]string, error) {
@@ -389,7 +390,7 @@ func (h *home) stay() string {
 		esc := func(s string) string {
 			return strings.NewReplacer("%", "%%", `\`, `\\`, `"`, `\"`, "$", "$$").Replace(s)
 		}
-		text := fmt.Sprintf("[Unit]\nDescription=Reclaimarr\n\n[Service]\nExecStart=\"%s\" serve --data \"%s\"\nRestart=on-failure\nRestartSec=30\nStandardOutput=append:%s\nStandardError=append:%s\n\n[Install]\nWantedBy=default.target\n", esc(me), esc(h.dir), esc(h.at("log")), esc(h.at("log")))
+		text := fmt.Sprintf("[Unit]\nDescription=Outtakarr\n\n[Service]\nExecStart=\"%s\" serve --data \"%s\"\nRestart=on-failure\nRestartSec=30\nStandardOutput=append:%s\nStandardError=append:%s\n\n[Install]\nWantedBy=default.target\n", esc(me), esc(h.dir), esc(h.at("log")), esc(h.at("log")))
 		os.MkdirAll(filepath.Dir(p), 0o755)
 		if os.WriteFile(p, []byte(text), 0o644) == nil && exec.Command("systemctl", "--user", "daemon-reload").Run() == nil && exec.Command("systemctl", "--user", "enable", name).Run() == nil {
 			if exec.Command("loginctl", "enable-linger").Run() == nil {
@@ -398,7 +399,7 @@ func (h *home) stay() string {
 			return "After a restart it starts when you next sign in to this machine."
 		}
 	}
-	return "This machine offers no way to start it after a restart, so run “reclaimarr start” again then."
+	return "This machine offers no way to start it after a restart, so run “outtakarr start” again then."
 }
 
 // cronAlive looks for a running cron, since some machines have the command but nothing that reads it.

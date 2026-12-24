@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/adapter"
-	"github.com/ispacecase/reclaimarr/internal/fsx"
-	"github.com/ispacecase/reclaimarr/internal/model"
-	"github.com/ispacecase/reclaimarr/internal/store"
+	"github.com/ispacecase/outtakarr/internal/adapter"
+	"github.com/ispacecase/outtakarr/internal/fsx"
+	"github.com/ispacecase/outtakarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/store"
 )
 
 // Op is one plan being carried out, and afterwards its permanent record.
@@ -781,7 +781,7 @@ func (e *Engine) recover(ctx context.Context) error {
 					op.State = "interrupted"
 				}
 			}
-			op.Note = "Reclaimarr stopped while this was running. What was already done is marked; nothing was repeated."
+			op.Note = "Outtakarr stopped while this was running. What was already done is marked; nothing was repeated."
 		}
 		op.Ended = model.P(e.Clock())
 		e.saveOp(&op)

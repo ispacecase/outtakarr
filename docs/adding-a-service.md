@@ -1,4 +1,4 @@
-# Adding a service Reclaimarr does not know
+# Adding a service Outtakarr does not know
 
 If a program is not in the list, there are two ways to connect it.
 
@@ -7,7 +7,7 @@ If a program is not in the list, there are two ways to connect it.
 | A list you can export, such as watch history | **Import a file** |
 | A program with some way to ask it things | **A bridge**: a small script that answers with one document |
 
-Reclaimarr treats what a file or bridge says as information. It can protect things and show who watched what. A line about something you do not have is left out.
+Outtakarr treats what a file or bridge says as information. It can protect things and show who watched what. A line about something you do not have is left out.
 
 ## Import a file
 
@@ -39,7 +39,7 @@ A line that cannot be understood stops the import and says which line it is. Not
 
 ## A bridge
 
-A bridge is anything that answers a web request with this document. Add it with Settings, Programs, Add, *Bridge*. If you give it a key, Reclaimarr sends that as `Authorization: Bearer <key>`.
+A bridge is anything that answers a web request with this document. Add it with Settings, Programs, Add, *Bridge*. If you give it a key, Outtakarr sends that as `Authorization: Bearer <key>`.
 
 ```json
 {
@@ -80,13 +80,13 @@ Rules that keep it safe:
 - Send everything every time. What was in the last answer and is missing from this one counts as gone.
 - `filesKnown` may only be true if `files` is the complete list. Otherwise everything under `dir` is left alone.
 - Every id is unique. A misspelled name is an error, so a fact never goes missing quietly.
-- Paths are as your program sees them. If Reclaimarr sees them elsewhere, it asks which folder is which.
+- Paths are as your program sees them. If Outtakarr sees them elsewhere, it asks which folder is which.
 
 `can` says what it may be asked to do. Without it, the bridge only informs.
 
 - `POST /stop` with `{"id": "d1", "files": false}` stops sharing a download.
-- `POST /remove` with `{"id": "d1", "files": false}` takes it off your program's list. **Never delete its files.** Reclaimarr does that itself, step by step, and holds on to the files while it asks you, in case your program deletes them anyway.
+- `POST /remove` with `{"id": "d1", "files": false}` takes it off your program's list. **Never delete its files.** Outtakarr does that itself, step by step, and holds on to the files while it asks you, in case your program deletes them anyway.
 
-Answer 200 only once it is done. Reclaimarr asks for the document again to make sure.
+Answer 200 only once it is done. Outtakarr asks for the document again to make sure.
 
-If many people use the program, you can also [ask for it](https://github.com/ispacecase/reclaimarr/issues) or [help build it in](../CONTRIBUTING.md#adding-a-program).
+If many people use the program, you can also [ask for it](https://github.com/ispacecase/outtakarr/issues) or [help build it in](../CONTRIBUTING.md#adding-a-program).

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 func init() {

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ispacecase/reclaimarr/internal/fsx"
+	"github.com/ispacecase/outtakarr/internal/fsx"
 )
 
 var bg = context.Background()

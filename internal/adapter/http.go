@@ -20,7 +20,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 type client struct {
@@ -137,7 +137,7 @@ func (c *client) do(ctx context.Context, q req) ([]byte, http.Header, error) {
 			r.Header.Set("Content-Type", q.ctype)
 		}
 		r.Header.Set("Accept", "application/json, */*")
-		r.Header.Set("User-Agent", "Reclaimarr")
+		r.Header.Set("User-Agent", "Outtakarr")
 		if n, p := c.c.Options["proxyUser"], c.c.Secret["proxyPassword"]; n != "" {
 			r.SetBasicAuth(n, p)
 		}

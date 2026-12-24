@@ -16,10 +16,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/adapter"
-	"github.com/ispacecase/reclaimarr/internal/fsx"
-	"github.com/ispacecase/reclaimarr/internal/model"
-	"github.com/ispacecase/reclaimarr/internal/store"
+	"github.com/ispacecase/outtakarr/internal/adapter"
+	"github.com/ispacecase/outtakarr/internal/fsx"
+	"github.com/ispacecase/outtakarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/store"
 )
 
 type Engine struct {
@@ -475,7 +475,7 @@ func (e *Engine) Believe(id string) error {
 
 func (e *Engine) Held(id string) bool { e.mu.RLock(); defer e.mu.RUnlock(); return e.hold[id] != nil }
 
-// Vanish is a download that disappeared without Reclaimarr doing it.
+// Vanish is a download that disappeared without Outtakarr doing it.
 type Vanish struct {
 	ID    string    `json:"id"`
 	Conn  string    `json:"conn"`

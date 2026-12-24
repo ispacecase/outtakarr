@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/core"
-	"github.com/ispacecase/reclaimarr/internal/fsx"
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/core"
+	"github.com/ispacecase/outtakarr/internal/fsx"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 func pressRig(t *testing.T) *rig {
@@ -392,4 +392,36 @@ func TestSmallerPreview(t *testing.T) {
 
 func stream(conn, item string) model.Stream {
 	return model.Stream{Conn: conn, ItemID: item, User: "Ben"}
+}
+
+func TestSmallerObeysStop(t *testing.T) {
+	r := pressRig(t)
+	row, _ := pressable(r, "")
+	p, _ := r.e.PreviewPress(bg, "me", core.Choice{Rows: []string{row}, Level: "same", How: core.How{Forever: true}})
+	s := r.until(r.begin(p).ID, "made")
+	before := r.w.Shown()
+	r.e.Change(func(x *core.Settings) error { x.Automatic.Stop = true; return nil })
+	for i := 0; i < 5; i++ {
+		r.w.Now = r.w.Now.Add(2 * time.Minute)
+		r.e.Shrink(bg)
+	}
+	if r.shrink(s.ID).State != "made" || r.w.Shown() != before {
+		t.Fatal("it went on after everything was stopped")
+	}
+}
+
+func TestSmallerPreviewGoesStale(t *testing.T) { // somebody presses play between looking and saying yes
+	r := pressRig(t)
+	row, p := pressable(r, "")
+	s := r.until(r.begin(p).ID, "made")
+	q, err := r.e.PreviewShrink(bg, "me", s.ID)
+	if err != nil || len(q.Blocks) > 0 {
+		t.Fatal(err, q)
+	}
+	it := r.e.Lib().Scope(row).T.Items[0]
+	r.w.StreamsL = append(r.w.StreamsL, stream(it.Conn, it.ID))
+	before := r.w.Shown()
+	if _, err := r.e.Run(bg, "me", q.ID); err == nil || r.w.Shown() != before {
+		t.Fatal("it was swapped while it plays:", err)
+	}
 }

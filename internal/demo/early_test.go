@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/core"
+	"github.com/ispacecase/outtakarr/internal/core"
 )
 
 func (r *rig) free(gib int64) {

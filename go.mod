@@ -1,4 +1,4 @@
-module github.com/ispacecase/reclaimarr
+module github.com/ispacecase/outtakarr
 
 go 1.26.0
 

@@ -17,12 +17,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/core"
-	"github.com/ispacecase/reclaimarr/internal/store"
+	"github.com/ispacecase/outtakarr/internal/core"
+	"github.com/ispacecase/outtakarr/internal/store"
 )
 
 // A backup is a small archive: the database, the key that opens the passwords in it, and how to run.
-var kept = []string{"reclaimarr.db", "secret.key", "run.json"}
+var kept = []string{store.File, "secret.key", "run.json"}
+
+// used: there are settings here.
+func (h *home) used() bool { return exists(h.at(store.File)) || exists(h.at(store.OldFile)) }
 
 func (h *home) backup(to string) error {
 	db, err := store.Open(h.dir)
@@ -35,7 +38,7 @@ func (h *home) backup(to string) error {
 		return err
 	}
 	defer os.RemoveAll(tmp)
-	if err := db.Copy(filepath.Join(tmp, "reclaimarr.db")); err != nil {
+	if err := db.Copy(filepath.Join(tmp, store.File)); err != nil {
 		return err
 	}
 	for _, n := range kept[1:] {
@@ -74,10 +77,10 @@ func backup(args []string) error {
 	if err != nil {
 		return err
 	}
-	if !exists(h.at("reclaimarr.db")) {
+	if !h.used() {
 		return errors.New("there is nothing to back up yet")
 	}
-	to := "reclaimarr-backup-" + time.Now().Format("2006-01-02-150405") + ".tar.gz"
+	to := "outtakarr-backup-" + time.Now().Format("2006-01-02-150405") + ".tar.gz"
 	if len(rest) > 0 {
 		to = rest[0]
 	}
@@ -89,7 +92,7 @@ func backup(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Saved to %s\nIt can open the passwords you gave Reclaimarr, so keep it somewhere private.\nIt holds settings and history, not your media.\n", to)
+	fmt.Printf("Saved to %s\nIt can open the passwords you gave Outtakarr, so keep it somewhere private.\nIt holds settings and history, not your media.\n", to)
 	return nil
 }
 
@@ -99,7 +102,7 @@ func restore(args []string) error {
 		return err
 	}
 	if len(rest) != 1 {
-		return errors.New("which one? Use: reclaimarr restore FILE")
+		return errors.New("which one? Use: outtakarr restore FILE")
 	}
 	f, err := os.Open(rest[0])
 	if err != nil {
@@ -108,12 +111,12 @@ func restore(args []string) error {
 	defer f.Close()
 	z, err := gzip.NewReader(f)
 	if err != nil {
-		return errors.New("that is not a Reclaimarr backup")
+		return errors.New("that is not a Outtakarr backup")
 	}
 	if err := os.MkdirAll(filepath.Dir(h.dir), 0o755); err != nil {
 		return err
 	}
-	fresh, err := os.MkdirTemp(filepath.Dir(h.dir), "reclaimarr-restore-")
+	fresh, err := os.MkdirTemp(filepath.Dir(h.dir), "outtakarr-restore-")
 	if err != nil {
 		return err
 	}
@@ -127,7 +130,7 @@ func restore(args []string) error {
 			return errors.New("that backup is damaged")
 		}
 		for _, n := range kept { // only these three names, whatever else the file says
-			if x.Name == n && x.Typeflag == tar.TypeReg {
+			if (x.Name == n || n == store.File && x.Name == store.OldFile) && x.Typeflag == tar.TypeReg {
 				o, err := os.OpenFile(filepath.Join(fresh, n), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 				if err != nil {
 					return err
@@ -139,8 +142,8 @@ func restore(args []string) error {
 			}
 		}
 	}
-	if !exists(filepath.Join(fresh, "reclaimarr.db")) || !exists(filepath.Join(fresh, "secret.key")) {
-		return errors.New("that is not a Reclaimarr backup")
+	if !exists(filepath.Join(fresh, store.File)) || !exists(filepath.Join(fresh, "secret.key")) {
+		return errors.New("that is not a Outtakarr backup")
 	}
 	db, err := store.Open(fresh) // it has to open, and be one this version understands, before anything is replaced
 	if err != nil {
@@ -173,10 +176,10 @@ func restore(args []string) error {
 	return nil
 }
 
-const releases = "https://github.com/ispacecase/reclaimarr/releases/latest/download"
+const releases = "https://github.com/ispacecase/outtakarr/releases/latest/download"
 
 func from() string {
-	if s := os.Getenv("RECLAIMARR_FROM"); s != "" {
+	if s := env("FROM"); s != "" {
 		return strings.TrimRight(s, "/")
 	}
 	return releases
@@ -209,7 +212,7 @@ func update(args []string) error {
 	if err != nil {
 		return err
 	}
-	name := "reclaimarr-linux-" + runtime.GOARCH + ".gz"
+	name := "outtakarr-linux-" + runtime.GOARCH + ".gz"
 	sums, err := fetch(from()+"/SHA256SUMS", 1<<20)
 	if err != nil {
 		return err
@@ -241,14 +244,15 @@ func update(args []string) error {
 		os.Remove(next)
 		return errors.New("the new version does not run on this machine, so the old one stays")
 	}
-	v := strings.TrimPrefix(strings.TrimSpace(string(out)), "reclaimarr ")
+	v := strings.TrimSpace(string(out))
+	v = v[strings.LastIndex(v, " ")+1:]
 	if v == version {
 		os.Remove(next)
 		fmt.Println("This is already the newest version,", version+".")
 		return nil
 	}
 	was, safe := h.pid() != 0, h.at("before-"+v+".tar.gz")
-	if exists(h.at("reclaimarr.db")) {
+	if h.used() {
 		os.Remove(safe)
 		if err := h.backup(safe); err != nil {
 			os.Remove(next)
@@ -286,7 +290,7 @@ func uninstall(args []string) error {
 		return err
 	}
 	waiting := map[string]int{}
-	if exists(h.at("reclaimarr.db")) {
+	if h.used() {
 		if db, err := store.Open(h.dir); err == nil {
 			for _, b := range (&core.Engine{DB: db}).Bin() {
 				if b.State == "here" && !b.Pin {
@@ -301,7 +305,7 @@ func uninstall(args []string) error {
 		for _, x := range waiting {
 			n += x
 		}
-		fmt.Printf("%d files still wait in the recycle bin. Without Reclaimarr nobody puts them back or removes them.\nThey stay on the drive, in folders called .reclaimarr-recycle.\n", n)
+		fmt.Printf("Still in the recycle bin: %d. Without Outtakarr nothing puts that back or removes it.\nIt stays on the drive, in folders called .outtakarr-recycle or .reclaimarr-recycle.\n", n)
 		if ask("Uninstall anyway? Type yes: ") != "yes" {
 			fmt.Println("Nothing was changed.")
 			return nil
@@ -323,15 +327,21 @@ func uninstall(args []string) error {
 					os.RemoveAll(filepath.Join(up, e.Name()))
 				}
 			}
+			if isLink(share(oldName)) && h.dir == share(name) {
+				os.Remove(share(oldName))
+			}
 			fmt.Println("Settings and history are gone.")
 		} else {
 			fmt.Println("Your settings are still in", h.dir)
 		}
 	}
 	os.Remove(me + ".old")
+	if l := filepath.Join(filepath.Dir(me), oldName); isLink(l) {
+		os.Remove(l)
+	}
 	if err := os.Remove(me); err != nil {
 		return err
 	}
-	fmt.Println("Reclaimarr is uninstalled. Your media was not touched.")
+	fmt.Println("Outtakarr is uninstalled. Your media was not touched.")
 	return nil
 }

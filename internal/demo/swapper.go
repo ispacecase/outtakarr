@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ispacecase/reclaimarr/internal/fsx"
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/fsx"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 // A manager with something smaller on offer. A download takes one look at the queue to arrive.

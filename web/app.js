@@ -19,7 +19,7 @@ const rooms = [
 let me, last, leaving = [], ver = 0, badge = 0;
 
 const ctx = {
-  fields: {}, level: 0, binDays: 14, how: {}, last: () => last,
+  fields: {}, level: 0, was: false, binDays: 14, how: {}, last: () => last,
   tray(x) { put($('#tray'), x ? h('div', { class: 'tray', role: 'region', 'aria-label': 'Your picks' }, x) : null); },
   home(x) { last = x; ver = x.ver; clock(x.now); ctx.count(x.trouble); }, count(n) { badge = n; nav(); },
   again: () => go(), leave: f => leaving.push(f),
@@ -28,7 +28,7 @@ const ctx = {
 function nav() {
   const at = location.hash.split('/')[1] || 'shelf', mine = rooms.filter(r => r[3] <= ctx.level);
   const link = (r, small) => h('li', {}, h('a', { href: '#/' + r[0], 'aria-current': at === r[0] ? 'page' : null }, small ? icon(r[4]) : null, r[1], r[0] === 'trouble' && badge ? h('span', { class: 'count' }, badge) : null));
-  put($('#top'), h('a', { class: 'brand', href: '#/shelf' }, h('img', { src: 'logo.svg', alt: '' }), 'Reclaimarr'), me?.name ? h('nav', { 'aria-label': 'Main' }, h('ul', {}, mine.map(r => link(r)))) : null,
+  put($('#top'), h('a', { class: 'brand', href: '#/shelf' }, h('img', { src: 'logo.svg', alt: '' }), 'Outtakarr'), me?.name ? h('nav', { 'aria-label': 'Main' }, h('ul', {}, mine.map(r => link(r)))) : null,
     h('div', { class: 'end' }, me?.demo ? h('span', { class: 'demo' }, 'Demo', h('span', { class: 'wideonly' }, ': nothing here is real')) : null, me?.name ? h('a', { class: 'gear', href: '#/settings', 'aria-label': 'Settings', title: 'Settings', 'aria-current': at === 'settings' ? 'page' : null }, icon('M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M5.6 18.4l2.2-2.2M16.2 7.8l2.2-2.2')) : null));
   put($('#tabs'), me?.name ? h('ul', {}, mine.filter(r => !r[5]).map(r => link(r, true))) : null);
 }
@@ -39,7 +39,7 @@ async function go() {
   const main = h('div'); put($('#main'), main);
   const r = rooms.find(x => x[0] === room);
   const more = { op: ['Cleanup', op], settings: ['Settings', settings], welcome: ['Setup', welcome], soon: ['Leaving soon', soon] }[room];
-  document.title = (r ? r[1] : more ? more[0] : 'Shelf') + ' | Reclaimarr';
+  document.title = (r ? r[1] : more ? more[0] : 'Shelf') + ' | Outtakarr';
   try { if (more && (room !== 'welcome' || ctx.level >= 3)) await more[1](main, ctx, arg); else await (r || rooms[0])[2](main, ctx, arg); }
   catch (e) { put(main, h('div', { class: 'empty' }, h('h2', {}, 'This page could not be shown'), h('p', {}, e.message), h('p', { class: 'bar' }, h('button', { class: 'btn', onclick: go }, 'Try again')))); if (!e.code) console.error(e); }
 }
@@ -49,10 +49,10 @@ addEventListener('signedout', () => location.reload());
 
 async function begin() {
   me = await api('me');
-  if (!me.name) { nav(); document.title = 'Reclaimarr'; const main = h('div'); put($('#main'), main); return door(main, me, begin); }
-  Object.assign(ctx, { level: { viewer: 1, operator: 2, admin: 3 }[me.role] || 0, name: me.name, role: me.role, demo: me.demo, version: me.version, setup: me.setup, binDays: me.binDays, how: me.how });
+  if (!me.name) { nav(); document.title = 'Outtakarr'; const main = h('div'); put($('#main'), main); return door(main, me, begin); }
+  Object.assign(ctx, { level: { viewer: 1, operator: 2, admin: 3 }[me.role] || 0, name: me.name, role: me.role, demo: me.demo, version: me.version, was: me.was, setup: me.setup, binDays: me.binDays, how: me.how });
   ctx.fields = await api('fields');
   if (me.setup && ctx.level >= 3 && !location.hash.startsWith('#/settings')) location.replace('#/welcome');
   await go();
 }
-begin().catch(e => put($('#main'), h('div', { class: 'empty' }, h('h2', {}, 'Reclaimarr is not answering'), h('p', {}, e.message))));
+begin().catch(e => put($('#main'), h('div', { class: 'empty' }, h('h2', {}, 'Outtakarr is not answering'), h('p', {}, e.message))));

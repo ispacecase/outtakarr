@@ -1,4 +1,4 @@
-// Package helper lets Reclaimarr reach files on another machine. The machine's owner decides there, on its own
+// Package helper lets Outtakarr reach files on another machine. The machine's owner decides there, on its own
 // command line, which folders may be seen and what may happen in them. Whatever the other side asks for, those
 // limits hold, on top of the same checks every local file gets.
 package helper
@@ -25,8 +25,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/fsx"
-	"github.com/ispacecase/reclaimarr/internal/press"
+	"github.com/ispacecase/outtakarr/internal/fsx"
+	"github.com/ispacecase/outtakarr/internal/press"
 )
 
 type Allow struct {
@@ -222,7 +222,7 @@ func (s *Server) do(ctx context.Context, c call) (any, error) {
 		change(x.Pair.Other)
 		return l.Trade(ctx, x.Pair)
 	}
-	return nil, errors.New("this helper is older than Reclaimarr; update it")
+	return nil, errors.New("this helper is older than Outtakarr; update it")
 }
 
 type args struct {

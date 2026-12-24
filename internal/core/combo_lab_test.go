@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/adapter"
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/adapter"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 // hand moves a seeding download from qBittorrent to another real program, over the same files.
@@ -264,7 +264,7 @@ func TestLabRTorrentRadarrPlex(t *testing.T) {
 	if !again {
 		t.Fatal("not even a watched film came back, so the quiet above proved nothing")
 	}
-	t.Log("it came right back, so staying away was Reclaimarr's doing")
+	t.Log("it came right back, so staying away was Outtakarr's doing")
 }
 
 func TestLabQBittorrentSonarrJellyfin(t *testing.T) {

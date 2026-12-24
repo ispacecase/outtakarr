@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/adapter"
-	"github.com/ispacecase/reclaimarr/internal/model"
-	"github.com/ispacecase/reclaimarr/internal/store"
+	"github.com/ispacecase/outtakarr/internal/adapter"
+	"github.com/ispacecase/outtakarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/store"
 )
 
 // Elsewhere is where a title can also be streamed, as last heard. It is a comfort, never a reason: being on a

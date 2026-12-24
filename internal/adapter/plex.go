@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 func init() {
@@ -20,8 +20,8 @@ func init() {
 		x := newClient(c)
 		x.auth = func(r *http.Request) {
 			r.Header.Set("Accept", "application/json")
-			r.Header.Set("X-Plex-Client-Identifier", "reclaimarr-"+c.ID)
-			r.Header.Set("X-Plex-Product", "Reclaimarr")
+			r.Header.Set("X-Plex-Client-Identifier", "outtakarr-"+c.ID)
+			r.Header.Set("X-Plex-Product", "Outtakarr")
 			if t := c.Secret["token"]; t != "" {
 				r.Header.Set("X-Plex-Token", t)
 			}
@@ -110,7 +110,7 @@ func (p *plex) Probe(ctx context.Context) (Probe, error) {
 	if m.MachineIdentifier == "" {
 		return Probe{}, errors.New("this does not look like a Plex server")
 	}
-	r := Probe{Product: "Plex", Version: m.Version, Can: map[string]string{"read": "yes", "live streams": "yes", "refresh part of the library": "yes", "favorites": "Plex does not have favorites that programs can read. Use Keep in Reclaimarr instead."}}
+	r := Probe{Product: "Plex", Version: m.Version, Can: map[string]string{"read": "yes", "live streams": "yes", "refresh part of the library": "yes", "favorites": "Plex does not have favorites that programs can read. Use Keep in Outtakarr instead."}}
 	_, alone, err := p.people(ctx)
 	if err != nil {
 		return r, err

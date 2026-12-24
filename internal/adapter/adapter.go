@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 // Conn is one configured connection. Secret holds passwords and keys and never leaves the server.

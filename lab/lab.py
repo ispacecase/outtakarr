@@ -268,7 +268,7 @@ def setup_jellyfin():
             p = {"Movies": "movies", "Shows": "tv", "Music": "music"}[n]
             jf(f"/Library/VirtualFolders?name={n}&collectionType={ty}&refreshLibrary=false&paths=" + u.quote("/data/library/" + p), {"LibraryOptions": {}}, "POST", t)
     if not any(x["Name"] == "bob" for x in jf("/Users", token=t)): jf("/Users/New", {"Name": "bob", "Password": PW}, "POST", t)
-    if not jf("/Auth/Keys", token=t)["Items"]: jf("/Auth/Keys?app=reclaimarr", {}, "POST", t)
+    if not jf("/Auth/Keys", token=t)["Items"]: jf("/Auth/Keys?app=outtakarr", {}, "POST", t)
     key = jf("/Auth/Keys", token=t)["Items"][0]["AccessToken"]
     jf("/Library/Refresh", {}, "POST", t); save("jellyfin", kind="jellyfin", url="http://127.0.0.1:19096", apiKey=key, mappings=MAP)
 def jf_watch(users=("alice", "bob"), names=(), date="20260901120000"):
@@ -306,7 +306,7 @@ def setup_emby():
         for n, ty, p in (("Movies", "movies", "movies"), ("Shows", "tvshows", "tv")):
             em("/Library/VirtualFolders", {"Name": n, "CollectionType": ty, "RefreshLibrary": False, "Paths": ["/data/library/" + p], "LibraryOptions": {"PathInfos": [{"Path": "/data/library/" + p}]}}, "POST", t)
     if not any(x["Name"] == "bob" for x in em("/Users/Query", token=t)["Items"]): em("/Users/New", {"Name": "bob"}, "POST", t)
-    if not em("/Auth/Keys", token=t)["Items"]: em("/Auth/Keys?App=reclaimarr", {}, "POST", t)
+    if not em("/Auth/Keys", token=t)["Items"]: em("/Auth/Keys?App=outtakarr", {}, "POST", t)
     key = em("/Auth/Keys", token=t)["Items"][0]["AccessToken"]
     em("/Library/Refresh", {}, "POST", t); save("emby", kind="emby", url="http://127.0.0.1:19097", apiKey=key, mappings=MAP)
     uid = a["User"]["Id"]; ms = wait(lambda: em(f"/Users/{uid}/Items?Recursive=true&IncludeItemTypes=Movie", token=t)["Items"], what="emby movies")
@@ -369,7 +369,7 @@ def setup_jellystat():
     if http(url + "/auth/isConfigured")["state"] < 2:
         http(url + "/auth/createuser", {"username": "lab", "password": PW}); http(url + "/auth/configSetup", {"JF_HOST": "http://jellyfin:8096", "JF_API_KEY": conn("jellyfin")["apiKey"]})
     t = {"Authorization": "Bearer " + http(url + "/auth/login", {"username": "lab", "password": PW})["token"]}
-    ks = http(url + "/api/keys", headers=t) or http(url + "/api/keys", {"name": "reclaimarr"}, t); key = ks[0]["key"]
+    ks = http(url + "/api/keys", headers=t) or http(url + "/api/keys", {"name": "outtakarr"}, t); key = ks[0]["key"]
     jf_play("bob", 0, .95); jf_play("alice", 1, .3); save("jellystat", kind="jellystat", url=url, apiKey=key)
     print("viewings:", len(wait(lambda: http(url + "/api/getHistory", headers={"x-api-token": key})["results"], what="jellystat history")))
 def jf_play(name, nth, part, secs=20):

@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/adapter"
-	"github.com/ispacecase/reclaimarr/internal/model"
-	"github.com/ispacecase/reclaimarr/internal/store"
+	"github.com/ispacecase/outtakarr/internal/adapter"
+	"github.com/ispacecase/outtakarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/store"
 )
 
 // Swap is a big file on its way to being a smaller one. The old file keeps a second name in the recycle bin from
@@ -626,7 +626,7 @@ func (e *Engine) arriving(ctx context.Context, s *Swap) {
 	if unlisted && slices.ContainsFunc(s.Old, func(o OldFile) bool {
 		return !slices.ContainsFunc(t.Files, func(f model.MFile) bool { return f.ID == o.ID })
 	}) {
-		s.State, s.Note = "stuck", e.name(s.Conn)+" no longer has the old file, though Reclaimarr did not replace it. The safety copy is in the recycle bin."
+		s.State, s.Note = "stuck", e.name(s.Conn)+" no longer has the old file, though Outtakarr did not replace it. The safety copy is in the recycle bin."
 		return
 	}
 	fs, err := x.Arrived(ctx, *t, s.Download)

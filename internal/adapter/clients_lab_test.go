@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 // TestLabClients runs the same exercise on every real download program that is up: read, stop, remove one

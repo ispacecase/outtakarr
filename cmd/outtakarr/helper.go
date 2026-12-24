@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/helper"
+	"github.com/ispacecase/outtakarr/internal/helper"
 )
 
 type list []string
@@ -25,11 +25,11 @@ func runHelper(args []string) error {
 	var allow, look list
 	f := flag.NewFlagSet("helper", flag.ExitOnError)
 	f.Usage = func() {
-		fmt.Print(`Run this on the machine that has the files. Reclaimarr, running elsewhere, can then reach only what you allow here.
+		fmt.Print(`Run this on the machine that has the files. Outtakarr, running elsewhere, can then reach only what you allow here.
 
-  reclaimarr helper --allow /home/me/media [--look /home/me/photos] [--never-delete] [--stay]
+  outtakarr helper --allow /home/me/media [--look /home/me/photos] [--never-delete] [--stay]
 
-Add --stay to keep it running in the background, also after a restart. “reclaimarr helper --stop” ends that.
+Add --stay to keep it running in the background, also after a restart. “outtakarr helper --stop” ends that.
 
 `)
 		f.PrintDefaults()
@@ -125,7 +125,7 @@ Add --stay to keep it running in the background, also after a restart. “reclai
 const ready = "The helper is ready"
 
 func tellKey(k string) {
-	fmt.Printf("\n  Key   %s\n\nIn Reclaimarr, open Settings, Folders, Add a machine, and enter the address and this key.\n", k)
+	fmt.Printf("\n  Key   %s\n\nIn Outtakarr, open Settings, Folders, Add a machine, and enter the address and this key.\n", k)
 }
 
 // stayHelper starts the same helper without a terminal, and has cron look after it.

@@ -14,15 +14,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
-// A service Reclaimarr does not know can still join in by saying what it holds in one plain document. A bridge
+// A service Outtakarr does not know can still join in by saying what it holds in one plain document. A bridge
 // answers with that document at an address; an import is the same document, or a table, as a file.
 // docs/adding-a-service.md describes it.
 
 func init() {
-	reg(Kind{ID: "bridge", Name: "Bridge", Family: "extra", Holds: true, Fields: []string{"apiKey"}, URL: "http://localhost:9000", Hint: "For a program Reclaimarr does not know: the address of a small bridge that describes it. The guide for adding a service explains the format.", New: func(c Conn) Adapter {
+	reg(Kind{ID: "bridge", Name: "Bridge", Family: "extra", Holds: true, Fields: []string{"apiKey"}, URL: "http://localhost:9000", Hint: "For a program Outtakarr does not know: the address of a small bridge that describes it. The guide for adding a service explains the format.", New: func(c Conn) Adapter {
 		x := newClient(c)
 		x.auth = func(r *http.Request) {
 			if k := c.Secret["apiKey"]; k != "" {
@@ -31,7 +31,7 @@ func init() {
 		}
 		return &bridge{x}
 	}})
-	reg(Kind{ID: "file", Name: "Import a file", Family: "extra", Holds: true, Fields: []string{"file"}, Hint: "A CSV or JSON file with watch history, downloads or requests from a program Reclaimarr does not know. It is only read. Bring a newer file whenever you like.", New: func(c Conn) Adapter { return imported{c} }})
+	reg(Kind{ID: "file", Name: "Import a file", Family: "extra", Holds: true, Fields: []string{"file"}, Hint: "A CSV or JSON file with watch history, downloads or requests from a program Outtakarr does not know. It is only read. Bring a newer file whenever you like.", New: func(c Conn) Adapter { return imported{c} }})
 }
 
 type document struct {

@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 // TestLabManagers exercises every real manager that is up: read, stop watching and watch again, block and

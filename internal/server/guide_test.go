@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/adapter"
-	"github.com/ispacecase/reclaimarr/internal/core"
-	"github.com/ispacecase/reclaimarr/internal/store"
+	"github.com/ispacecase/outtakarr/internal/adapter"
+	"github.com/ispacecase/outtakarr/internal/core"
+	"github.com/ispacecase/outtakarr/internal/store"
 )
 
 func blocks(t *testing.T, file, lang string) (out []string) {
@@ -107,7 +107,7 @@ func TestTheGuidesAreTrue(t *testing.T) {
 		if auth != "" {
 			q.Header.Set("Authorization", "Bearer "+auth)
 		} else {
-			q.Header.Set("X-Reclaimarr", "1")
+			q.Header.Set("X-Outtakarr", "1")
 		}
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, q)
@@ -123,7 +123,7 @@ func TestTheGuidesAreTrue(t *testing.T) {
 		t.Fatal(c, first)
 	}
 	q := httptest.NewRequest("POST", "http://box.test/api/token", strings.NewReader(`{"Name":"guide","Role":"operator"}`))
-	q.Header.Set("X-Reclaimarr", "1")
+	q.Header.Set("X-Outtakarr", "1")
 	q.AddCookie(first["cookie"].(*http.Cookie))
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, q)

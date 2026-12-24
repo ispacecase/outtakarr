@@ -1,8 +1,8 @@
-# Using Reclaimarr from other tools
+# Using Outtakarr from other tools
 
 Everything the page does goes through the same addresses, so another tool can do it too.
 
-**Make a key** in Settings, People, under “Keys for other tools”. It can never do more than the person who made it, and it stops working when you remove it. Send it as `Authorization: Bearer rcl_...`. If Reclaimarr sits under a path, that path goes in front of `/api`.
+**Make a key** in Settings, People, under “Keys for other tools”. It can never do more than the person who made it, and it stops working when you remove it. Send it as `Authorization: Bearer rcl_...`. If Outtakarr sits under a path, that path goes in front of `/api`.
 
 Roles: a **viewer** looks and marks things to keep. An **operator** also previews and cleans up. An **admin** also changes settings.
 

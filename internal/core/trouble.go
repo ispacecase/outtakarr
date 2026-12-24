@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/model"
-	"github.com/ispacecase/reclaimarr/internal/store"
+	"github.com/ispacecase/outtakarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/store"
 )
 
 // Finding is something that looks wrong. Nothing is ever done about it without being asked.
@@ -116,7 +116,7 @@ func (e *Engine) Trouble() []Finding {
 		if len(lib) == 0 && len(src) == 0 {
 			continue
 		}
-		f := Finding{ID: "vanish:" + v.ID, Kind: "vanished", Title: t.Name, At: v.At, Rows: []string{"t:" + t.Key}, Text: "“" + v.Name + "” was removed from " + l.W.name(v.Conn) + " outside Reclaimarr."}
+		f := Finding{ID: "vanish:" + v.ID, Kind: "vanished", Title: t.Name, At: v.At, Rows: []string{"t:" + t.Key}, Text: "“" + v.Name + "” was removed from " + l.W.name(v.Conn) + " outside Outtakarr."}
 		if len(lib) > 0 {
 			f.Detail = append(f.Detail, "The library copy is still there, so its space has not come back: "+brief(lib, 3))
 		}

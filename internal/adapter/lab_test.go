@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 // LabConns reads the running lab's connections. Tests that need it are skipped when the lab is not up.

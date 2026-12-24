@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/core"
-	"github.com/ispacecase/reclaimarr/internal/demo"
+	"github.com/ispacecase/outtakarr/internal/core"
+	"github.com/ispacecase/outtakarr/internal/demo"
 )
 
 // Ten thousand downloads. The numbers are printed; the limits are only there to notice when something goes badly wrong.

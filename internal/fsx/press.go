@@ -14,7 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/ispacecase/reclaimarr/internal/press"
+	"github.com/ispacecase/outtakarr/internal/press"
 )
 
 // Press asks for a smaller version of one file. It grows in the recycle folder of the same disk, under a name of its
@@ -205,7 +205,7 @@ func (l *Local) press(ctx context.Context, j *press.Job, p Press, in, out *os.Fi
 		defer t.Stop()
 		for {
 			var f unix.Statfs_t
-			if unix.Fstatfs(int(out.Fd()), &f) == nil && int64(f.Bavail)*f.Bsize < p.Spare {
+			if unix.Fstatfs(int(out.Fd()), &f) == nil && int64(f.Bavail)*int64(f.Bsize) < p.Spare {
 				full(ErrFull)
 			}
 			select {

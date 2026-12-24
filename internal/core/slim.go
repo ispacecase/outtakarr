@@ -3,7 +3,7 @@ package core
 import (
 	"sort"
 
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 // Bulky is something that takes far more room than the owner's own other things like it. Nothing here knows what a

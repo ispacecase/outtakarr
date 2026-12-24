@@ -1,6 +1,6 @@
 /lab/.data/
 /dist/
 /.cache/
-/reclaimarr
+/outtakarr
 *.test
 __pycache__/

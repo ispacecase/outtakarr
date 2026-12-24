@@ -52,7 +52,10 @@ func Open(dir string) (*DB, error) {
 			return nil, err
 		}
 		key = b
-		p := filepath.Join(dir, "reclaimarr.db")
+		p := filepath.Join(dir, File)
+		if old := filepath.Join(dir, OldFile); missing(p) && !missing(old) {
+			p = old
+		}
 		if f, err := os.OpenFile(p, os.O_CREATE|os.O_RDWR, 0o600); err == nil {
 			f.Close()
 		}
@@ -76,13 +79,40 @@ func Open(dir string) (*DB, error) {
 	return s, s.migrate()
 }
 
+// File is the database. OldFile is what it was called when the app was called Reclaimarr.
+const File, OldFile = "outtakarr.db", "reclaimarr.db"
+
+func missing(p string) bool { _, err := os.Lstat(p); return errors.Is(err, os.ErrNotExist) }
+
+// Rename gives a database from before the new name its new one. Nothing else may have it open. What the last run had
+// not yet written into it is written in first, because that lies in a second file that goes by the old name.
+func Rename(dir string) error {
+	old, now := filepath.Join(dir, OldFile), filepath.Join(dir, File)
+	if missing(old) || !missing(now) {
+		return nil
+	}
+	db, err := Open(dir)
+	if err != nil {
+		return err
+	}
+	if err := db.Close(); err != nil {
+		return err
+	}
+	if i, err := os.Stat(old + "-wal"); err == nil && i.Size() > 0 {
+		return errors.New("the database is still in use")
+	}
+	os.Remove(old + "-wal")
+	os.Remove(old + "-shm")
+	return os.Rename(old, now)
+}
+
 func (s *DB) migrate() error {
 	var v int
 	if err := s.db.QueryRow("pragma user_version").Scan(&v); err != nil {
 		return fmt.Errorf("the database cannot be read: %w", err)
 	}
 	if v > Schema {
-		return errors.New("this data was made by a newer version of Reclaimarr; update the program, or restore an older backup")
+		return errors.New("this data was made by a newer version of Outtakarr; update the program, or restore an older backup")
 	}
 	if v == 0 {
 		_, err := s.db.Exec(`create table if not exists docs(kind text, id text, body blob, at integer, primary key(kind,id)) without rowid;

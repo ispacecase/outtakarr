@@ -18,9 +18,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/adapter"
-	"github.com/ispacecase/reclaimarr/internal/core"
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/adapter"
+	"github.com/ispacecase/outtakarr/internal/core"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 type Server struct {
@@ -30,6 +30,7 @@ type Server struct {
 	Version string
 	Open    bool   // the demo needs no sign-in, because nothing in it is real
 	Code    string // shown once in the terminal, to make the first account
+	Was     bool   // it was installed when the app was called Reclaimarr
 	Used    func() // called when it has been
 	g       gate
 	first   sync.Mutex
@@ -140,12 +141,12 @@ func (s *Server) serve(method string, rt route) http.HandlerFunc {
 		defer func() {
 			if x := recover(); x != nil {
 				log.Printf("%s %s: %v", method, r.URL.Path, x)
-				send(w, 500, map[string]string{"error": "something went wrong inside Reclaimarr; the log has more"})
+				send(w, 500, map[string]string{"error": "something went wrong inside Outtakarr; the log has more"})
 			}
 		}()
 		switch {
 		case method != "GET" && !ownPage(r):
-			send(w, 403, map[string]string{"error": "this must come from Reclaimarr's own page, or use a token"})
+			send(w, 403, map[string]string{"error": "this must come from Outtakarr's own page, or use a token"})
 			return
 		case rt.min > 0 && c.Who == nil:
 			send(w, 401, map[string]string{"error": "sign in first"})
@@ -664,7 +665,7 @@ func (s *Server) routes() map[string]route {
 				return nil, fail{404, "there is no such cleanup", nil}
 			}
 			if c.URL.Query().Get("file") != "" {
-				c.W.Header().Set("Content-Disposition", `attachment; filename="reclaimarr-`+o.Started.Format("2006-01-02")+"-"+o.ID[:min(8, len(o.ID))]+`.json"`)
+				c.W.Header().Set("Content-Disposition", `attachment; filename="outtakarr-`+o.Started.Format("2006-01-02")+"-"+o.ID[:min(8, len(o.ID))]+`.json"`)
 			}
 			return s.opShow(o), nil
 		}},
@@ -756,7 +757,7 @@ func (s *Server) mark(c *call) (any, error) {
 		return nil, err
 	}
 	if !contains([]string{"keep", "waive", "freeleech", "notfree", "ask"}, m.Kind) {
-		return nil, bad("that is not something Reclaimarr can remember")
+		return nil, bad("that is not something Outtakarr can remember")
 	}
 	if m.Kind != "ask" && c.Who.Level < Operator {
 		return nil, fail{403, "you can ask to keep something, but only an operator can decide it", nil}
@@ -781,7 +782,7 @@ func (s *Server) mark(c *call) (any, error) {
 	s.E.Rebuild()
 	if m.Kind == "ask" {
 		x := s.E.Lib().Scope(m.Row)
-		s.E.Tell("ask", "Somebody would like to keep "+m.Name, "Open Reclaimarr to answer.", m.By+" asked for it to stay. "+m.Why, x != nil && x.T != nil && x.T.Priv)
+		s.E.Tell("ask", "Somebody would like to keep "+m.Name, "Open Outtakarr to answer.", m.By+" asked for it to stay. "+m.Why, x != nil && x.T != nil && x.T.Priv)
 	}
 	return m, nil
 }
@@ -793,7 +794,7 @@ func (s *Server) trends(c *call) (any, error) {
 
 // me also tells a fresh install that it has no accounts yet.
 func (s *Server) me(c *call) (any, error) {
-	o := map[string]any{"version": s.Version, "demo": s.Open, "fresh": !s.Open && len(s.users()) == 0}
+	o := map[string]any{"version": s.Version, "demo": s.Open, "was": s.Was, "fresh": !s.Open && len(s.users()) == 0}
 	if c.Who != nil {
 		set := s.E.Settings()
 		o["name"], o["role"], o["setup"] = c.Who.Name, c.Who.Role, !set.SetupDone
@@ -845,7 +846,9 @@ func (s *Server) doLogin(c *call) (any, error) {
 
 func (s *Server) logout(c *call) (any, error) {
 	s.E.DB.Del("session", c.Who.Session)
-	http.SetCookie(c.W, &http.Cookie{Name: s.cookie(c.Request), Path: s.Base + "/", MaxAge: -1, HttpOnly: true})
+	for _, n := range []string{s.cookie(c.Request), "reclaimarr"} {
+		http.SetCookie(c.W, &http.Cookie{Name: n, Path: s.Base + "/", MaxAge: -1, HttpOnly: true})
+	}
 	return ok, nil
 }
 

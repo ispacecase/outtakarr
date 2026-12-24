@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 // The ways an answer can be wrong while still looking like an answer.
@@ -126,7 +126,7 @@ func facts(s *model.Snapshot) map[string]bool {
 	return o
 }
 
-// TestLabFaults puts a saboteur between Reclaimarr and each real program that is running, and spoils one answer
+// TestLabFaults puts a saboteur between Outtakarr and each real program that is running, and spoils one answer
 // at a time. The picture must come out complete, or not at all.
 func TestLabFaults(t *testing.T) {
 	only := os.Getenv("LAB")

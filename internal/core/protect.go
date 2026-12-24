@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 // markRows lists every name a mark could have been put on that covers this scope: the thing itself and

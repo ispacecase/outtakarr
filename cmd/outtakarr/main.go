@@ -1,4 +1,4 @@
-// Reclaimarr shows what fills your drives, and safely gets the space back.
+// Outtakarr shows what fills your drives, and safely gets the space back.
 package main
 
 import (
@@ -14,29 +14,29 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/demo"
-	"github.com/ispacecase/reclaimarr/internal/server"
+	"github.com/ispacecase/outtakarr/internal/demo"
+	"github.com/ispacecase/outtakarr/internal/server"
 )
 
 var version = "dev"
 
-const help = `Reclaimarr shows what fills your drives, and safely gets the space back.
+const help = `Outtakarr shows what fills your drives, and safely gets the space back.
 
-  reclaimarr start       run it in the background, now and after every restart
-  reclaimarr stop        stop it, and keep it stopped
-  reclaimarr status      is it running, and how to open it
-  reclaimarr code        show the setup code for the first account
-  reclaimarr password    give someone a new password
-  reclaimarr update      get the newest version, keeping your settings
-  reclaimarr backup      save settings and history to one file
-  reclaimarr restore     bring a backup back
-  reclaimarr uninstall   remove it; asks before removing your settings
-  reclaimarr demo        try it on made-up films, touching nothing real
-  reclaimarr helper      run on a second machine, so Reclaimarr can reach its files
+  outtakarr start       run it in the background, now and after every restart
+  outtakarr stop        stop it, and keep it stopped
+  outtakarr status      is it running, and how to open it
+  outtakarr code        show the setup code for the first account
+  outtakarr password    give someone a new password
+  outtakarr update      get the newest version, keeping your settings
+  outtakarr backup      save settings and history to one file
+  outtakarr restore     bring a backup back
+  outtakarr uninstall   remove it; asks before removing your settings
+  outtakarr demo        try it on made-up films, touching nothing real
+  outtakarr helper      run on a second machine, so Outtakarr can reach its files
 
-  reclaimarr serve       run in this terminal instead of the background
+  outtakarr serve       run in this terminal instead of the background
      --listen 127.0.0.1:8787    where the page is; only this machine can reach it by default
-     --base /reclaimarr         the path, when it sits behind another web server
+     --base /outtakarr         the path, when it sits behind another web server
      --data FOLDER              where settings are kept
 
 start remembers --listen and --base.
@@ -45,14 +45,19 @@ start remembers --listen and --base.
 var commands = map[string]func([]string) error{
 	"serve": serve, "start": start, "stop": stop, "restart": restart, "status": status, "code": code, "password": password,
 	"update": update, "backup": backup, "restore": restore, "uninstall": uninstall, "demo": runDemo, "helper": runHelper,
-	"version":   func([]string) error { fmt.Println("reclaimarr", version); return nil },
-	"--version": func([]string) error { fmt.Println("reclaimarr", version); return nil },
+	"version":   func([]string) error { fmt.Println(called(), version); return nil },
+	"--version": func([]string) error { fmt.Println("outtakarr", version); return nil },
 	"help":      func([]string) error { fmt.Print(help); return nil },
 	"--help":    func([]string) error { fmt.Print(help); return nil },
 	"-h":        func([]string) error { fmt.Print(help); return nil },
 }
 
 func main() {
+	if len(os.Args) > 1 && !quietly[os.Args[1]] {
+		if err := moveIn(); err != nil {
+			fmt.Fprintln(os.Stderr, "Your Reclaimarr settings stay where they are for now:", err)
+		}
+	}
 	args := os.Args[1:]
 	if len(args) == 0 {
 		args = []string{"help"}
@@ -63,7 +68,7 @@ func main() {
 		os.Exit(2)
 	}
 	if err := run(args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "reclaimarr:", err)
+		fmt.Fprintln(os.Stderr, "outtakarr:", err)
 		os.Exit(1)
 	}
 }
@@ -71,7 +76,7 @@ func main() {
 func runDemo(args []string) error {
 	f := flag.NewFlagSet("demo", flag.ExitOnError)
 	at := f.String("listen", "127.0.0.1:8788", "address and port")
-	base := f.String("base", "", "path behind another web server, like /reclaimarr")
+	base := f.String("base", "", "path behind another web server, like /outtakarr")
 	small := f.Bool("small", false, "only the eight-title sample from the checks")
 	n := f.Int("films", 110, "how many films to make up")
 	f.Parse(args)
@@ -82,7 +87,7 @@ func runDemo(args []string) error {
 	if !*small {
 		demo.Fill(e, w, demo.Films(*n))
 	}
-	if e.Covers, err = os.MkdirTemp("", "reclaimarr-demo-"); err != nil {
+	if e.Covers, err = os.MkdirTemp("", "outtakarr-demo-"); err != nil {
 		return err
 	}
 	defer os.RemoveAll(e.Covers)

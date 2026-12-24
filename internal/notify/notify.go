@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"mime"
 	"net"
 	"net/http"
@@ -101,7 +102,7 @@ func post(ctx context.Context, to string, head map[string]string, in any) ([]byt
 		return nil, errors.New("the address cannot be used")
 	}
 	r.Header.Set("Content-Type", "application/json")
-	r.Header.Set("User-Agent", "Reclaimarr")
+	r.Header.Set("User-Agent", "Outtakarr")
 	for k, v := range head {
 		r.Header.Set(k, v)
 	}
@@ -199,9 +200,12 @@ func webhook(ctx context.Context, _, sec map[string]string, m Message) error {
 		Version int `json:"version"`
 		Message
 	}{1, m})
-	head, stamp := map[string]string{"X-Reclaimarr-Id": m.ID}, strconv.FormatInt(time.Now().Unix(), 10)
+	head, stamp := map[string]string{"X-Outtakarr-Id": m.ID}, strconv.FormatInt(time.Now().Unix(), 10)
 	if k := sec["key"]; k != "" {
-		head["X-Reclaimarr-Timestamp"], head["X-Reclaimarr-Signature"] = stamp, Sign(k, stamp, b)
+		head["X-Outtakarr-Timestamp"], head["X-Outtakarr-Signature"] = stamp, Sign(k, stamp, b)
+	}
+	for k, v := range maps.Clone(head) { // whoever checks these may still look for the names from before the app was renamed
+		head[strings.Replace(k, "Outtakarr", "Reclaimarr", 1)] = v
 	}
 	_, err := post(ctx, sec["url"], head, b)
 	return err
@@ -269,7 +273,7 @@ func email(ctx context.Context, opt, sec map[string]string, m Message) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(w, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@reclaimarr>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n%s\r\n", from, strings.Join(names, ", "), mime.QEncoding.Encode("utf-8", strings.NewReplacer("\r", " ", "\n", " ").Replace(m.Title)), m.At.Format(time.RFC1123Z), m.ID, strings.ReplaceAll(m.Text, "\n", "\r\n"))
+	fmt.Fprintf(w, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@outtakarr>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n%s\r\n", from, strings.Join(names, ", "), mime.QEncoding.Encode("utf-8", strings.NewReplacer("\r", " ", "\n", " ").Replace(m.Title)), m.At.Format(time.RFC1123Z), m.ID, strings.ReplaceAll(m.Text, "\n", "\r\n"))
 	if err := w.Close(); err != nil {
 		return fmt.Errorf("the mail server did not take the message: %w", err)
 	}

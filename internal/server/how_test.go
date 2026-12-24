@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/ispacecase/reclaimarr/internal/core"
+	"github.com/ispacecase/outtakarr/internal/core"
 )
 
 func TestWhatACleanupStartsFrom(t *testing.T) {

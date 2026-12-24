@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/core"
-	"github.com/ispacecase/reclaimarr/internal/notify"
+	"github.com/ispacecase/outtakarr/internal/core"
+	"github.com/ispacecase/outtakarr/internal/notify"
 )
 
 // auto gives pool A, which is 14% free, a rule that starts below 15% and stops at 25%.
@@ -179,7 +179,7 @@ func TestAutomaticNotice(t *testing.T) {
 			return
 		}
 		b, _ := io.ReadAll(q.Body)
-		if q.Header.Get("X-Reclaimarr-Signature") != notify.Sign(key, q.Header.Get("X-Reclaimarr-Timestamp"), b) {
+		if q.Header.Get("X-Outtakarr-Signature") != notify.Sign(key, q.Header.Get("X-Outtakarr-Timestamp"), b) {
 			t.Error("the signature does not match")
 		}
 		var m notify.Message

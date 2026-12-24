@@ -1,4 +1,4 @@
-// Package find looks through the owner's own home folder for the settings of programs Reclaimarr can work with, so
+// Package find looks through the owner's own home folder for the settings of programs Outtakarr can work with, so
 // setting up is saying yes instead of copying addresses and keys. It only reads, only files this user can read
 // anyway, and only when asked.
 package find
@@ -189,7 +189,7 @@ func ini(b []byte) map[string]string {
 	return m
 }
 
-var skip = map[string]bool{"node_modules": true, ".git": true, ".cache": true, "cache": true, "Cache": true, "MediaCover": true, "Metadata": true, "Media": true, "logs": true, "Backups": true, "downloads": true, "torrents": true, "media": true, ".reclaimarr-recycle": true}
+var skip = map[string]bool{"node_modules": true, ".git": true, ".cache": true, "cache": true, "Cache": true, "MediaCover": true, "Metadata": true, "Media": true, "logs": true, "Backups": true, "downloads": true, "torrents": true, "media": true, ".outtakarr-recycle": true, ".reclaimarr-recycle": true}
 
 // Look walks the home folder, not very deep, and never follows links.
 func Look(home string) []Found {

@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/press"
+	"github.com/ispacecase/outtakarr/internal/press"
 )
 
 type Root struct {
@@ -128,6 +128,10 @@ type Unsure struct{ Err error }
 func (u Unsure) Error() string { return "no clear answer: " + u.Err.Error() }
 func (u Unsure) Unwrap() error { return u.Err }
 
-const BinDir = ".reclaimarr-recycle"
+const BinDir = ".outtakarr-recycle"
+
+// OldBin is what the recycle bin was called when the app was called Reclaimarr. Files that were put there stay there
+// until they are put back or removed; nothing new goes in, and the folder goes when it is empty.
+const OldBin = ".reclaimarr-recycle"
 
 type Clock func() time.Time

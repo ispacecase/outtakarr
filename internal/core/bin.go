@@ -10,11 +10,11 @@ import (
 	"log"
 	"sort"
 
-	"github.com/ispacecase/reclaimarr/internal/adapter"
-	"github.com/ispacecase/reclaimarr/internal/fsx"
-	"github.com/ispacecase/reclaimarr/internal/helper"
-	"github.com/ispacecase/reclaimarr/internal/model"
-	"github.com/ispacecase/reclaimarr/internal/store"
+	"github.com/ispacecase/outtakarr/internal/adapter"
+	"github.com/ispacecase/outtakarr/internal/fsx"
+	"github.com/ispacecase/outtakarr/internal/helper"
+	"github.com/ispacecase/outtakarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/store"
 )
 
 func (e *Engine) Bin() []BinItem { b, _ := store.All[BinItem](e.DB, "bin"); return b }
@@ -328,7 +328,7 @@ func (e *Engine) joinOne(ctx context.Context, l *Library, keep, other string) (*
 	p := newPlan("join", Choice{Rows: []string{keep, other}})
 	a, b := l.Paths[keep], l.Paths[other]
 	if a == nil || b == nil || a.E == nil || b.E == nil {
-		return nil, errors.New("both files must be ones Reclaimarr can see")
+		return nil, errors.New("both files must be ones Outtakarr can see")
 	}
 	if a == b || a.Obj == b.Obj {
 		return nil, errors.New("these are already one shared file")

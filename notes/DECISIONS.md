@@ -38,7 +38,7 @@ Newest at the bottom of each section. Says what was chosen, why, and what failed
 - **A put-back download is watched** for a moment and stopped if it did not find its files, so a restore can never turn into a new download.
 
 ## Smaller versions
-- **Reclaimarr picks one release and has the manager fetch exactly that.** Changing the quality profile was tried first and dropped: it starts a hunt for every episode, and the manager may choose something else.
+- **Outtakarr picks one release and has the manager fetch exactly that.** Changing the quality profile was tried first and dropped: it starts a hunt for every episode, and the manager may choose something else.
 - The old file is kept as a second name, at no cost, until the new one is imported, opens in the media server, runs as long, and the owner agrees. A lost language is said out loud.
 - If the smaller version is already in a download program, it is used and nothing is fetched.
 - "Heavy" is measured against the owner's own shelf, not a table of good sizes.
@@ -54,7 +54,7 @@ Newest at the bottom of each section. Says what was chosen, why, and what failed
 
 ## Machines
 - **The preview asks the system whether a file may be moved.** Before, that came out after the torrent was already gone from its program.
-- A machine is recognized by its own number, so a helper that comes back with another disk is not believed. The helper has its own list of folders and never takes Reclaimarr's word for it.
+- A machine is recognized by its own number, so a helper that comes back with another disk is not believed. The helper has its own list of folders and never takes Outtakarr's word for it.
 
 ## Installing
 - **One file for one user.** systemd's user service if it is there and allowed, cron if not, and an honest sentence if neither. The download is checked before it runs.
@@ -73,3 +73,6 @@ Newest at the bottom of each section. Says what was chosen, why, and what failed
 **Freeleech comes from the manager's history.** Torrent programs do not know it, but Radarr and Sonarr record what the indexer said when they fetched something, by name. Their flag numbers differ, so the names are read. Full freeleech is yes, partly counted is no, and no flag is unknown, because silence is not proof that it counted. This was missing until every row of docs/proof.md was checked against its test.
 - **The logo is Cody's, in brand/, and is not redrawn.** A film reel with one gold piece lifted out. The main one is the app header, phone icons, README and share picture; the small one is the browser tab and anything under about 32 pixels. The copies in web/ are the same files, and a test keeps them so.
 - **What to do has one shape.** `How` is what a cleanup does with something. Settings, the batch and one title each hold one. Where two titles share a file, a download or a manager entry, the more careful wish wins; taking a title off a list needs every picked part's word.
+- **The app was called Reclaimarr until 1.0.3; now it is Outtakarr.** Another app is called Reclaimerr. The line is "Make room for the next one." An old install moves in by itself the first time the new program runs and nothing else is using it (`cmd/outtakarr/renamed.go`): program, folder, database, cron lines and service. The old command and folder stay as links, so a failed update can still go back. Files in an old `.reclaimarr-recycle` stay there until they are put back or removed; nothing moves them. Every release has to keep carrying `reclaimarr-linux-*.gz`, because the old updater asks for those names. Nobody may ever make a new repository called `reclaimarr`: that would break the old links, which GitHub now forwards. Check with `lab/upgrade.py`.
+- **What this app is about is the evening, not the file.** Cleaning up media exists many times over, and so do diaries of what was watched (Plekt, Movary, Floppy). None of the diaries knows what is on the drive, and no cleaner knows what an evening was. People keep files because deleting them feels like forgetting, so the app remembers, and then letting go is easy. The front page is one street of time: a house for each month, a window for each night, lit with what was played. Tonight is in the middle. To the right are the evenings the drive still holds, a guess from this house's own pace. What has had its evening and does not come back is what is in the way. The memory stays when the file goes.
+- **Memories are private from the start.** Everyone sees their own evenings. Others see them only after that person says so, and that includes the owner.

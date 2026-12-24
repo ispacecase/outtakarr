@@ -8,10 +8,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
-// A program in a container says "/data/library/movies" for a folder this machine calls something else. Reclaimarr
+// A program in a container says "/data/library/movies" for a folder this machine calls something else. Outtakarr
 // knows which files that program sees in there, so it can look for the folder that really holds them.
 
 // Usual is where media tends to live, next to the user's own home folder.

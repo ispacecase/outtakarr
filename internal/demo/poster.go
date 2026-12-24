@@ -9,7 +9,7 @@ import (
 	"math"
 	"strings"
 
-	"github.com/ispacecase/reclaimarr/internal/adapter"
+	"github.com/ispacecase/outtakarr/internal/adapter"
 )
 
 // Nobody made posters for films that do not exist, so the demo paints its own: a scene picked from the words in

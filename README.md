@@ -1,10 +1,10 @@
-<img src="brand/reclaimarr-banner.jpg" width="100%" alt="Reclaimarr. Delete it once. It's gone everywhere.">
+<img src="brand/outtakarr-banner.jpg" width="100%" alt="Outtakarr. Make room for the next one.">
 
 **See what's filling your drives and safely get the space back.**
 
 You delete a download, and your free space stays the same. The copy in your library is the same data under a second name, so nothing was really removed. You delete that one too, and the app that fetched it notices something is missing and fetches it again.
 
-Reclaimarr puts your movies, shows, music and books on one shelf, and shows who played them, how much they have been shared, and how much room you would really get back. Pick what can go, look over what will happen, and delete it once. It is then gone everywhere: your downloads, your media server, and the apps that would grab it again.
+Outtakarr puts your movies, shows, music and books on one shelf, and shows who played them, how much they have been shared, and how much room you would really get back. Pick what can go, look over what will happen, and say yes. One yes takes it out of your downloads, your media server, and the apps that would grab it again.
 
 ![Your collection as a shelf of posters. Push the bookend along it to choose what goes](docs/pictures/shelf.png)
 
@@ -13,7 +13,7 @@ Reclaimarr puts your movies, shows, music and books on one shelf, and shows who 
 On the Linux server or seedbox that holds your media, signed in as yourself:
 
 ```sh
-curl -fsSL https://github.com/ispacecase/reclaimarr/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/ispacecase/outtakarr/releases/latest/download/install.sh | sh
 ```
 
 You do not need to be root, and you do not need Docker. It prints an address to open and a code for making your account.
@@ -21,7 +21,7 @@ You do not need to be root, and you do not need Docker. It prints an address to 
 To see it first on a made-up collection, without touching anything of yours:
 
 ```sh
-curl -fsSL https://github.com/ispacecase/reclaimarr/releases/latest/download/install.sh | sh -s -- demo
+curl -fsSL https://github.com/ispacecase/outtakarr/releases/latest/download/install.sh | sh -s -- demo
 ```
 
 [More about setting it up](docs/setup.md)
@@ -64,16 +64,16 @@ It deletes files, so it is careful with them. [How it keeps your files safe](doc
 
 | | |
 |---|---|
-| `reclaimarr status` | is it running, and how to open it |
-| `reclaimarr stop` and `start` | turn it off and on |
-| `reclaimarr update` | get the newest version and keep your settings |
-| `reclaimarr backup` and `restore` | save everything to one file, or bring it back |
-| `reclaimarr uninstall` | remove it; your media stays where it is |
+| `outtakarr status` | is it running, and how to open it |
+| `outtakarr stop` and `start` | turn it off and on |
+| `outtakarr update` | get the newest version and keep your settings |
+| `outtakarr backup` and `restore` | save everything to one file, or bring it back |
+| `outtakarr uninstall` | remove it; your media stays where it is |
 
 ## Getting help
 
-[When something does not work](docs/setup.md#when-something-does-not-work) covers the common problems. For anything else, [open an issue](https://github.com/ispacecase/reclaimarr/issues) and say what you expected and what happened. Leave out passwords and keys.
+[When something does not work](docs/setup.md#when-something-does-not-work) covers the common problems. For anything else, [open an issue](https://github.com/ispacecase/outtakarr/issues) and say what you expected and what happened. Leave out passwords and keys.
 
 You can also [use it from your own scripts](docs/api.md).
 
-Reclaimarr is free software under the [GPL-3.0 license](LICENSE).
+Outtakarr is free software under the [GPL-3.0 license](LICENSE).

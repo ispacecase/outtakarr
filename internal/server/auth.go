@@ -15,7 +15,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/ispacecase/reclaimarr/internal/store"
+	"github.com/ispacecase/outtakarr/internal/store"
 )
 
 const (
@@ -125,6 +125,9 @@ func (s *Server) who(r *http.Request) *who {
 	kind := "token"
 	if !bearer {
 		c, err := r.Cookie(s.cookie(r))
+		if err != nil { // signed in before the app was renamed
+			c, err = r.Cookie("reclaimarr")
+		}
 		if err != nil {
 			return nil
 		}
@@ -152,7 +155,7 @@ func (s *Server) https(r *http.Request) bool {
 	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
 }
 
-func (s *Server) cookie(r *http.Request) string { return "reclaimarr" }
+func (s *Server) cookie(r *http.Request) string { return "outtakarr" }
 
 func (s *Server) signIn(w http.ResponseWriter, r *http.Request, u User) error {
 	t := secret()
@@ -189,7 +192,7 @@ func ownPage(r *http.Request) bool {
 	if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
 		return true
 	}
-	if r.Header.Get("X-Reclaimarr") == "" {
+	if r.Header.Get("X-Outtakarr") == "" && r.Header.Get("X-Reclaimarr") == "" { // the second is from before the app was renamed
 		return false
 	}
 	if o := r.Header.Get("Origin"); o != "" {

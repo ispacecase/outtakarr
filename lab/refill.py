@@ -8,7 +8,7 @@ for n in ("radarr", "radarr4k", "sonarr", "lidarr", "readarr", "whisparr", "whis
         for e in a(x): a(f"{x}/{e['id']}", None, "DELETE")
     except Exception as e: print(n, e)
 for d, _, _ in os.walk(lab.D + "/media"):
-    if d.endswith("/.reclaimarr-recycle"): shutil.rmtree(d)
+    if d.endswith("/.outtakarr-recycle"): shutil.rmtree(d)
 a, q = lab.arr("radarr"), lab.qb()
 want = {t for t, _ in lab.MOV}
 jobs = {t["name"] for t in q("torrents/info?category=radarr")}

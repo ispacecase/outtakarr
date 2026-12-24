@@ -359,7 +359,7 @@ func TestForeignFolderIsKnownBeforehand(t *testing.T) {
 // Two folders on two different disks: nothing is ever moved or joined across, and each disk has a bin of its own.
 func TestTwoDisks(t *testing.T) {
 	x := newLab(t)
-	d, err := os.MkdirTemp("/dev/shm", "reclaimarr-test-")
+	d, err := os.MkdirTemp("/dev/shm", "outtakarr-test-")
 	if err != nil {
 		t.Skip("no second disk here")
 	}
@@ -391,4 +391,45 @@ func TestTwoDisks(t *testing.T) {
 		t.Fatal(err)
 	}
 	x.body(b, "same data")
+}
+
+// Files thrown away before the app was renamed lie in a folder with the old name. They come back from there, and the
+// folder goes when the last one is out.
+func TestTheOldRecycleBin(t *testing.T) {
+	x := newLab(t)
+	l, at := x.l, func(p string) string { return x.p("media/" + p) }
+	var ids []Ident
+	for _, op := range []string{"one", "two"} {
+		os.MkdirAll(at(OldBin+"/"+op), 0o700)
+		os.WriteFile(at(OldBin+"/"+op+"/a.mkv"), []byte(op), 0o600)
+		ss, err := l.Stat(t.Context(), []string{at(OldBin + "/" + op + "/a.mkv")})
+		if err != nil || !ss[0].Exists {
+			t.Fatal(err, ss)
+		}
+		ids = append(ids, ss[0].ID)
+	}
+	os.WriteFile(at(OldBin+"/.ignore"), nil, 0o600)
+	es, err := l.Scan(t.Context(), "r")
+	if err != nil || len(es) != 0 {
+		t.Fatal("what is in the bin shows up as media", err, es)
+	}
+	if _, err := l.Discard(t.Context(), Discard{Op: "x", Path: at(OldBin + "/one/a.mkv"), Want: ids[0]}); err == nil {
+		t.Fatal("something was thrown away out of the bin")
+	}
+	if err := l.Restore(t.Context(), Move{Bin: at(OldBin + "/one/a.mkv"), Dest: at("a.mkv"), Want: ids[0]}); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(at("a.mkv")); string(b) != "one" {
+		t.Fatal("wrong file")
+	}
+	if err := l.Purge(t.Context(), Move{Bin: at(OldBin + "/two/a.mkv"), Dest: at("a.mkv"), Want: ids[1]}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(at(OldBin)); !os.IsNotExist(err) {
+		t.Fatal("the empty folder stayed", err)
+	}
+	o, err := l.Discard(t.Context(), Discard{Op: "new", Path: at("a.mkv"), Want: ids[0]})
+	if err != nil || o.BinPath != at(BinDir+"/new/a.mkv") {
+		t.Fatal(err, o)
+	}
 }

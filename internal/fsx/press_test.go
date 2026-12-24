@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/press"
+	"github.com/ispacecase/outtakarr/internal/press"
 )
 
 func (x *lab) binned(name, body string) (string, Ident) {

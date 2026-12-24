@@ -9,9 +9,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/adapter"
-	"github.com/ispacecase/reclaimarr/internal/notify"
-	"github.com/ispacecase/reclaimarr/internal/store"
+	"github.com/ispacecase/outtakarr/internal/adapter"
+	"github.com/ispacecase/outtakarr/internal/notify"
+	"github.com/ispacecase/outtakarr/internal/store"
 )
 
 // Letter is one message on its way to one place. It is written down first and sent after, so a restart or an
@@ -33,7 +33,7 @@ const letterTries = 8
 // line about who watched or asked for what, only goes where the owner allowed it.
 func (e *Engine) tell(kind, title, text, personal string, private bool, about string) (n int) {
 	if private {
-		title, text, personal = "Something changed in a private library", "Open Reclaimarr to see it.", ""
+		title, text, personal = "Something changed in a private library", "Open Outtakarr to see it.", ""
 	}
 	for _, d := range e.Settings().Notify {
 		if d.Off || !slices.Contains(d.Events, kind) {

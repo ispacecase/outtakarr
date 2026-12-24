@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/store"
+	"github.com/ispacecase/outtakarr/internal/store"
 )
 
 func TestTrends(t *testing.T) {

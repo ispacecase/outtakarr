@@ -1,4 +1,4 @@
-# Working on Reclaimarr
+# Working on Outtakarr
 
 Read README.md first. The full scope is in notes/what-it-does.md. You own the design and engineering decisions.
 

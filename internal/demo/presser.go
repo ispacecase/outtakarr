@@ -5,8 +5,8 @@ import (
 	"path"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/fsx"
-	"github.com/ispacecase/reclaimarr/internal/press"
+	"github.com/ispacecase/outtakarr/internal/fsx"
+	"github.com/ispacecase/outtakarr/internal/press"
 )
 
 // Making things smaller on an imaginary disk: it takes a while, can be paused, and gives a smaller file.

@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/adapter"
-	"github.com/ispacecase/reclaimarr/internal/core"
-	"github.com/ispacecase/reclaimarr/internal/find"
-	"github.com/ispacecase/reclaimarr/internal/model"
-	"github.com/ispacecase/reclaimarr/internal/notify"
-	"github.com/ispacecase/reclaimarr/internal/store"
+	"github.com/ispacecase/outtakarr/internal/adapter"
+	"github.com/ispacecase/outtakarr/internal/core"
+	"github.com/ispacecase/outtakarr/internal/find"
+	"github.com/ispacecase/outtakarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/notify"
+	"github.com/ispacecase/outtakarr/internal/store"
 )
 
 // setup is everything the guided setup and the settings page need beyond plain settings.
@@ -201,7 +201,7 @@ func (s *Server) setup() map[string]route {
 			}
 			for _, d := range s.E.Settings().Notify {
 				if d.ID == x.ID {
-					return ok, notify.Send(c.Context(), d.Kind, d.Opt, d.Secret, notify.Message{ID: core.NewID(), At: time.Now(), Event: "test", Title: "Reclaimarr can reach you here", Text: "This is a test. Nothing was removed."})
+					return ok, notify.Send(c.Context(), d.Kind, d.Opt, d.Secret, notify.Message{ID: core.NewID(), At: time.Now(), Event: "test", Title: "Outtakarr can reach you here", Text: "This is a test. Nothing was removed."})
 				}
 			}
 			return nil, bad("save it first")
@@ -282,20 +282,21 @@ func (s *Server) syncOne(id string) { s.E.Sync(context.Background(), id); s.E.Re
 
 // Shared is a setup somebody else can use: how things are decided, and nothing about whose they are.
 type Shared struct {
-	Reclaimarr int                `json:"reclaimarr"`
-	Programs   []string           `json:"programs"`
-	Protect    core.Protect       `json:"protect"`
-	Seeding    []core.SeedRule    `json:"seeding"`
-	Keep       []core.KeepRule    `json:"keep"`
-	Weights    map[string]float64 `json:"weights"`
-	BinDays    int                `json:"binDays"`
-	Views      []core.View        `json:"views"`
-	Rules      []core.AutoRule    `json:"automatic"`
+	Outtakarr int                `json:"outtakarr"`
+	Was       int                `json:"reclaimarr,omitempty"` // files from before the app was renamed
+	Programs  []string           `json:"programs"`
+	Protect   core.Protect       `json:"protect"`
+	Seeding   []core.SeedRule    `json:"seeding"`
+	Keep      []core.KeepRule    `json:"keep"`
+	Weights   map[string]float64 `json:"weights"`
+	BinDays   int                `json:"binDays"`
+	Views     []core.View        `json:"views"`
+	Rules     []core.AutoRule    `json:"automatic"`
 }
 
 func (s *Server) share(c *call) (any, error) {
 	set := s.E.Settings()
-	o := Shared{Reclaimarr: 1, Programs: []string{}, Protect: set.Protect, Seeding: []core.SeedRule{}, Keep: []core.KeepRule{}, Weights: set.Weights, BinDays: set.BinDays, Views: []core.View{}, Rules: []core.AutoRule{}}
+	o := Shared{Outtakarr: 1, Programs: []string{}, Protect: set.Protect, Seeding: []core.SeedRule{}, Keep: []core.KeepRule{}, Weights: set.Weights, BinDays: set.BinDays, Views: []core.View{}, Rules: []core.AutoRule{}}
 	for _, k := range s.E.Conns() {
 		o.Programs = append(o.Programs, k.Kind)
 	}
@@ -321,7 +322,7 @@ func (s *Server) share(c *call) (any, error) {
 			o.Rules = append(o.Rules, r)
 		}
 	}
-	c.W.Header().Set("Content-Disposition", `attachment; filename="reclaimarr-setup.json"`)
+	c.W.Header().Set("Content-Disposition", `attachment; filename="outtakarr-setup.json"`)
 	return o, nil
 }
 
@@ -344,8 +345,8 @@ func mine(f *core.Filter) bool {
 func (s *Server) adopt(c *call) (any, error) {
 	var x Shared
 	d := json.NewDecoder(http.MaxBytesReader(c.W, c.Body, 1<<20))
-	if err := d.Decode(&x); err != nil || x.Reclaimarr != 1 {
-		return nil, bad("that is not a shared Reclaimarr setup")
+	if err := d.Decode(&x); err != nil || max(x.Outtakarr, x.Was) != 1 {
+		return nil, bad("that is not a shared Outtakarr setup")
 	}
 	if err := x.Protect.Check(); err != nil {
 		return nil, bad("%s", err)

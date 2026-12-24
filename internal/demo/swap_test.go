@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/core"
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/core"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 // pickSmaller starts replacing a title with the first smaller version on offer and returns the plan.

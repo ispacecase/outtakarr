@@ -1,28 +1,28 @@
-# Helping to build Reclaimarr
+# Helping to build Outtakarr
 
 Thank you for looking. Bug reports, ideas and code are all welcome.
 
 ## Telling about a problem
 
-[Open an issue](https://github.com/ispacecase/reclaimarr/issues) with what you did, what you expected and what happened. The version is in `reclaimarr status`. Leave out passwords, keys and private addresses.
+[Open an issue](https://github.com/ispacecase/outtakarr/issues) with what you did, what you expected and what happened. The version is in `outtakarr status`. Leave out passwords, keys and private addresses.
 
-If you found a way to make it delete something it should not, or to get in without an account, please [report it privately](https://github.com/ispacecase/reclaimarr/security/advisories/new).
+If you found a way to make it delete something it should not, or to get in without an account, please [report it privately](https://github.com/ispacecase/outtakarr/security/advisories/new).
 
 ## Running it from the code
 
 You need Docker, and nothing else. The first time takes a few minutes.
 
 ```sh
-./dev build       # makes ./reclaimarr
+./dev build       # makes ./outtakarr
 ./dev test        # runs the tests
-./reclaimarr demo # opens it on a made-up collection
+./outtakarr demo # opens it on a made-up collection
 ```
 
 It is one Go program. The page is plain JavaScript without a build step.
 
 | Folder | What is in it |
 |---|---|
-| `cmd/reclaimarr` | the command line, installing and updating |
+| `cmd/outtakarr` | the command line, installing and updating |
 | `internal/adapter` | one file for each program it can talk to |
 | `internal/core` | decides what can go, and does it |
 | `internal/fsx` | the only code that touches files |
@@ -34,7 +34,7 @@ It is one Go program. The page is plain JavaScript without a build step.
 
 - Keep a pull request to one thing, and say what it does for the person using the app.
 - Add a test that fails without your change.
-- If it touches deleting, restoring or counting space, read [How Reclaimarr keeps your files safe](docs/safety.md) first. Those promises are not up for trade.
+- If it touches deleting, restoring or counting space, read [How Outtakarr keeps your files safe](docs/safety.md) first. Those promises are not up for trade.
 - Never test on media you care about. The lab makes its own.
 
 ## Adding a program

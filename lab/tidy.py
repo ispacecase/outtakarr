@@ -5,7 +5,7 @@ for t in q("torrents/info"):
     if "-SMALL" in t["name"]: q("torrents/delete", {"hashes": t["hash"], "deleteFiles": "true"})
 for d, _, fs in os.walk(lab.D + "/media/library/tv"):
     for f in fs:
-        if "-SMALL" in f and ".reclaimarr" not in d: os.remove(f"{d}/{f}")
+        if "-SMALL" in f and ".outtakarr" not in d: os.remove(f"{d}/{f}")
 a = lab.arr("sonarr")
 for s in a("series"):
     for f in a(f"episodefile?seriesId={s['id']}"):

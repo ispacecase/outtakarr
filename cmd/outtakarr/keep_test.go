@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ispacecase/reclaimarr/internal/adapter"
-	"github.com/ispacecase/reclaimarr/internal/core"
-	"github.com/ispacecase/reclaimarr/internal/store"
+	"github.com/ispacecase/outtakarr/internal/adapter"
+	"github.com/ispacecase/outtakarr/internal/core"
+	"github.com/ispacecase/outtakarr/internal/store"
 )
 
 // A backup taken here and put back somewhere else is the same setup, passwords included, and what was in the way is kept.
@@ -49,7 +49,7 @@ func TestBackupThereAndBack(t *testing.T) {
 	}
 	want := text(e.Settings())
 	db.Close()
-	raw, _ := os.ReadFile(filepath.Join(a, "reclaimarr.db"))
+	raw, _ := os.ReadFile(filepath.Join(a, "outtakarr.db"))
 	if strings.Contains(string(raw), "made-up-word") {
 		t.Fatal("the password lies open in the database")
 	}
@@ -84,7 +84,7 @@ func TestBackupThereAndBack(t *testing.T) {
 			t.Fatal(n, "was accepted")
 		}
 	}
-	x, _ := sql.Open("sqlite", filepath.Join(a, "reclaimarr.db"))
+	x, _ := sql.Open("sqlite", filepath.Join(a, "outtakarr.db"))
 	x.Exec("pragma user_version=99")
 	x.Close()
 	if _, err := store.Open(a); err == nil || !strings.Contains(err.Error(), "newer version") {

@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/adapter"
-	"github.com/ispacecase/reclaimarr/internal/fsx"
-	"github.com/ispacecase/reclaimarr/internal/model"
-	"github.com/ispacecase/reclaimarr/internal/press"
-	"github.com/ispacecase/reclaimarr/internal/store"
+	"github.com/ispacecase/outtakarr/internal/adapter"
+	"github.com/ispacecase/outtakarr/internal/fsx"
+	"github.com/ispacecase/outtakarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/press"
+	"github.com/ispacecase/outtakarr/internal/store"
 )
 
 // Making something smaller is a cleanup where a smaller file takes the original's place. The same planner works it
@@ -45,7 +45,8 @@ type Shrink struct {
 	Looked  time.Time    `json:"looked,omitzero"`
 	Placed  time.Time    `json:"placed,omitzero"`
 	Hidden  bool         `json:"hidden,omitempty"`
-	Tries   int          `json:"tries,omitempty"` // how often it could not take its place
+	Proven  bool         `json:"proven,omitempty"` // a program has shown the new files; without that no original is let go
+	Tries   int          `json:"tries,omitempty"`  // how often it could not take its place
 }
 
 type ShrinkFile struct {
@@ -407,7 +408,7 @@ func (e *Engine) pressPlan(ctx context.Context, c Choice) (*Plan, error) {
 		var t taste
 		switch {
 		case f.Want == fsx.Ident{}:
-			block("remote", "Reclaimarr cannot reach the disk "+f.Shown+" is on.", "Run the helper on that machine.")
+			block("remote", "Outtakarr cannot reach the disk "+f.Shown+" is on.", "Run the helper on that machine.")
 			continue
 		case !s.Ready:
 			if !slices.ContainsFunc(p.Blocks, func(b Block) bool { return b.Code == "studio" }) {
@@ -585,7 +586,10 @@ func (e *Engine) shrinkPlan(ctx context.Context, c Choice) (*Plan, error) {
 	}
 	p := l.plan(Choice{Rows: s.Rows, How: pressHow}, put)
 	p.Kind, p.Choice, p.Returns = "shrink", c, nil
-	p.Blocks = append(p.Blocks, lost...)
+	p.Blocks = append(append(p.Blocks, lost...), p.Later...) // this is the moment itself, so waiting is refusing
+	whole := p.Digest                                        // covers the rules and everything around it
+	sealSteps(p)
+	p.Digest += whole
 	for _, x := range signs(p.Steps) {
 		if !slices.Contains(s.Agreed, x) {
 			p.Warn = append(p.Warn, "Something is different from when you said yes. Look at the steps again.")
@@ -601,7 +605,6 @@ func (e *Engine) PreviewShrink(ctx context.Context, user, id string) (*Plan, err
 	if err != nil {
 		return nil, err
 	}
-	p.Blocks = append(p.Blocks, p.Later...)
 	return e.freeze(user, p)
 }
 
@@ -720,6 +723,12 @@ func (e *Engine) Shrink(ctx context.Context) {
 		return
 	}
 	line := e.Line()
+	if e.Settings().Automatic.Stop { // the owner said stop to everything that goes by itself
+		if !line.Paused {
+			e.PauseLine(ctx, true)
+		}
+		return
+	}
 	if line.Quiet && slices.ContainsFunc(ss, func(s Shrink) bool { return s.State == "working" || s.State == "queued" }) {
 		if e.Clock().Sub(e.watched) > 30*time.Second {
 			e.watched = e.Clock()
@@ -1037,8 +1046,10 @@ func (e *Engine) settling(ctx context.Context, s *Shrink) {
 	what := fmt.Sprintf("%s became %s.", Bytes(was), Bytes(is))
 	switch {
 	case len(not) == 0:
-		s.State, s.Note = "ready", what
-		if len(seen) > 0 {
+		s.State, s.Note, s.Proven = "ready", what, len(seen) > 0
+		if !s.Proven {
+			s.Note += " No program here could confirm it, so the original stays in the recycle bin."
+		} else {
 			s.Note += " " + strings.Join(seen, " and ") + " have taken it in."
 		}
 		for _, b := range e.Bin() { // the originals' days in the recycle bin start now
@@ -1069,7 +1080,7 @@ func (s *Shrink) sizes() (was, is int64) {
 // knew says whether a program had these files before: the change told it to look again, or it is not concerned.
 func (e *Engine) knew(s *Shrink, conn string) bool {
 	op, err := e.Op(s.Op)
-	return err == nil && slices.ContainsFunc(op.Steps, func(x OpStep) bool {
+	return err != nil || slices.ContainsFunc(op.Steps, func(x OpStep) bool {
 		return x.Conn == conn && (x.Kind == "rescan" || x.Kind == "refresh")
 	})
 }
@@ -1107,7 +1118,7 @@ func (e *Engine) close(ctx context.Context, s *Shrink) {
 		s.State = "over"
 		return
 	}
-	if !s.Forever || s.State != "ready" || e.Clock().Sub(s.Looked) < time.Minute {
+	if !s.Forever || !s.Proven || s.State != "ready" || e.Clock().Sub(s.Looked) < time.Minute {
 		return
 	}
 	s.Looked = e.Clock()

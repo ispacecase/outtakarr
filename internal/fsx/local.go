@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -310,7 +311,7 @@ func scan(ctx context.Context, fd int, root, path string, stuck bool, out *[]Ent
 	}
 	here := stuck || fixed(fd)
 	for _, n := range names {
-		if n == BinDir {
+		if n == BinDir || n == OldBin {
 			continue
 		}
 		s, err := statAt(fd, n)
@@ -442,7 +443,7 @@ func safeOp(op string) bool {
 }
 
 // ErrOwner: Linux gives a second name only to files that are one's own, or that one may write to.
-var ErrOwner = errors.New("this file belongs to another user on the server, so no second name could be made for it. Run Reclaimarr as the user that owns the media, or let its group write to the files")
+var ErrOwner = errors.New("this file belongs to another user on the server, so no second name could be made for it. Run Outtakarr as the user that owns the media, or let its group write to the files")
 
 func link(ofd int, on string, nfd int, nn string) error {
 	err := unix.Linkat(ofd, on, nfd, nn, 0)
@@ -472,7 +473,7 @@ func rename(ofd int, on string, nfd int, nn string) error {
 		// Take the old name away under a random name first, so what gets removed is certainly the linked file.
 		var r [8]byte
 		rand.Read(r[:])
-		tmp := ".reclaimarr-" + hex.EncodeToString(r[:])
+		tmp := ".outtakarr-" + hex.EncodeToString(r[:])
 		if e := unix.Renameat(ofd, on, ofd, tmp); e != nil {
 			return Unsure{e}
 		}
@@ -491,6 +492,9 @@ func rename(ofd int, on string, nfd int, nn string) error {
 	return err
 }
 
+// media servers skip a folder with these in it
+var marks = []string{".ignore", ".plexignore", ".nomedia"}
+
 // binFor opens (creating if needed) the private folder for one operation inside the root's recycle bin.
 func binFor(root int, op string, mk bool) (int, error) {
 	if !safeOp(op) {
@@ -501,8 +505,7 @@ func binFor(root int, op string, mk bool) (int, error) {
 			return -1, err
 		}
 		if b, err := walk(root, BinDir, false); err == nil {
-			// media servers skip a folder with these markers
-			for _, n := range []string{".ignore", ".plexignore", ".nomedia"} {
+			for _, n := range marks {
 				if f, err := unix.Openat(b, n, unix.O_CREAT|unix.O_EXCL|unix.O_WRONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0o600); err == nil {
 					unix.Write(f, []byte("*\n"))
 					unix.Close(f)
@@ -511,7 +514,16 @@ func binFor(root int, op string, mk bool) (int, error) {
 			unix.Close(b)
 		}
 	}
-	return walk(root, BinDir+"/"+op, mk)
+	return walk(root, binName(root, op)+"/"+op, mk)
+}
+
+// binName says which of the two folders an operation's files are in, or would go in.
+func binName(root int, op string) string {
+	if d, err := walk(root, OldBin+"/"+op, false); err == nil {
+		unix.Close(d)
+		return OldBin
+	}
+	return BinDir
 }
 
 type spot struct {
@@ -528,7 +540,7 @@ func (l *Local) spot(p string, mk bool) (*spot, error) {
 	if err != nil {
 		return nil, err
 	}
-	if under("/"+rel, "/"+BinDir) {
+	if under("/"+rel, "/"+BinDir) || under("/"+rel, "/"+OldBin) {
 		return nil, ErrOutside
 	}
 	root, err := openRoot(r)
@@ -555,7 +567,7 @@ func (l *Local) Discard(ctx context.Context, d Discard) (Outcome, error) {
 		return out, err
 	}
 	defer s.close()
-	out.BinPath = clean(s.r.Path) + "/" + BinDir + "/" + d.Op + "/" + s.name
+	out.BinPath = clean(s.r.Path) + "/" + binName(s.root, d.Op) + "/" + d.Op + "/" + s.name
 	st, err := check(s.dir, s.name, d.Want)
 	if errors.Is(err, ErrGone) {
 		// Perhaps an earlier try did it. The bin tells.
@@ -603,9 +615,25 @@ func (l *Local) Discard(ctx context.Context, d Discard) (Outcome, error) {
 }
 
 func dropBin(root int, op string) {
-	if b, err := walk(root, BinDir, false); err == nil {
-		unix.Unlinkat(b, op, unix.AT_REMOVEDIR) // only works when empty
-		unix.Close(b)
+	n := binName(root, op)
+	b, err := walk(root, n, false)
+	if err != nil {
+		return
+	}
+	defer unix.Close(b)
+	unix.Unlinkat(b, op, unix.AT_REMOVEDIR) // only works when empty
+	if n != OldBin {
+		return
+	}
+	d, _ := unix.Dup(b)
+	f := os.NewFile(uintptr(d), n)
+	defer f.Close()
+	unix.Seek(d, 0, 0)
+	if left, err := f.Readdirnames(-1); err == nil && !slices.ContainsFunc(left, func(x string) bool { return !slices.Contains(marks, x) }) {
+		for _, x := range left {
+			unix.Unlinkat(b, x, 0)
+		}
+		unix.Unlinkat(root, n, unix.AT_REMOVEDIR)
 	}
 }
 
@@ -616,7 +644,7 @@ func (l *Local) inBin(p string) (Root, string, string, error) {
 		return r, "", "", err
 	}
 	f := strings.Split(rel, "/")
-	if len(f) != 3 || f[0] != BinDir || !safeOp(f[1]) {
+	if len(f) != 3 || f[0] != BinDir && f[0] != OldBin || !safeOp(f[1]) {
 		return r, "", "", ErrOutside
 	}
 	return r, f[1], f[2], nil
@@ -860,7 +888,7 @@ func (l *Local) Join(ctx context.Context, p Pair) (Outcome, error) {
 	if err != nil || s.Ino != p.KeepI.Ino {
 		return out, Unsure{fmt.Errorf("the new link could not be confirmed")}
 	}
-	out.BinPath = clean(o.r.Path) + "/" + BinDir + "/" + p.Op + "/" + o.name
+	out.BinPath = clean(o.r.Path) + "/" + binName(o.root, p.Op) + "/" + p.Op + "/" + o.name
 	return out, nil
 }
 
@@ -890,7 +918,7 @@ func (l *Local) Hold(ctx context.Context, d Discard) (Outcome, error) {
 	if _, err := check(b, s.name, d.Want); err != nil {
 		return out, err
 	}
-	return Outcome{BinPath: clean(s.r.Path) + "/" + BinDir + "/" + d.Op + "/" + s.name}, nil
+	return Outcome{BinPath: clean(s.r.Path) + "/" + binName(s.root, d.Op) + "/" + d.Op + "/" + s.name}, nil
 }
 
 func (l *Local) Tidy(ctx context.Context, dirs []string) ([]string, error) {

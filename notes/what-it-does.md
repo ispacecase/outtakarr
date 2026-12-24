@@ -1,4 +1,4 @@
-# What Reclaimarr does
+# What Outtakarr does
 
 This is everything asked for so far. It describes results. How to build them and how they look is open.
 
@@ -29,7 +29,7 @@ When that happens, show it and offer to finish the job in one reviewed step: the
 
 ## Protect things
 
-- The owner chooses in Settings which folders Reclaimarr can touch, and can protect folders inside those. Protected folders are never changed.
+- The owner chooses in Settings which folders Outtakarr can touch, and can protect folders inside those. Protected folders are never changed.
 - Favorites, active streams, things being watched and manual keeps are protected by default. Keeps can expire.
 - Rare torrents with few seeders can be protected.
 - Track freeleech torrents separately, using the tracker's own evidence or the owner's mark. Otherwise it is unknown.
@@ -59,7 +59,7 @@ Enter an amount to free, or a percentage per pool. Suggest what to remove, recal
 
 ## Look for trouble
 
-Find orphans, duplicates, failed imports, abandoned downloads and downloads that vanished outside Reclaimarr. Let the owner investigate or dismiss them. Offer to turn identical copies back into one shared file.
+Find orphans, duplicates, failed imports, abandoned downloads and downloads that vanished outside Outtakarr. Let the owner investigate or dismiss them. Offer to turn identical copies back into one shared file.
 
 ## Households
 

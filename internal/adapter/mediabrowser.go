@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 func init() {
@@ -21,7 +21,7 @@ func init() {
 				if emby {
 					r.Header.Set("X-Emby-Token", c.Secret["apiKey"])
 				} else {
-					r.Header.Set("Authorization", `MediaBrowser Client="Reclaimarr", Device="Reclaimarr", DeviceId="reclaimarr", Version="1", Token="`+c.Secret["apiKey"]+`"`)
+					r.Header.Set("Authorization", `MediaBrowser Client="Outtakarr", Device="Outtakarr", DeviceId="outtakarr", Version="1", Token="`+c.Secret["apiKey"]+`"`)
 				}
 			}
 			return &mb{client: x, emby: emby}

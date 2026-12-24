@@ -1,6 +1,6 @@
-# How Reclaimarr keeps your files safe
+# How Outtakarr keeps your files safe
 
-Reclaimarr deletes files, and a file that is gone may be gone for good. This is what it promises, and what it cannot.
+Outtakarr deletes files, and a file that is gone may be gone for good. This is what it promises, and what it cannot.
 
 ## Before anything happens
 
@@ -53,6 +53,6 @@ It writes down each step before it does it. After a crash or a power cut it firs
 ## What it cannot promise
 
 - Some drives share data between files in ways a program cannot see, for example snapshots. The space can then come back later, or not at all.
-- If you delete files yourself or with another program, Reclaimarr can only tell you afterwards.
+- If you delete files yourself or with another program, Outtakarr can only tell you afterwards.
 - It can tell you that a torrent met the sharing rules you set. It cannot promise what a website thinks of it.
 - It is not a backup. Keep one of anything you could not replace.

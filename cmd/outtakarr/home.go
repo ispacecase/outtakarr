@@ -6,7 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/ispacecase/reclaimarr/web"
+	"github.com/ispacecase/outtakarr/web"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -22,33 +22,51 @@ type home struct {
 	Listen string `json:"listen"`
 	Base   string `json:"base,omitempty"`
 
-	role string   // empty for Reclaimarr itself, or helper
+	role string   // empty for Outtakarr itself, or helper
 	args []string // how the helper was started
 }
 
+// env reads a setting from the environment, also under the name it had when the app was called Reclaimarr.
+func env(name string) string {
+	if v := os.Getenv("OUTTAKARR_" + name); v != "" {
+		return v
+	}
+	return os.Getenv("RECLAIMARR_" + name)
+}
+
 func dataDir() string {
-	if d := os.Getenv("RECLAIMARR_DATA"); d != "" {
+	if d := env("DATA"); d != "" {
 		return d
 	}
+	if d := share(oldName); !exists(share(name)) && exists(d) { // not moved yet, because it is running
+		return d
+	}
+	return share(name)
+}
+
+func share(name string) string {
 	if d := os.Getenv("XDG_DATA_HOME"); d != "" {
-		return filepath.Join(d, "reclaimarr")
+		return filepath.Join(d, name)
 	}
 	h, _ := os.UserHomeDir()
-	return filepath.Join(h, ".local", "share", "reclaimarr")
+	return filepath.Join(h, ".local", "share", name)
 }
 
 func (h *home) at(name string) string { return filepath.Join(h.dir, name) }
 
 // flags reads what every command shares. What start or serve is told is remembered for next time.
-func flags(name string, args []string) (*home, []string, error) {
-	f := flag.NewFlagSet(name, flag.ExitOnError)
+func flags(cmd string, args []string) (*home, []string, error) {
+	f := flag.NewFlagSet(cmd, flag.ExitOnError)
 	dir := f.String("data", dataDir(), "where settings are kept")
 	at := f.String("listen", "", "address and port")
-	base := f.String("base", "-", "path behind another web server, like /reclaimarr")
+	base := f.String("base", "-", "path behind another web server, like /outtakarr")
 	f.Parse(args)
 	d, err := filepath.Abs(*dir)
 	if err != nil {
 		return nil, nil, err
+	}
+	if d == share(oldName) && isLink(d) {
+		d = share(name)
 	}
 	h := &home{dir: d}
 	if b, err := os.ReadFile(h.at("run.json")); err == nil {
@@ -85,7 +103,7 @@ func (h *home) url() string {
 	return "http://" + host + ":" + port + h.Base + "/"
 }
 
-var errRunning = errors.New("Reclaimarr is already running")
+var errRunning = errors.New("Outtakarr is already running")
 
 // lock makes sure one copy at a time uses this folder. The kernel drops it when the program ends, however it ends.
 func (h *home) lock() (*os.File, error) {
@@ -141,9 +159,9 @@ func askSecret(q string) string {
 	return ask(q)
 }
 
-// page is the web page, built in. While working on it, RECLAIMARR_WEB names a folder to serve instead.
+// page is the web page, built in. While working on it, OUTTAKARR_WEB names a folder to serve instead.
 func page() fs.FS {
-	if d := os.Getenv("RECLAIMARR_WEB"); d != "" {
+	if d := env("WEB"); d != "" {
 		return os.DirFS(d)
 	}
 	return web.Files

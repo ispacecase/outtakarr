@@ -57,7 +57,7 @@ func TestEveryKindOfNotice(t *testing.T) {
 	})
 	mux.HandleFunc("POST /hook", func(w http.ResponseWriter, r *http.Request) {
 		body(r)
-		if r.Header.Get("X-Reclaimarr-Signature") != Sign("k", r.Header.Get("X-Reclaimarr-Timestamp"), []byte(last)) {
+		if r.Header.Get("X-Outtakarr-Signature") != Sign("k", r.Header.Get("X-Outtakarr-Timestamp"), []byte(last)) {
 			w.WriteHeader(403)
 		}
 	})
@@ -129,7 +129,7 @@ func TestEmail(t *testing.T) {
 		}
 	}()
 	_, port, _ := net.SplitHostPort(l.Addr().String())
-	opt := map[string]string{"server": "127.0.0.1", "port": port, "from": "Reclaimarr <a@example.test>", "to": "b@example.test, c@example.test"}
+	opt := map[string]string{"server": "127.0.0.1", "port": port, "from": "Outtakarr <a@example.test>", "to": "b@example.test, c@example.test"}
 	if err := Send(context.Background(), "email", opt, nil, msg); err != nil {
 		t.Fatal(err)
 	}

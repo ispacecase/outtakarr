@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 func init() {

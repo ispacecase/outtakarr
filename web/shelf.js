@@ -10,7 +10,7 @@ const why = s => [...new Set((s.why || []).filter(w => w.code !== 'size').map(w 
 
 export async function shelf(main, ctx) {
   home = await api('home'); ctx.home(home);
-  if (!home.shelves.length) return put(main, h('div', { class: 'empty' }, h('h1', {}, 'An empty shelf'), h('p', {}, 'Tell Reclaimarr where your downloads and your library are, and your collection will stand here.'), h('p', { class: 'bar' }, h('a', { class: 'btn main', href: ctx.level >= 3 ? '#/welcome' : '#/library' }, ctx.level >= 3 ? 'Set it up' : 'Open the library'))));
+  if (!home.shelves.length) return put(main, h('div', { class: 'empty' }, h('h1', {}, 'An empty shelf'), h('p', {}, 'Tell Outtakarr where your downloads and your library are, and your collection will stand here.'), h('p', { class: 'bar' }, h('a', { class: 'btn main', href: ctx.level >= 3 ? '#/welcome' : '#/library' }, ctx.level >= 3 ? 'Set it up' : 'Open the library'))));
   pool = home.shelves.find(s => s.pool === (pool?.pool || saved.get('pool'))) || [...home.shelves].sort((a, b) => a.free / a.total - b.free / b.total)[0];
 
   let can, stay, cards, shown, staying;
@@ -141,6 +141,7 @@ export async function shelf(main, ctx) {
 
 function notices(ctx) {
   const n = []; // what is wrong comes first; the shelf itself should not have to wait below a pile of these
+  if (ctx.was && ctx.level >= 3 && !saved.get('renamed')) { const b = h('div', { class: 'notice' }, h('span', {}, h('b', {}, 'Reclaimarr is now called Outtakarr. '), 'Everything you had is here. The command is now outtakarr, and the old one still works.'), h('button', { class: 'link', onclick: () => { saved.set('renamed', 1); b.remove(); } }, 'All right')); n.push(b); }
   for (const o of home.unsure) n.push(h('div', { class: 'notice no' }, h('span', {}, h('b', {}, 'One cleanup has an unclear ending. '), 'The files it touched are locked until that is sorted out.'), h('a', { href: '#/op/' + o.id }, 'Sort it out')));
   for (const f of home.folders) n.push(h('div', { class: 'notice no' }, h('span', {}, h('b', {}, f.label), ': ' + f.problem), h('a', { href: '#/settings/folders' }, 'Check it')));
   for (const s of home.sources) if (s.held) n.push(h('div', { class: 'notice' }, h('span', {}, h('b', {}, s.name), ' suddenly reported far less than before, so its last good list is still being used.'), h('button', { class: 'link', onclick: async () => { await api('believe', { ID: s.id }); ctx.again(); } }, 'It is right, use the new list')));

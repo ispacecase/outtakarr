@@ -6,7 +6,7 @@
       "runtimeExecutable": "sh",
       "runtimeArgs": [
         "-c",
-        "RECLAIMARR_WEB=web exec ./reclaimarr demo"
+        "OUTTAKARR_WEB=web exec ./outtakarr demo"
       ],
       "port": 8788
     },
@@ -15,7 +15,7 @@
       "runtimeExecutable": "sh",
       "runtimeArgs": [
         "-c",
-        "HOME=$PWD/.cache/home RECLAIMARR_SEEK=$PWD/lab/.data RECLAIMARR_WEB=web exec ./reclaimarr serve --data .cache/real --listen 127.0.0.1:8795"
+        "HOME=$PWD/.cache/home OUTTAKARR_SEEK=$PWD/lab/.data OUTTAKARR_WEB=web exec ./outtakarr serve --data .cache/real --listen 127.0.0.1:8795"
       ],
       "port": 8795
     }

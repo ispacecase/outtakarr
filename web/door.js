@@ -15,7 +15,7 @@ export function door(main, me, done) {
     h('div', {}, h('h1', {}, first ? 'Make it yours.' : 'Welcome back.'),
       h('p', { class: 'lead' }, first ? 'This first account can do everything. You can add others later.' : 'Sign in to see your shelf.'),
       h('form', { class: 'form', onsubmit: send },
-        first ? field('Setup code', { name: 'code', type: 'text', required: true, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' }, 'It was shown in the terminal. “reclaimarr code” shows it again.') : null,
+        first ? field('Setup code', { name: 'code', type: 'text', required: true, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' }, 'It was shown in the terminal. “outtakarr code” shows it again.') : null,
         field('Your name', { name: 'name', type: 'text', required: true, autocomplete: 'username', autocapitalize: 'none' }),
         field('Password', { name: 'password', type: 'password', required: true, minlength: first ? 10 : null, autocomplete: first ? 'new-password' : 'current-password' }, first ? 'At least 10 characters.' : null),
         wrong, h('div', { class: 'bar' }, h('button', { class: 'btn main' }, first ? 'Make my account' : 'Sign in'))))));
@@ -48,7 +48,7 @@ export async function welcome(main, ctx) {
           catch (e) { note.className = 'small bad'; note.textContent = e.message; } }) }, 'Connect')));
       };
       put(body, h('h1', {}, found.length ? `Found ${many(found.length, 'program')}.` : have.length ? 'Your programs.' : 'Which programs do you use?'),
-        h('p', { class: 'lead' }, found.length ? 'Connecting only reads from them. Nothing is changed or removed.' : have.length ? 'Add as many as you like, even several of the same kind.' : 'None left their settings where Reclaimarr can read them, so point it to them. Start with your download program.'),
+        h('p', { class: 'lead' }, found.length ? 'Connecting only reads from them. Nothing is changed or removed.' : have.length ? 'Add as many as you like, even several of the same kind.' : 'None left their settings where Outtakarr can read them, so point it to them. Start with your download program.'),
         have.length ? h('ul', { class: 'picks sect' }, have.map(c => h('li', {}, h('div', {}, h('b', { class: 'big' }, c.name), h('div', { class: 'good small' }, 'Connected'))))) : null,
         easy().length > 1 ? h('div', { class: 'bar' }, h('button', { class: 'btn main', onclick: busy(null, async () => {
           const got = []; for (const f of easy()) try { await api('find/take', { ID: f.id, Name: f.name, Secret: {} }); got.push(f.name); found.splice(found.indexOf(f), 1); } catch (e) { f.wrong = e.message; }
@@ -66,10 +66,10 @@ export async function welcome(main, ctx) {
       const home = await api('home'), reading = home.sources.some(s => !s.at && !s.trouble);
       const take = ps => busy(null, async () => { for (const p of ps) await api('place', { Path: p.path }); draw(); });
       const here = ps.filter(p => (p.here || p.near) && !p.known), far = ps.filter(p => !p.here && !p.near && !p.known);
-      put(body, h('h1', {}, 'Which folders may it touch?'), h('p', { class: 'lead' }, 'Reclaimarr can only ever reach the folders you add here. Add both the library and the downloads, so it can tell when they share one file.'),
+      put(body, h('h1', {}, 'Which folders may it touch?'), h('p', { class: 'lead' }, 'Outtakarr can only ever reach the folders you add here. Add both the library and the downloads, so it can tell when they share one file.'),
         roots.length ? h('ul', { class: 'picks sect' }, st.roots.map(r => h('li', {}, h('div', {}, h('b', { class: 'big path' }, r.path), h('div', { class: 'small ' + (r.ok ? 'good' : 'bad') }, r.ok ? `Allowed, on a drive with ${bytes(r.free)} free` : r.problem))))) : null,
         here.length ? h('div', { class: 'sect' }, h('h2', {}, 'Your programs use these'), h('ul', { class: 'picks' }, here.map(p => h('li', {}, h('div', {}, h('b', { class: 'big path' }, p.near || p.path), h('div', { class: 'soft small' }, `${{ library: 'Library', downloads: 'Downloads', both: 'Library and downloads' }[p.for]}, says ${p.by.join(', ')}`, p.near ? h('div', { class: 'path' }, `They call it ${p.path}. The same files are in both, so it is the same folder.`) : null)), h('button', { class: here.length > 1 ? 'btn' : 'btn main', onclick: take([p]) }, 'Allow')))), here.length > 1 ? h('div', { class: 'bar' }, h('button', { class: 'btn main', onclick: take(here) }, `Allow all ${here.length}`)) : null) : reading ? h('p', { class: 'soft sect' }, 'Asking your programs which folders they use. This can take a minute.') : null,
-        far.length ? h('p', { class: 'soft small sect' }, `Your programs also mention ${far.map(p => p.path).join(', ')}, and no single folder here holds those same files. If they are on another machine, that is normal. Otherwise choose the folder yourself, and Reclaimarr works out how the names line up.`) : null,
+        far.length ? h('p', { class: 'soft small sect' }, `Your programs also mention ${far.map(p => p.path).join(', ')}, and no single folder here holds those same files. If they are on another machine, that is normal. Otherwise choose the folder yourself, and Outtakarr works out how the names line up.`) : null,
         h('div', { class: 'sect' }, h('h2', {}, roots.length || here.length ? 'Choose another' : 'Choose a folder'), chooser(async (path, purpose) => { const s = (await api('settings')).settings; s.roots = [...(s.roots || []), { path, purpose, host: 'local', label: '' }]; await api('settings', s); draw(); })),
         foot(2, roots.length ? 'On to sharing' : 'Skip: my files are out of reach'));
       if (reading) wait = setTimeout(draw, 2500);
@@ -89,7 +89,7 @@ export async function welcome(main, ctx) {
 
   async function ready() {
     const s = (await api('settings')).settings; s.setupDone = true; await api('settings', s); ctx.setup = false;
-    put(body, h('h1', {}, 'Your shelf is filling up.'), h('p', { class: 'lead' }, 'Reclaimarr is reading everything for the first time. Big libraries take a few minutes; you can already look around.'),
+    put(body, h('h1', {}, 'Your shelf is filling up.'), h('p', { class: 'lead' }, 'Outtakarr is reading everything for the first time. Big libraries take a few minutes; you can already look around.'),
       h('ul', { class: 'plain sect', style: { 'max-width': '62ch' } }, ['Whatever you remove waits in a recycle bin for 14 days, so you can change your mind.', 'Favorites, things somebody is part way through, and requests nobody has played yet are protected.', 'Nothing is ever removed by itself, unless you turn that on.'].map(t => h('li', {}, t))),
       h('div', { class: 'bar sect' }, h('a', { class: 'btn main', href: '#/shelf' }, 'Show me the shelf'), h('a', { class: 'btn', href: '#/settings/people' }, 'Say who watches')));
     api('sync', {}).catch(() => {});

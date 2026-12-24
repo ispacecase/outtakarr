@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/adapter"
-	"github.com/ispacecase/reclaimarr/internal/fsx"
+	"github.com/ispacecase/outtakarr/internal/adapter"
+	"github.com/ispacecase/outtakarr/internal/fsx"
 )
 
 // PinWatch is how long a removal waits to see whether the files are left alone; PinKeep is how long the extra

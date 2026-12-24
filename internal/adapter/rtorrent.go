@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/model"
 )
 
 func init() {
@@ -27,12 +27,12 @@ func init() {
 			x.auth = func(r *http.Request) { r.SetBasicAuth(c.User, c.Secret["password"]) }
 		}
 	}
-	reg(Kind{ID: "rtorrent", Name: "rTorrent", Family: "downloads", Fields: []string{"user", "password"}, URL: "https://server.example/RPC2  or  scgi://127.0.0.1:5000  or  unix:/home/you/.rtorrent.sock", Hint: "The XML-RPC address (often ends in /RPC2), or the local SCGI port or socket from .rtorrent.rc. A ruTorrent web address is a different choice.", Asks: []Ask{{ID: "keepsData", Text: "Nothing on this server deletes files when a download is removed", Why: "Reclaimarr checks this itself when it can. Some servers will not say, and then removing downloads stays off until you confirm it. If you are unsure, ask your provider."}}, New: func(c Conn) Adapter {
+	reg(Kind{ID: "rtorrent", Name: "rTorrent", Family: "downloads", Fields: []string{"user", "password"}, URL: "https://server.example/RPC2  or  scgi://127.0.0.1:5000  or  unix:/home/you/.rtorrent.sock", Hint: "The XML-RPC address (often ends in /RPC2), or the local SCGI port or socket from .rtorrent.rc. A ruTorrent web address is a different choice.", Asks: []Ask{{ID: "keepsData", Text: "Nothing on this server deletes files when a download is removed", Why: "Outtakarr checks this itself when it can. Some servers will not say, and then removing downloads stays off until you confirm it. If you are unsure, ask your provider."}}, New: func(c Conn) Adapter {
 		x := newClient(c)
 		auth(x, c)
 		return &rtor{client: x}
 	}})
-	reg(Kind{ID: "rutorrent", Name: "ruTorrent", Family: "downloads", Fields: []string{"user", "password"}, URL: "https://server.example/rutorrent", Hint: "The address you open ruTorrent at, and its login. It uses ruTorrent's own RPC or HTTPRPC plugin.", Asks: []Ask{{ID: "keepsData", Text: "Nothing on this server deletes files when a download is removed", Why: "Reclaimarr checks this itself when it can. Some servers will not say, and then removing downloads stays off until you confirm it. If you are unsure, ask your provider."}}, New: func(c Conn) Adapter {
+	reg(Kind{ID: "rutorrent", Name: "ruTorrent", Family: "downloads", Fields: []string{"user", "password"}, URL: "https://server.example/rutorrent", Hint: "The address you open ruTorrent at, and its login. It uses ruTorrent's own RPC or HTTPRPC plugin.", Asks: []Ask{{ID: "keepsData", Text: "Nothing on this server deletes files when a download is removed", Why: "Outtakarr checks this itself when it can. Some servers will not say, and then removing downloads stays off until you confirm it. If you are unsure, ask your provider."}}, New: func(c Conn) Adapter {
 		x := newClient(c)
 		auth(x, c)
 		return &rtor{client: x, ru: true}

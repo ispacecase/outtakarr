@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/store"
+	"github.com/ispacecase/outtakarr/internal/store"
 )
 
 // Proposal is what a rule would like to remove. In suggest mode it waits for a person. In auto mode it runs by

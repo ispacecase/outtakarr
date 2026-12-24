@@ -5,7 +5,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/ispacecase/reclaimarr/internal/store"
+	"github.com/ispacecase/outtakarr/internal/store"
 )
 
 // Trend is how one drive has been filling, one point a day.

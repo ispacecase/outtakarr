@@ -3,17 +3,17 @@
     ./dev build && python3 lab/attack.py
 """
 import subprocess,json,os,shutil,tempfile,time,secrets,urllib.request as U,http.cookiejar as J,socket
-S=tempfile.mkdtemp(prefix='reclaimarr-attack-'); M=S+'/media'
+S=tempfile.mkdtemp(prefix='outtakarr-attack-'); M=S+'/media'
 os.makedirs(M+'/films/A'); os.makedirs(M+'/films/B'); os.makedirs(M+'/films/family'); os.makedirs(M+'/dl'); os.makedirs(S+'/outside')
 def w(p,n=2_000_000): open(p,'wb').write(os.urandom(n))
 A,B,F=M+'/films/A/a.mkv',M+'/films/B/b.mkv',M+'/films/family/f.mkv'
 for p in (A,B,F): w(p)
 os.link(A,M+'/dl/a.mkv'); w(S+'/outside/precious.mkv')
-P=subprocess.Popen(['./reclaimarr','serve','--data',S+'/data','--listen','127.0.0.1:18799'],stdout=open(S+'/log','w'),stderr=subprocess.STDOUT,env={**os.environ,'HOME':S,'RECLAIMARR_SEEK':S}); time.sleep(1.5)
+P=subprocess.Popen(['./outtakarr','serve','--data',S+'/data','--listen','127.0.0.1:18799'],stdout=open(S+'/log','w'),stderr=subprocess.STDOUT,env={**os.environ,'HOME':S,'OUTTAKARR_SEEK':S}); time.sleep(1.5)
 def client():
     o=U.build_opener(U.HTTPCookieProcessor(J.CookieJar()))
     def f(p,b=None,h=None):
-        r=U.Request('http://127.0.0.1:18799'+('/api/' if not p.startswith('/') else '')+p,None if b is None else json.dumps(b).encode(),{'X-Reclaimarr':'1','Content-Type':'application/json',**(h or {})})
+        r=U.Request('http://127.0.0.1:18799'+('/api/' if not p.startswith('/') else '')+p,None if b is None else json.dumps(b).encode(),{'X-Outtakarr':'1','Content-Type':'application/json',**(h or {})})
         try: x=o.open(r); c=x.status; t=x.read()
         except U.HTTPError as e: c=e.code; t=e.read()
         try: t=json.loads(t)

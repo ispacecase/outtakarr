@@ -37,7 +37,7 @@ export async function openTitle(row, ctx) {
       [...managers].map(([name, m], i) => hold('manager', 'library', true, h('h3', { class: 'what' }, name), h('div', { class: 'small' }, up(m.facts?.join(', ') || 'Knows about it')),
         op && i === 0 ? [pick('Manager', ch.manager, [['leave', 'Leave as is'], ['unmonitor', 'Stop watching for it'], ['remove', 'Take off the list']], v => { ch.manager = v; again(); }), h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: ch.block, onchange: e => { ch.block = e.target.checked; again(); } }), 'Never add it again by itself')] : null)),
       players.size ? hold('player', 'library', true, h('h3', {}, [...players].join(', ')), h('div', { class: 'small' }, 'Shows it to people. It is told to look again after a cleanup.')) : null,
-      unseen ? hold('unseen', 'unseen', false, h('h3', { class: 'bad' }, `${many(unseen, 'name')} Reclaimarr cannot see`), h('div', { class: 'small' }, 'Something outside your folders also holds these files. Their space cannot come back until that goes too.')) : null);
+      unseen ? hold('unseen', 'unseen', false, h('h3', { class: 'bad' }, `${many(unseen, 'name')} Outtakarr cannot see`), h('div', { class: 'small' }, 'Something outside your folders also holds these files. Their space cannot come back until that goes too.')) : null);
     put(web, strings, h('div', { class: 'reels' }, reels), list);
     paint();
   }
