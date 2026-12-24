@@ -1,0 +1,27 @@
+# The Night Ferry
+by: Topaz
+likes: ferry, night, carrying, sea
+
+== jetty: The jetty after dark
+The ferry comes when it comes, which is at night, and only when there is something or somebody to carry. Tonight there is you. A *ferryman* is coiling a rope that does not appear to need coiling.
+> north: cabin
+@ ferryman: “We don't run to a timetable,” he says. “We run to a need. It's a better service and a worse business.” | “Everything I carry was being kept somewhere. Everything I deliver gets kept somewhere else. I'm the bit in the middle where it's just moving.”
+? rope: It has been coiled and uncoiled ten thousand times. It is very good at it now.
+? sea: Flat and black and full of reflections, all of them borrowed.
+
+== cabin: The cabin
+A bench, a stove, a shelf of things in transit: a casserole dish, a book with a stone in it for a bookmark, {A}, and a small potted plant travelling under its own name. Nothing here is stored. Everything here is on its way.
+> south: jetty
+> east: far shore
+@ ferryman: “The plant's name is Gerald,” he says. “He's being rehomed. There's a difference between being moved and being rehomed, and Gerald knows it.” | “People think the crossing is the empty part. It isn't. The crossing is where a thing stops being one place's and starts being another's.”
+? plant: Gerald is doing well. Travel agrees with him.
+? book: The stone is exactly the right size. Whoever put it there knew what they were doing.
+! “There's a parcel for the far shore,” says the ferryman, “only it's heavy in a way that isn't weight, and I'd as soon not carry it alone. {ask}”
+* You take one end of it and he takes the other, and it is lighter straight away, the way true things often are when there are two people holding them. “There,” he says. “That's the whole trick of the ferry.”
+~ ferryman's knot: A knot that holds anything and lets go of everything, the moment it's asked.
+
+== far shore: The far shore
+The ferry grounds softly on a beach of pale stones. Somebody has left a lamp burning at the top of the beach, not to guide the ferry in, but so that whatever arrives knows it was expected.
+> west: cabin
+? lamp: It burns steadily. It has never once been in a hurry.
+? stones: Each one smooth. The sea has been practising on them for a very long time, and it shows.
