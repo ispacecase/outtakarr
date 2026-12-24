@@ -84,13 +84,13 @@ func runDemo(args []string) error {
 	if err != nil {
 		return err
 	}
-	if !*small {
-		demo.Fill(e, w, demo.Films(*n))
-	}
 	if e.Covers, err = os.MkdirTemp("", "outtakarr-demo-"); err != nil {
 		return err
 	}
 	defer os.RemoveAll(e.Covers)
+	if !*small {
+		demo.Fill(e, w, demo.Films(*n))
+	}
 	began, frozen := time.Now(), w.Now
 	e.Clock = func() time.Time { return frozen.Add(time.Since(began)) }
 	e.SyncAll(context.Background())

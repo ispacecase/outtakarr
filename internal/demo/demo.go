@@ -63,6 +63,7 @@ type World struct {
 	UsersL   []model.User
 	AskedL   []model.Request
 	StreamsL []model.Stream
+	PastL    []model.Play
 	EventsL  []model.Event
 	Blocked  map[string]bool
 	Fail     map[string]error // "remove": err makes that action fail; tests use it
@@ -374,6 +375,11 @@ func (s svc) Fetch(context.Context, *model.Snapshot) (*model.Snapshot, error) {
 		o.Requests = append(o.Requests, s.w.AskedL...)
 		o.Users = []model.User{{Conn: s.id, ID: "7", Name: "Ada"}, {Conn: s.id, ID: "8", Name: "Ben"}}
 	case "player":
+		o.Machine = "demo-player"
+		for _, p := range s.w.PastL {
+			p.Conn, p.Server = s.id, o.Machine
+			o.Past = append(o.Past, p)
+		}
 		o.Items, o.Users = append(o.Items, s.w.ItemsL...), s.w.UsersL
 		o.Sections = []model.Section{{ID: "1", Name: "Movies", Paths: []string{"/demo/library"}}}
 	}

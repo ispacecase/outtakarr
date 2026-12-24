@@ -240,6 +240,9 @@ func (s *Server) admin() map[string]route {
 			if had && old.Role == "admin" && x.Role != "admin" && s.admins() < 2 {
 				return nil, bad("there must always be one admin")
 			}
+			if !had || x.Password != "" && !strings.EqualFold(old.Name, c.Who.Name) {
+				s.E.Dim(strings.TrimSpace(x.Name)) // from here on somebody else knows this password
+			}
 			if err := s.saveUser(x.User, x.Password); err != nil {
 				return nil, err
 			}
@@ -262,6 +265,7 @@ func (s *Server) admin() map[string]route {
 				return nil, bad("there must always be one admin")
 			}
 			s.dropSessions(x.Name, "")
+			s.E.Dim(strings.TrimSpace(x.Name))
 			return ok, s.E.DB.Del("user", strings.ToLower(x.Name))
 		}},
 		"GET tokens": {Admin, func(c *call) (any, error) {

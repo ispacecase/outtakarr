@@ -163,3 +163,21 @@ func shrink(b []byte) ([]byte, string, error) {
 	}
 	return buf.Bytes(), fmt.Sprintf("#%02x%02x%02x", int(sum[0]/votes), int(sum[1]/votes), int(sum[2]/votes)), nil
 }
+
+// Frame gives something remembered a cover of its own. The demo paints them; nothing real needs it.
+func (e *Engine) Frame(kind, name string, year int, b []byte) {
+	small, hue, err := shrink(b)
+	if err != nil {
+		return
+	}
+	m := e.recall()
+	defer m.Unlock()
+	for _, k := range names(kind, name, year, nil, "") {
+		if w := m.works[m.name[k]]; w != nil {
+			w.Art = artID("frame|" + w.ID)
+			os.WriteFile(e.artFile(w.Art), small, 0o600)
+			e.DB.Put("work", w.ID, w)
+			e.DB.Put("art", w.Art, Art{w.Art, hue, e.Clock()})
+		}
+	}
+}

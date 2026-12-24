@@ -22,9 +22,11 @@ type rig struct {
 	c map[string]*http.Cookie
 }
 
-func open(t *testing.T) *rig {
+func open(t *testing.T) *rig { r, _ := openWorld(t); return r }
+
+func openWorld(t *testing.T) (*rig, *demo.World) {
 	t.Helper()
-	e, _, err := demo.New(demo.Sample)
+	e, world, err := demo.New(demo.Sample)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +50,7 @@ func open(t *testing.T) *rig {
 		}
 		r.c[u[1]] = w.Result().Cookies()[0]
 	}
-	return r
+	return r, world
 }
 
 func (r *rig) req(as, method, path string, body any) *http.Request {

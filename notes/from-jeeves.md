@@ -49,3 +49,53 @@ From his first answer, still worth keeping:
 - "Make room without becoming the villain."
 - "Your library doesn't develop amnesia just because your disk is full."
 - Fading can turn into a bad surprise when somebody goes to watch something and it is worse, or cannot come back.
+
+---
+
+## The next turn, same day
+
+We went back to him on a stronger model with two things we'd noticed. The best moment in his story was the sister's reply, which the app could never have known. And a lot of people run this alone, so for them there is no sister in the data. The people in this one are made up too. This is where he went:
+
+I think I put the sister on the wrong side of the app.
+
+A one-person library is absolutely full of people who don't have accounts.
+
+There's a guy you worked with for six months who got you into Japanese horror. There's an entire section of your music collection that wouldn't exist if you hadn't dated somebody in your twenties. There are books you bought because of a conversation with a stranger you couldn't pick out of a lineup.
+
+**I want to be able to sort my library by who's responsible.**
+
+And I don't mean who recommended each title. I mean how far the influence of one little thing somebody gave you actually went.
+
+Because there's a lovely asymmetry in giving somebody something to listen to or watch or read. You get to see the very beginning of what you did to them. You almost never get to see the rest.
+
+What if you could send a recommendation backwards?
+
+*Look what you started.*
+
+The house has enough of the evidence to help you follow the trail. An album, a sample on that album, the musician you discovered through the sample, the documentary about the recording studio, the sixteen other artists you got into afterward. It knows the order those things came into your life. You know which connections are real. And only you know who put the first record in your hands.
+
+I'd love for there to be people on my shelf whose contributions are still growing twenty years after I last spoke to them.
+
+And the privacy rule makes this considerably better. I don't get to go rummaging around in somebody else's history to find out what we have in common. I get to give them a little piece of mine that belongs to them.
+
+There's a woman sitting on her couch one night listening to Portishead. She opens *Dummy* in Outtakarr and starts following something back through her collection.
+
+Years ago she'd gone looking for the sample in *Glory Box*. That's how she found Isaac Hayes. She'd gotten pretty deep into Stax Records after that. There's a ridiculous amount of Memphis soul in her library now.
+
+And she remembers where she got *Dummy*.
+
+Her older sister made her a cassette when she was fourteen.
+
+So she puts her sister's name at the beginning of the trail. Outtakarr lays the whole thing out across the floor in front of her, all those record covers, a couple of documentaries, a biography. She spends a little while moving things around, taking a few out, putting a few in.
+
+Then she gets up off the couch to find something on her phone.
+
+It's a picture of her and her daughter standing outside the Stax Museum in Memphis last summer.
+
+She puts it at the end.
+
+She sends the whole thing to her sister with the words *This is your fault.*
+
+A few minutes later her sister writes back.
+
+*Oh my god. I made you so many tapes. I didn't think you listened to any of them.*

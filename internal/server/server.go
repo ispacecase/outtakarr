@@ -749,6 +749,7 @@ func (s *Server) routes() map[string]route {
 	}
 	maps.Copy(m, s.admin())
 	maps.Copy(m, s.setup())
+	maps.Copy(m, s.streetRoutes())
 	return m
 }
 

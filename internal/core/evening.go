@@ -47,6 +47,7 @@ type Night struct {
 	Line     string     `json:"line,omitempty"`
 	Private  bool       `json:"private,omitempty"` // shown to nobody else, whatever else is shared
 	Gone     bool       `json:"gone,omitempty"`    // taken out by the person whose it was
+	Hush     string     `json:"hush,omitempty"`    // then the rest of the app keeps quiet about it too; unreadable, like K
 }
 
 func (n *Night) done() bool { return n.Percent == nil || *n.Percent >= 85 }
@@ -59,6 +60,8 @@ type memory struct {
 	byK    map[string][]*Night
 	name   map[string]string // any name a work goes by -> its id
 	dares  map[string]*Dare
+	tries  map[string][]time.Time
+	on     map[string]time.Time // what is playing, by account and title, and since when
 }
 
 func (e *Engine) recall() *memory { // call with nothing locked; the caller unlocks
@@ -294,6 +297,9 @@ func (e *Engine) Remember() {
 				continue
 			default:
 				w = Work{Kind: p.Kind, Name: p.Title, Year: p.Year}
+				if w.Motifs = motif.Of(p.Title, ""); slices.Contains(w.Motifs, motif.Heavy) {
+					w.Motifs = nil
+				}
 			}
 			if n.Percent != nil && *n.Percent < 3 || p.Secs > 0 && p.Secs < 120 {
 				continue // put on by mistake
@@ -352,16 +358,28 @@ func (e *Engine) Listen(ctx context.Context) {
 	for _, s := range ss {
 		owner[s.Conn+"|"+s.ItemID] = nil
 	}
-	if len(ss) == 0 {
-		return
-	}
 	for _, t := range l.Ts {
+		if len(ss) == 0 {
+			break
+		}
 		for _, i := range t.Items {
 			if _, ok := owner[i.Conn+"|"+i.ID]; ok {
 				owner[i.Conn+"|"+i.ID], item[i.Conn+"|"+i.ID] = t, i
 			}
 		}
 	}
+	m := e.recall()
+	was := m.on
+	m.on = map[string]time.Time{}
+	for _, s := range ss {
+		if t := owner[s.Conn+"|"+s.ItemID]; t != nil {
+			k := s.Conn + "|" + s.UserID + "|" + t.Key
+			if m.on[k] = was[k]; was[k].IsZero() {
+				m.on[k] = now
+			}
+		}
+	}
+	m.Unlock()
 	changed := false
 	for _, s := range ss {
 		t, i := owner[s.Conn+"|"+s.ItemID], item[s.Conn+"|"+s.ItemID]
@@ -392,6 +410,8 @@ func (e *Engine) Listen(ctx context.Context) {
 // put on. Whoever runs the house can make sign-ins, but cannot press play on somebody else's television.
 type Dare struct {
 	Key   string    `json:"-"`
+	Acct  string    `json:"-"`
+	Who   string    `json:"who"`
 	Name  string    `json:"name"`
 	Year  int       `json:"year,omitempty"`
 	Kind  string    `json:"kind"`
@@ -403,13 +423,49 @@ type Dare struct {
 
 const dareFor = 10 * time.Minute
 
-func (e *Engine) Dare(login string) (*Dare, error) {
+// Unlit lists the accounts on the media servers here that are nobody's yet.
+func (e *Engine) Unlit() []model.User {
+	lit := map[string]bool{}
+	for _, l := range e.Lights() {
+		for _, a := range l.Accts {
+			lit[a] = true
+		}
+	}
+	out := []model.User{}
+	for _, s := range e.Lib().players(true) {
+		for _, u := range s.Snap.Users {
+			if !lit[u.Key()] {
+				out = append(out, u)
+			}
+		}
+	}
+	return out
+}
+
+const daresAnHour = 6
+
+func (e *Engine) Dare(login, acct string) (*Dare, error) {
+	login = strings.ToLower(login)
 	l, now := e.Lib(), e.Clock()
+	us := e.Unlit()
+	at := slices.IndexFunc(us, func(u model.User) bool { return u.Key() == acct })
+	if at < 0 {
+		return nil, fmt.Errorf("choose which account is yours")
+	}
 	m := e.recall()
-	fresh := map[string]bool{} // what somebody here is into right now is no proof of anything
+	if m.tries == nil {
+		m.tries = map[string][]time.Time{}
+	}
+	m.tries[acct] = slices.DeleteFunc(m.tries[acct], func(t time.Time) bool { return now.Sub(t) > time.Hour })
+	if len(m.tries[acct]) >= daresAnHour { // by account, whoever asks, so nobody keeps asking until something fits
+		m.Unlock()
+		return nil, fmt.Errorf("that was asked often enough for now; try again in an hour")
+	}
+	m.tries[acct] = append(m.tries[acct], now)
+	last := map[string]time.Time{} // what they are into right now is no proof of anything
 	for _, n := range m.nights {
-		if w := m.works[n.Work]; w != nil && now.Sub(n.End) < 90*24*time.Hour {
-			fresh[w.Key] = true
+		if w := m.works[n.Work]; w != nil && n.Acct == acct && n.End.After(last[w.Key]) {
+			last[w.Key] = n.End
 		}
 	}
 	if m.dares == nil {
@@ -422,28 +478,28 @@ func (e *Engine) Dare(login string) (*Dare, error) {
 	m.Unlock()
 	var ts []*T
 	for _, t := range l.Ts {
-		if t.Priv || fresh[t.Key] || taken[t.Key] || len(t.Objs) == 0 || t.Kind == model.Book {
+		if t.Priv || now.Sub(last[t.Key]) < 7*24*time.Hour || taken[t.Key] || len(t.Objs) == 0 || t.Kind == model.Book {
 			continue
 		}
 		for _, i := range t.Items {
-			if s := l.W.source(i.Conn); s != nil && s.Family == "player" {
+			if i.Conn == us[at].Conn {
 				ts = append(ts, t)
 				break
 			}
 		}
 	}
 	if len(ts) == 0 {
-		return nil, fmt.Errorf("there is nothing on a connected media server to put on yet")
+		return nil, fmt.Errorf("there is nothing on %s to put on yet", l.W.name(us[at].Conn))
 	}
-	t := ts[rand.IntN(len(ts))]
-	d := &Dare{Key: t.Key, Name: t.Name, Year: t.Year, Kind: t.Kind, Row: "t:" + t.Key, From: now, Until: now.Add(dareFor)}
-	for _, i := range t.Items {
-		if s := l.W.source(i.Conn); s != nil && s.Family == "player" {
-			d.In = s.Name
-		}
+	slices.SortStableFunc(ts, func(a, b *T) int { return last[a.Key].Compare(last[b.Key]) })
+	n := 0
+	for n < len(ts) && now.Sub(last[ts[n].Key]) > 90*24*time.Hour {
+		n++
 	}
+	t := ts[rand.IntN(max(1, n))]
+	d := &Dare{Key: t.Key, Name: t.Name, Year: t.Year, Kind: t.Kind, Row: "t:" + t.Key, Acct: acct, Who: us[at].Name, In: l.W.name(us[at].Conn), From: now, Until: now.Add(dareFor)}
 	m.Lock()
-	m.dares[strings.ToLower(login)] = d
+	m.dares[login] = d
 	m.Unlock()
 	return d, nil
 }
@@ -460,9 +516,10 @@ func (e *Engine) Dared(login string) *Dare {
 
 func (e *Engine) dared(s model.Stream, t *T) {
 	m := e.recall()
-	who := ""
-	for login, d := range m.dares {
-		if d.Key == t.Key && e.Clock().Before(d.Until) {
+	who, a := "", s.Conn+"|"+s.UserID
+	since := m.on[a+"|"+t.Key]
+	for login, d := range m.dares { // that account, that title, and started after it was asked for
+		if d.Key == t.Key && d.Acct == a && since.After(d.From) && e.Clock().Before(d.Until) {
 			who = login
 			delete(m.dares, login)
 		}
@@ -471,7 +528,6 @@ func (e *Engine) dared(s model.Stream, t *T) {
 	if who == "" {
 		return
 	}
-	a := s.Conn + "|" + s.UserID
 	for _, l := range e.Lights() {
 		if slices.Contains(l.Accts, a) {
 			return // it is somebody's already
@@ -491,11 +547,14 @@ func (e *Engine) Night(login, id string, f func(*Night)) error {
 		m.Unlock()
 		return fmt.Errorf("that evening is not yours, or it is not here any more")
 	}
-	was := n.Private
+	was, acct := n.Private, n.Acct
 	f(n)
 	if n.Gone { // keep only what is needed to recognize it, should a program tell about it again
 		work := n.Work
-		*n = Night{ID: n.ID, K: n.K, End: n.End, Gone: true}
+		*n = Night{ID: n.ID, K: n.K, End: n.End, Gone: true, Hush: n.Hush}
+		if w := m.works[work]; w != nil && w.Key != "" {
+			n.Hush = hush(acct, w.Key)
+		}
 		used := false
 		for _, x := range m.nights {
 			used = used || x.Work == work
@@ -512,7 +571,7 @@ func (e *Engine) Night(login, id string, f func(*Night)) error {
 	}
 	err := e.DB.Put("night", n.ID, n)
 	m.Unlock()
-	if was != n.Private {
+	if was != n.Private || n.Gone {
 		e.Rebuild()
 	}
 	return err
@@ -524,8 +583,10 @@ func (e *Engine) hushed() map[string]bool {
 	defer m.Unlock()
 	out := map[string]bool{}
 	for _, n := range m.nights {
-		if w := m.works[n.Work]; n.Private && w != nil {
-			out[n.Acct+"|"+w.Key] = true
+		if n.Hush != "" {
+			out[n.Hush] = true
+		} else if w := m.works[n.Work]; n.Private && w != nil {
+			out[hush(n.Acct, w.Key)] = true
 		}
 	}
 	return out

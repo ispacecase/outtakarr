@@ -249,6 +249,7 @@ func (s *Server) Reset(name, password string) error {
 	if password == "" {
 		return errors.New("the password is empty")
 	}
+	s.E.Dim(u.Name)
 	if err := s.saveUser(u, password); err != nil {
 		return err
 	}

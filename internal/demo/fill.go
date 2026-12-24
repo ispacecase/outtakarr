@@ -13,6 +13,7 @@ import (
 	"github.com/ispacecase/outtakarr/internal/core"
 	"github.com/ispacecase/outtakarr/internal/fsx"
 	"github.com/ispacecase/outtakarr/internal/model"
+	"github.com/ispacecase/outtakarr/internal/motif"
 )
 
 // The demo's drive is nearly full of films and shows that do not exist.
@@ -70,7 +71,7 @@ func Fill(e *core.Engine, w *World, films []string) {
 			if show {
 				kind, conn = model.Show, "sonarr-demo"
 			}
-			t := model.Title{Conn: conn, ID: id, Kind: kind, Name: name, Year: year, IDs: map[string]string{"demo": id}, Monitored: model.P(r(5) > 0), Folder: root + "/library/" + name}
+			t := model.Title{Conn: conn, ID: id, Kind: kind, Name: name, Year: year, IDs: map[string]string{"demo": id}, Monitored: model.P(r(5) > 0), Folder: root + "/library/" + name, Motifs: motif.Of(name, blurbs[name])}
 			job := model.Job{Conn: "rtorrent-demo", ID: fmt.Sprintf("D%d", n), Name: strings.NewReplacer(" ", ".", "'", "", ",", "").Replace(name) + fmt.Sprintf(".%d.%dp.BluRay.x265-DEMO", year, res), State: "seeding", Complete: true, FilesKnown: true, DoneAt: &at, AddedAt: &at, Trackers: []string{[]string{"tracker.example", "archive.example"}[r(2)]}, Dir: root + "/downloads"}
 			units := 1
 			seasons := 1
@@ -181,6 +182,7 @@ func Fill(e *core.Engine, w *World, films []string) {
 			w.Disk.Total[p] = used[p] + spare*GiB + 100*GiB + 42*GiB
 		}
 	})
+	evenings(w)
 	s := e.Settings()
 	s.Roots[0].Label, s.Roots[1].Label = "Film downloads", "Films"
 	s.Roots = append(s.Roots, fsx.Root{ID: "dl2", Host: "demo", Label: "Show downloads", Path: "/demo/b/downloads", Purpose: "downloads", Ident: "demo"}, fsx.Root{ID: "lib2", Host: "demo", Label: "Shows", Path: "/demo/b/library", Purpose: "library", Ident: "demo"})
@@ -192,6 +194,7 @@ func Fill(e *core.Engine, w *World, films []string) {
 	past(e, w)
 	e.SyncAll(context.Background())
 	e.Automate(context.Background())
+	lines(e)
 }
 
 // past gives the demo a few months behind it: readings of how the drives filled, two cleanups that really ran on the

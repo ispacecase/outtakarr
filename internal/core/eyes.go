@@ -41,9 +41,15 @@ func (e *Engine) SaveLight(l Light) error {
 // Dim puts a light out, because somebody other than its owner can now sign in under that name. What the evenings
 // hold stays, and comes back with the next light.
 func (e *Engine) Dim(login string) {
+	m := e.recall()
+	delete(m.dares, strings.ToLower(login))
+	m.Unlock()
 	if l := e.LightOf(login); len(l.Accts) > 0 {
-		l.Accts, l.To, l.Lost = nil, nil, model.P(e.Clock())
-		e.SaveLight(l)
+		l.Accts, l.To, l.Lost = nil, nil, model.P(time.Now().UTC())
+		e.DB.Put("light", l.ID, l)
+		if e.snaps != nil { // the command line only has the database
+			e.Rebuild()
+		}
 	}
 }
 
@@ -51,13 +57,15 @@ func (e *Engine) Dim(login string) {
 type Eyes struct {
 	Own  map[string]bool   // accounts that are theirs
 	See  map[string]string // accounts they may see, and whose they are
-	Hush map[string]bool   // account and title of evenings somebody keeps to themselves
+	Hush map[string]bool   // hush of evenings somebody keeps to themselves, or took out
 }
 
 func (y Eyes) sees(acct, title string) bool {
 	_, ok := y.See[acct]
-	return ok && (y.Own[acct] || !y.Hush[acct+"|"+title])
+	return ok && (y.Own[acct] || !y.Hush[hush(acct, title)])
 }
+
+func hush(acct, title string) string { return artID("hush\x00" + acct + "\x00" + title) }
 
 // Eyes of nobody in particular are those of the whole house: only what is shared with everyone. Everything that is
 // written down once and read by several people goes by those.
