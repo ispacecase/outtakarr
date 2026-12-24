@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -185,7 +186,11 @@ func TestLabFirstPath(t *testing.T) {
 		if r.All != nil {
 			all = map[bool]string{true: "yes", false: "no"}[*r.All]
 		}
-		t.Logf("%-26s size %-9s back %-9s everyone watched: %-7s held by %v links %d copies %d %s %v", r.Title, Bytes(r.Size), Bytes(b), all, r.Held, *r.Links, r.Copies, r.Status, r.Reasons)
+		links := "unknown"
+		if r.Links != nil {
+			links = fmt.Sprint(*r.Links)
+		}
+		t.Logf("%-26s size %-9s back %-9s everyone watched: %-7s held by %v links %s copies %d %s %v", r.Title, Bytes(r.Size), Bytes(b), all, r.Held, links, r.Copies, r.Status, r.Reasons)
 	}
 	// one side only: nothing comes back
 	r := x.must("His Girl Friday")
@@ -212,6 +217,7 @@ func TestLabFirstPath(t *testing.T) {
 	}
 	t.Log("== recycle bin, then put it back with everything around it")
 	g := x.must("The General")
+	was := g.Status
 	op = x.do(everything.of(g.Key))
 	if r := x.find("The General"); op.State != "done" || r != nil {
 		t.Logf("%+v keys %v items %v", r, r.s.T.Keys, r.s.T.Items)
@@ -231,7 +237,7 @@ func TestLabFirstPath(t *testing.T) {
 	time.Sleep(4 * time.Second)
 	x.sync()
 	g = x.must("The General")
-	if g.Status != "monitored" || len(g.Clients) != 1 || *g.Links != 2 {
+	if g.Status != was || len(g.Clients) != 1 || *g.Links != 2 {
 		t.Fatalf("not fully back: %+v", g)
 	}
 	t.Log("== the same plan cannot run twice, late, or for someone else")
