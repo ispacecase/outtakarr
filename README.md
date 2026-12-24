@@ -1,40 +1,78 @@
 # Reclaimarr
 
-A self-hosted app for deciding which media to keep, which downloads can stop seeding, and how much disk space a cleanup would really give back.
+**See what fills your drives, and safely get the space back.**
 
-## The problem
+You delete a torrent and nothing happens to your free space, because the film in your Plex folder is the same data under a second name. Radarr still wants the film, so it downloads it again.
 
-Someone with a seedbox removes a torrent and its data. The file in the Plex library survives, because it is another hardlink to the same data, so no space comes back. The manager (Radarr, in the case that started this) still lists the movie and may download it again. The same thing happens with shows, music and books, whichever apps they use. Nothing shows them how those pieces connect.
+Reclaimarr knows how those pieces hang together. It puts everything you have on one shelf, with who watched it, how well it has seeded and how much room it *really* gives back. Pick what can go, look at exactly what will happen, and delete it once: the torrent, the download, the library copy and the manager's entry.
 
-Reclaimarr should let them sort by what has been watched, how well it has seeded, how old it is and how much room it takes, then choose exactly what disappears and see the true result before anything happens.
+![The shelf, with a bookend you push to make room](docs/pictures/shelf.png)
 
-## What using it is like
+## Install
 
-Open it and see everything you have in one list, with how big it is, whether it was watched, how well it has seeded and how old it is. Sort and filter it, pick what should go, and see how much space really comes back. Delete it once, and it is gone everywhere you chose: the torrent, the download, the library copy and the manager entry. It is useful the first day, because the media server and torrent client already have this information.
+On the Linux machine or seedbox that has your media, as your normal user:
 
-A separate map screen shows how one title connects to its files, torrents, manager, viewers and requests. It is another way to look at the same things, not the main screen.
+```sh
+curl -fsSL https://github.com/ispacecase/reclaimarr/releases/latest/download/install.sh | sh
+```
 
-## What the owner requires
+No root, no Docker, nothing to compile. It starts right away and prints the address to open and a code for making your account. Setup then walks you through the rest. It only reads; nothing is ever deleted to test something.
 
-1. **Works with any Arr app and any torrent program**, including more than one of each. No app is the main one. Radarr, rTorrent and Plex are only where the idea came from.
-2. **Collects its own data.** No required stats service, cloud account, AI, telemetry or outside database.
-3. **The owner stays in control.** Finding, previewing and doing are separate steps, and each system is its own choice.
-4. **Runs on a seedbox** as a normal user, with limited access to files and no need for Docker.
-5. **Installs in one simple step**, with nothing to compile and no programming language to install first.
+Want to look first? This shows it on a made-up drive and touches nothing real:
 
-## What is up to you
+```sh
+curl -fsSL https://github.com/ispacecase/reclaimarr/releases/latest/download/install.sh | sh -s -- demo
+```
 
-The language, framework, database, architecture, code layout, build order, screen layout, look, colors, icons and artwork. Nothing about those has been decided. Design the interface yourself, and make it something people enjoy using.
+**[Setup for a seedbox, a home server or a server far away](docs/setup.md)**
 
-You also have creative freedom over what the product is. This brief is where it starts, not the edge of it. See CLAUDE.md.
+## What it works with
 
-## Documents
+- **Downloads:** qBittorrent, Transmission, Deluge, rTorrent, ruTorrent, µTorrent, BiglyBT, SABnzbd, NZBGet
+- **Managers:** Radarr, Sonarr, Lidarr, Readarr, Whisparr 2 and 3
+- **Media servers:** Plex, Jellyfin, Emby
+- **Requests and history:** Seerr, Overseerr, Jellyseerr, Tautulli, Jellystat
+- **Anything else:** [a file you export, or a small bridge](docs/adding-a-service.md)
 
-| File | How to use it |
+Use one or all of them, and more than one of each. None is required; a torrent program alone is enough to start.
+
+## What it does
+
+- **The shelf.** Your collection by its own posters. Push the bookend until enough room is free, and take back anything you want to keep.
+- **One honest number.** A file with three names counts once, and only when its last name goes. What nobody can promise is called unsure.
+- **Things people love stay.** Favorites, half-watched shows, open requests, rules you set, and torrents that still have to seed.
+- **A recycle bin** that puts back the files, the torrent and the manager's entry together.
+- **Smaller versions.** Swap a huge film for a smaller one. The old file waits until the new one has arrived and played.
+- **Loose ends.** Downloads nobody claims, the same film twice, imports that got stuck, titles that keep coming back.
+- **Automatic cleanup, if you want it.** It starts as suggestions only. You set the limits, everyone gets to object, and there is one button that stops it all.
+- **For a household.** Others can sign in, see what is leaving soon and say “keep this”.
+
+| | |
 |---|---|
-| [docs/what-it-does.md](docs/what-it-does.md) | Everything the finished app should be able to do. It says what, not how. |
-| [docs/safety.md](docs/safety.md) | Rules for deleting, restoring and counting space. **These are firm.** This app deletes people's files. |
-| [docs/services.md](docs/services.md) | Research notes on each service's API. Leads to check, not a build order. |
-| [docs/checks.md](docs/checks.md) | Situations the app must get right, with expected answers for [the sample data](fixtures/demo.json). |
+| ![What will happen, before it happens](docs/pictures/review.png) | ![One title and everything tied to it](docs/pictures/title.png) |
 
-The sample titles, policies and numbers are made up.
+## Is it safe?
+
+It deletes files, so this got the most work. [The rules](docs/safety.md) are short, and tests try to break each of them:
+
+- Nothing happens without a preview, and every step is checked again right before it runs. If anything changed, it stops and shows you the new picture.
+- It can only reach the folders you chose. Links that lead outside are never followed.
+- What it does not know, it does not assume. Unknown is never a reason to delete.
+- If it crashes halfway, it finds out what really happened before doing anything else.
+- No account, no statistics, no cloud. Nothing leaves your server unless you turn on notices or streaming lookups yourself.
+
+## Everyday commands
+
+| | |
+|---|---|
+| `reclaimarr status` | is it running, and where |
+| `reclaimarr stop`, `start` | also after a restart |
+| `reclaimarr update` | the newest version, with your settings |
+| `reclaimarr backup`, `restore` | everything in one file |
+| `reclaimarr uninstall` | your media is not touched |
+
+## More
+
+[Setup](docs/setup.md), [Adding a service](docs/adding-a-service.md), [Using it from other tools](docs/api.md), [Safety rules](docs/safety.md)
+
+Building on it? Start with [what the app should do](docs/what-it-does.md), [the brief it grew from](docs/the-brief.md), [decisions](DECISIONS.md) and [where things stand](STATUS.md). `./dev build` needs only Docker.

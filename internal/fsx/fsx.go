@@ -37,6 +37,7 @@ type Entry struct {
 	PIno   uint64 `json:"pino"`
 	Shared bool   `json:"shared,omitempty"` // some of its blocks are shared with another file
 	Link   bool   `json:"link,omitempty"`   // a symbolic link; never followed
+	Fixed  bool   `json:"fixed,omitempty"`  // the system does not let this user move it
 }
 
 type RootInfo struct {
@@ -48,6 +49,7 @@ type RootInfo struct {
 	OK      bool   `json:"ok"`
 	Problem string `json:"problem,omitempty"`
 	Now     string `json:"now,omitempty"`   // what the folder is at this moment
+	Fixed   bool   `json:"fixed,omitempty"` // the system does not let this user change it
 	Fuzzy   bool   `json:"fuzzy,omitempty"` // snapshots or shared blocks can make space results differ
 }
 

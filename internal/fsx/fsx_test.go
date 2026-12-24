@@ -320,3 +320,37 @@ func TestPurgeObeysLaterRules(t *testing.T) { // rules added after something wen
 		x.body(bin, "data")
 	}
 }
+
+// Folders this user may not write to are known before anything starts, not when the first file refuses to move.
+func TestForeignFolderIsKnownBeforehand(t *testing.T) {
+	x := newLab(t)
+	os.MkdirAll(x.p("media/lib/B"), 0o755)
+	a, b := x.write("media/lib/A/a.mkv", "hello"), x.write("media/lib/B/b.mkv", "there")
+	os.Chmod(x.p("media/lib/A"), 0o555)
+	defer os.Chmod(x.p("media/lib/A"), 0o755)
+	if os.Geteuid() == 0 {
+		t.Skip("root may write anywhere")
+	}
+	look := func(what string, wa, wb bool) {
+		if fa, fb := x.stat(a).Fixed, x.stat(b).Fixed; fa != wa || fb != wb {
+			t.Errorf("%s: stat says %v %v", what, fa, fb)
+		}
+		es, _ := x.l.Scan(bg, "r")
+		for _, e := range es {
+			if e.Path == a && e.Fixed != wa || e.Path == b && e.Fixed != wb {
+				t.Errorf("%s: scan says %v for %s", what, e.Fixed, e.Path)
+			}
+		}
+	}
+	look("one folder", true, false)
+	os.Chmod(x.p("media/lib/A"), 0o755)
+	look("none", false, false)
+	is, _ := x.l.Info(bg)
+	top := is[0].Path
+	os.Chmod(top, 0o555) // no room for a recycle bin at the top, so nothing in it can go
+	look("the top", true, true)
+	if is, _ = x.l.Info(bg); !is[0].Fixed {
+		t.Error("the folder itself does not say so")
+	}
+	os.Chmod(top, 0o755)
+}

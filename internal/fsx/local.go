@@ -165,6 +165,27 @@ func entry(root string, path string, s *unix.Stat_t, p *unix.Stat_t) Entry {
 	return Entry{Path: path, Root: root, ID: ident(s), Nlink: uint64(s.Nlink), Alloc: s.Blocks * 512, PDev: uint64(p.Dev), PIno: p.Ino, Link: s.Mode&unix.S_IFMT == unix.S_IFLNK}
 }
 
+// fixed asks the system whether this user may take names out of a folder. A cleanup starts by letting go of the
+// download, so finding this out only when the file will not move would be too late.
+func fixed(dir int) bool {
+	return unix.Faccessat(dir, ".", unix.W_OK|unix.X_OK, unix.AT_EACCESS) != nil
+}
+
+// fixedRoot: every removal passes through the recycle bin at the top of the chosen folder.
+func fixedRoot(root int) bool {
+	if b, err := unix.Openat(root, BinDir, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0); err == nil {
+		defer unix.Close(b)
+		return fixed(b)
+	}
+	return fixed(root)
+}
+
+// sticky folders, like /tmp, only let the owner of a file or of the folder take it out.
+func sticky(s, dir *unix.Stat_t) bool {
+	me := uint32(os.Geteuid())
+	return dir.Mode&unix.S_ISVTX != 0 && me != 0 && s.Uid != me && dir.Uid != me
+}
+
 type mount struct{ point, fstype, source string }
 
 func mounts() []mount {
@@ -223,6 +244,7 @@ func (l *Local) Info(ctx context.Context) ([]RootInfo, error) {
 		unix.Fstatfs(fd, &f)
 		unix.Fstat(fd, &s)
 		i.Now, _ = rootIdent(fd)
+		i.Fixed = fixedRoot(fd)
 		unix.Close(fd)
 		i.Pool, i.FSType, i.Fuzzy = pool(ms, clean(r.Path), uint64(s.Dev))
 		i.Free, i.Total = int64(f.Bavail)*int64(f.Bsize), int64(f.Blocks-f.Bfree+f.Bavail)*int64(f.Bsize)
@@ -262,13 +284,13 @@ func (l *Local) Scan(ctx context.Context, rootID string) ([]Entry, error) {
 		}
 		defer unix.Close(fd)
 		var out []Entry
-		err = scan(ctx, fd, r.ID, strings.TrimRight(clean(r.Path), "/"), &out)
+		err = scan(ctx, fd, r.ID, strings.TrimRight(clean(r.Path), "/"), fixedRoot(fd), &out)
 		return out, err
 	}
 	return nil, ErrOutside
 }
 
-func scan(ctx context.Context, fd int, root, path string, out *[]Entry) error {
+func scan(ctx context.Context, fd int, root, path string, stuck bool, out *[]Entry) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -286,6 +308,7 @@ func scan(ctx context.Context, fd int, root, path string, out *[]Entry) error {
 	if err != nil {
 		return err
 	}
+	here := stuck || fixed(fd)
 	for _, n := range names {
 		if n == BinDir {
 			continue
@@ -306,13 +329,15 @@ func scan(ctx context.Context, fd int, root, path string, out *[]Entry) error {
 			if err != nil {
 				return err
 			}
-			err = scan(ctx, c, root, path+"/"+n, out)
+			err = scan(ctx, c, root, path+"/"+n, stuck, out)
 			unix.Close(c)
 			if err != nil {
 				return err
 			}
 		case unix.S_IFREG, unix.S_IFLNK:
-			*out = append(*out, entry(root, path+"/"+n, &s, &ps))
+			e := entry(root, path+"/"+n, &s, &ps)
+			e.Fixed = here || sticky(&s, &ps)
+			*out = append(*out, e)
 		}
 	}
 	return nil
@@ -347,6 +372,7 @@ func (l *Local) Stat(ctx context.Context, paths []string) ([]Stat, error) {
 				return err
 			}
 			out[i].Entry = entry(r.ID, p, &s, &ps)
+			out[i].Fixed = fixedRoot(fd) || fixed(d) || sticky(&s, &ps)
 			out[i].Exists = true
 			if s.Mode&unix.S_IFMT == unix.S_IFREG {
 				if f, err := unix.Openat(d, filepath.Base(rel), unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0); err == nil {
