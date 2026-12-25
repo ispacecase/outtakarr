@@ -27,6 +27,7 @@ import (
 )
 
 type Server struct {
+	Islands string // a folder with islands for the game that somebody wrote or fetched
 	E       *core.Engine
 	Web     fs.FS
 	Base    string // the part of the address before ours, when behind another web server

@@ -22,7 +22,8 @@ import (
 // world hands the game what it may know, and nothing it could change anything with.
 func (s *Server) world(ctx context.Context, me string, h *town.House, hands bool) *tale.World {
 	t := h.Town()
-	w := &tale.World{Now: h.Now, Name: me, Things: h.Things, Town: t, Evenings: []tale.Evening{}}
+	own, _ := Isles(s.Islands)
+	w := &tale.World{Isles: own, Now: h.Now, Name: me, Things: h.Things, Town: t, Evenings: []tale.Evening{}}
 	for _, p := range s.E.Street(me, h.Zone).Panes {
 		if p.By == "" && !h.Hides(p.Name) {
 			w.Evenings = append(w.Evenings, tale.Evening{Day: p.Day, Name: p.Name, Line: p.Line})

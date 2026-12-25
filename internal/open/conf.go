@@ -392,6 +392,7 @@ func apacheGate(x *Spot, text string, k, where, top, site *node) {
 	guarded = func(n *node) bool {
 		return slices.ContainsFunc(n.kids, func(c *node) bool { return limit(c) || c.is("Include") || c.is("IncludeOptional") || guarded(c) })
 	}
+	var say []*node
 	var walk func(n *node)
 	walk = func(n *node) {
 		for _, l := range n.kids {
@@ -407,10 +408,10 @@ func apacheGate(x *Spot, text string, k, where, top, site *node) {
 				if !strings.HasPrefix(at, p) { // about something else
 					continue
 				}
-				if strings.HasPrefix(x.Path, p) { // about ours as well, so it needs no copy; but coming later it would have the last word there
-					if len(x.extra) > 0 && guarded(l) {
-						x.wary(text, l)
-					}
+				if guarded(l) {
+					say = append(say, l)
+				}
+				if strings.HasPrefix(x.Path, p) { // about ours as well, so it needs no copy
 					continue
 				}
 				if slices.ContainsFunc(l.kids, limit) && len(x.extra) > 0 {
@@ -433,6 +434,11 @@ func apacheGate(x *Spot, text string, k, where, top, site *node) {
 	walk(top)
 	if site != nil {
 		walk(site)
+	}
+	if len(say) > 1 && len(x.extra) > 0 { // who has the last word depends on their order and on what wraps them, so the owner looks
+		for _, l := range say {
+			x.wary(text, l)
+		}
 	}
 }
 

@@ -65,3 +65,15 @@ Compare sizes, then verify full content equality and recheck stable identities f
 - Only the copy next to the files has hands. A copy that is away has no folders, hosts or adapters, and every route to a file ends in a refusal.
 - A cleanup chosen while home was out of reach is planned afresh at home. It runs once, and only if the fresh plan is the one that was agreed to and is at most a week old. Otherwise it asks again.
 - Only an admin can make a code. A code works once and for fifteen minutes. AI keys, passwords, program keys and per-copy switches never cross, and nobody's unshared evenings do.
+
+## Making a file smaller
+- Off until somebody asks for it, one title or a chosen batch at a time. The preview shows the likely size, the time, and that the loss is for good.
+- Room for both files is checked first. The original is untouched until the new one is whole, plays to the end, and has the same length, sound tracks and subtitles. A permanent delete waits until a media server or manager has taken the new one in.
+- The torrent goes first and only when its seeding rules are met. Until then it says that no space comes back.
+- The manager keeps the title and stops watching it. Putting the original back can restore the torrent and the watching.
+
+## The town, the game and the AI
+- No route the town or the game can reach removes, moves or changes a media file.
+- The model answers with words and four small harmless fields. It is never given a key, a path or a route, and never the text of The Two Readings.
+- A key belongs to one person, is sealed, never returned, never logged, and never crosses to another copy.
+- Who watched what is shown only to that person unless they share it.

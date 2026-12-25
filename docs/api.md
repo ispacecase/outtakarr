@@ -60,6 +60,17 @@ The preview has an `id`, its `steps`, and `blocks`: reasons it cannot run. In `t
 
 `POST /api/preview/bin` with `{"kind": "restore", "op": "..."}` prepares putting a cleanup back. Add `"jobs": "remove"` to also put its downloads back, and `"manager": "remove"` to have the manager look after it again. `"empty"` prepares emptying it. Both are run the same way.
 
+## Make a file smaller
+
+| Call | Does |
+|---|---|
+| `GET /api/press/studio` | What this machine can do it with, such as a graphics card |
+| `POST /api/press/try` with `{"row": "...", "level": "same"}` | Makes a few seconds smaller, for real, and changes nothing |
+| `POST /api/preview/press` with `{"rows": ["..."], "level": "same"}` | What would happen: the likely size, how long it takes, and what is lost |
+| `POST /api/press/begin` with `{"plan": "..."}` | Starts that plan |
+| `GET /api/press` | How far each one is |
+| `POST /api/press/pause` with `{"on": true}`, `POST /api/press/off` with `{"id": "..."}` | Pause all of it, or call one off |
+
 ## Being told
 
 Settings, Notices can send every message to an address of yours as JSON.

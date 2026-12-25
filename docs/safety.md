@@ -60,6 +60,12 @@ It writes down each step before it does it. After a crash or a power cut it firs
 - Passwords and keys are stored encrypted and never shown again.
 - Nothing about you or your collection is sent anywhere, unless you turn on something that needs it, such as notices to your phone.
 
+## What people watch
+
+- What somebody watched is shown to that person only, unless they choose to share it with the house. That goes for owners too: they see that something was played, not by whom.
+- The town and the game can only look. Nothing in them can remove, move or change a file.
+- An AI is off until you turn it on for yourself. It can only tell the story: it cannot reach files or settings. A company's AI is sent what is in your library and what you type. A model on your own machine sends nothing out. The key is stored encrypted and never shown again.
+
 ## If you have two copies
 
 - **Only one of them has hands.** The copy next to your files does all the cleaning up. The other one has no folders and no programs, so there is nothing it could delete.

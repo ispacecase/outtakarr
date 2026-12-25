@@ -37,6 +37,10 @@ It is one Go program. The page is plain JavaScript without a build step.
 - If it touches deleting, restoring or counting space, read [How Outtakarr keeps your files safe](docs/safety.md) first. Those promises are not up for trade.
 - Never test on media you care about. The lab makes its own.
 
+## Adding to the town
+
+You do not have to write code for it. [An island is a small text file](docs/islands.md), and the game sails there.
+
 ## Adding a program
 
 If you only want to connect something for yourself, [a file or a small script](docs/adding-a-service.md) may be enough. To build it in for everyone, add one Go file in [internal/adapter](internal/adapter). [seerr.go](internal/adapter/seerr.go) is a small one that only reads, and [transmission.go](internal/adapter/transmission.go) is a complete one for a torrent program.

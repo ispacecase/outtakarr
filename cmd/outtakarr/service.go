@@ -73,7 +73,7 @@ func serve(args []string) error {
 	defer end()
 	proof := make([]byte, 24)
 	rand.Read(proof)
-	s := &server.Server{E: e, Web: page(), Base: h.Base, Address: h.Address, Guard: h.Guard, Proof: hex.EncodeToString(proof), Version: version, Was: isLink(share(oldName)), Used: func() { os.Remove(h.at("setup-code")) }}
+	s := &server.Server{E: e, Web: page(), Base: h.Base, Islands: h.at("islands"), Address: h.Address, Guard: h.Guard, Proof: hex.EncodeToString(proof), Version: version, Was: isLink(share(oldName)), Used: func() { os.Remove(h.at("setup-code")) }}
 	s.Belong()
 	if err := e.Start(ctx); err != nil {
 		return err

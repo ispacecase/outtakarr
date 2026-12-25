@@ -33,6 +33,7 @@ const help = `Outtakarr shows what fills your drives, and safely gets the space 
   outtakarr restore     bring a backup back
   outtakarr uninstall   remove it; asks before removing your settings
   outtakarr demo        try it on made-up films, touching nothing real
+  outtakarr island      put a place somebody wrote in the game
   outtakarr helper      run on a second machine, so Outtakarr can reach its files
 
   outtakarr serve       run in this terminal instead of the background
@@ -45,7 +46,7 @@ start remembers --listen and --base.
 
 var commands = map[string]func([]string) error{
 	"serve": serve, "start": start, "stop": stop, "restart": restart, "status": status, "open": reopen, "code": code, "password": password,
-	"update": update, "backup": backup, "restore": restore, "uninstall": uninstall, "demo": runDemo, "helper": runHelper,
+	"update": update, "backup": backup, "restore": restore, "uninstall": uninstall, "demo": runDemo, "island": island, "helper": runHelper,
 	"version":   func([]string) error { fmt.Println(called(), version); return nil },
 	"--version": func([]string) error { fmt.Println("outtakarr", version); return nil },
 	"help":      func([]string) error { fmt.Print(help); return nil },

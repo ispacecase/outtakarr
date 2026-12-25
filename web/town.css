@@ -76,5 +76,6 @@ svg.town.day { --s1: #7FB2C9; --s2: #BCD8D8; --s3: #F1E6CB; --far: #9DB9BC; --hi
 
 .invite:not(:empty) { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; margin-top: 44px; padding-top: 18px; border-top: 1px solid var(--line); } .invite p { font-size: 18px; max-width: 46ch; } .story > .link { margin-top: 14px; }
 .bill3 { list-style: none; padding: 0; margin: 18px 0 34px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px clamp(20px, 4vw, 56px); } .bill3 li { display: grid; grid-template-columns: minmax(0, 178px) minmax(0, 1fr); gap: 20px; align-items: end; } .bill3 .film { font-size: clamp(22px, 2.3vw, 32px); line-height: 1.06; margin-bottom: 10px; } .bill3 p + p { font-size: 17px; line-height: 1.4; color: var(--soft); }
+.telling .bill3 { grid-template-columns: minmax(0, 1fr); } .telling .bill3 li { grid-template-columns: 112px minmax(0, 1fr); align-items: center; }
 .sitting { margin: 18px 0 28px; } .sitting > p { margin-top: 14px; }
 @media (max-width: 900px) { .below.telling { grid-template-columns: minmax(0, 1fr); } .bill3 { grid-template-columns: minmax(0, 1fr); } .bill3 li { grid-template-columns: 112px minmax(0, 1fr); align-items: center; } }
