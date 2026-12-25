@@ -32,6 +32,7 @@ type Row struct {
 	All       *bool      `json:"watchedAll"`
 	Any       *bool      `json:"watchedAny"`
 	Viewers   []Viewer   `json:"viewers,omitempty"`
+	Private   bool       `json:"private,omitempty"` // somebody here has not said that these eyes may know
 	Percent   *float64   `json:"percent"`
 	LastSeen  *time.Time `json:"lastWatched"`
 	Ratio     *float64   `json:"ratio"`

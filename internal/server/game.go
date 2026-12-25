@@ -148,6 +148,7 @@ func (s *Server) play(c *call) (any, error) {
 	turn.(*sync.Mutex).Lock()
 	defer turn.(*sync.Mutex).Unlock()
 	g, w := s.game(me), s.world(c.Context(), me, s.visit(c, x.Zone), c.Who.Level >= Operator)
+	w.Told = x.AI && s.told(me).On && !s.switches().NoAI && !s.Open
 	l, ok := w.Do(g, x.Line)
 	if !ok {
 		l = s.tell(c, me, w, g, l, x.AI)

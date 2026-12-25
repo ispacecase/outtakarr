@@ -536,3 +536,29 @@ func TestTheBarAndTheRegister(t *testing.T) {
 		t.Error(s)
 	}
 }
+
+func TestHowPeopleTalk(t *testing.T) {
+	w := world(shelf(20, model.Movie, model.Show, model.Music, model.Book)...)
+	g := New("i")
+	w.Do(g, "")
+	for _, l := range []string{"I take the penny", "i want to go west", "I'd like to look around", "i", "let me go east"} {
+		if x, ok := w.Do(g, l); !ok {
+			t.Errorf("%q: %q", l, x.Out)
+		}
+	}
+	if g.F["in:penny"] != "you" || g.F["at"] != "platform" {
+		t.Error(g.F["in:penny"], g.F["at"])
+	}
+	if _, ok := w.Do(g, "I juggle three oranges for the cat"); ok {
+		t.Error("the game thinks it knows juggling")
+	}
+	ask := "ask the stationmaster why the sea is so quiet tonight"
+	if _, ok := w.Do(g, ask); !ok {
+		t.Error("nobody answers without a model")
+	}
+	if w.Told = true; true {
+		if _, ok := w.Do(g, ask); ok {
+			t.Error("a real question did not get to the model")
+		}
+	}
+}

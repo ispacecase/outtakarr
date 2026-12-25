@@ -163,11 +163,11 @@ func (l *Library) look(r *Row, y Eyes) {
 	if r.s != nil && r.s.T != nil {
 		t = r.s.T.Key
 	}
-	r.Viewers, r.LastSeen, r.Percent = nil, nil, nil
+	r.Viewers, r.LastSeen, r.Percent, r.Private = nil, nil, nil, false
 	all, any := Yes, No
 	for _, v := range r.full {
 		if !y.can(&v, t) {
-			all, any = min(all, Unknown), max(any, Unknown)
+			all, any, r.Private = min(all, Unknown), max(any, Unknown), true
 			continue
 		}
 		r.Viewers = append(r.Viewers, v)

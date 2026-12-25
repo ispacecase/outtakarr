@@ -46,7 +46,7 @@ export async function slim(main, ctx) {
     const going = new Set(w.items.flatMap(x => x.rows)); d.bulky = d.bulky.filter(b => !going.has(b.row));
     const over = d.bulky.reduce((n, b) => n + b.saves, 0), top = Math.max(...d.bulky.map(b => b.hourly), 1);
     steady(main, () => put(main, h('h1', {}, over > 1e8 ? `${bytes(over)} without losing a title.` : 'Nothing here is heavier than it should be.'),
-      h('p', { class: 'lead' }, over > 1e8 ? 'These take far more room for each hour than the rest of your shelf. The first part of each line is what is usual for you.' : 'Every title takes about as much room for each hour as the others like it.'),
+      h('p', { class: 'lead' }, over > 1e8 ? 'These take far more room for each hour than the rest of your shelf. The first part of each line is what is usual for you.' : 'Every title takes about as much room for each hour as the others like it. If you want less anyway, open a title and choose “Look for a smaller version”.'),
       pressing(w, ctx),
       d.swaps.length ? h('section', { class: 'sect' }, h('h2', {}, 'Changing places'), d.swaps.map(s => swap(s, ctx))) : null,
       d.bulky.length ? h('section', { class: 'sect' }, h('h2', {}, 'The heavy ones'), h('ul', { class: 'heavies' }, d.bulky.map(b => h('li', {}, h('label', { class: 'grab' }, h('input', { type: 'checkbox', 'aria-label': `Choose ${b.title}${b.part ? ' ' + b.part : ''}`, checked: chosen.has(b.row), onchange: e => { e.target.checked ? chosen.set(b.row, b) : chosen.delete(b.row); tray(); } }), cover(b.row, b.title)),

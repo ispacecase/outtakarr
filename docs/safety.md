@@ -62,7 +62,7 @@ It writes down each step before it does it. After a crash or a power cut it firs
 
 ## What people watch
 
-- What somebody watched is shown to that person only, unless they choose to share it with the house. That goes for owners too: they see that something was played, not by whom.
+- What somebody watched is shown to that person only, unless they choose to share it with the house. That goes for owners too: until then the app says it is private, and still keeps anything somebody is part way through.
 - The town and the game can only look. Nothing in them can remove, move or change a file.
 - An AI is off until you turn it on for yourself. It can only tell the story: it cannot reach files or settings. A company's AI is sent what is in your library and what you type. A model on your own machine sends nothing out. The key is stored encrypted and never shown again.
 

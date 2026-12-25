@@ -67,7 +67,7 @@ export const shape = x => !x ? '' : x.of ? x.of : x.kind === 'book' ? x.form || 
 export const did = x => x?.kind === 'book' ? x.form === 'audiobook' ? 'heard' : 'read' : x?.kind === 'music' ? 'heard' : 'played'; // "Nobody has read it"
 export function cover(row, title, wide, x) {
   const i = row && row !== 't:' ? h('img', { alt: '', loading: 'lazy', decoding: 'async', onload: () => i.classList.add('in'), onerror: () => { i.remove(); cloth(c, title); } }) : null;
-  const c = h('span', { class: ('cover ' + shape(x)).trim() }, wide ? h('span', { class: 'film' }, title) : null, i);
+  const c = h('span', { class: ('cover ' + shape(x)).trim() }, wide ? h('span', { class: 'film', style: { '--long': Math.max(...String(title).split(/[\s-]+/).map(w => w.length), 6) } }, title) : null, i);
   if (i) i.src = 'api/art?row=' + encodeURIComponent(row); else cloth(c, title);
   return c;
 }

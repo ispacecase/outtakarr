@@ -123,8 +123,9 @@ function spine(s, v) {
   let r = 7; for (const c of v.name) r = (r * 31 + c.codePointAt(0)) >>> 0;
   const wide = Math.round(Math.max(28, Math.min(56, 24 + Math.log2(1 + (v.size || 1e6) / (v.form ? 2e7 : 5e5)) * 7))), tall = v.form ? 168 : 178 + r % 44;
   const state = v.done ? 'read' : v.part > 0 ? `${Math.round(v.part * 100)}% read` : 'not opened yet';
-  return h('button', { type: 'button', class: ['spine', v.form || 'pages', v.done ? 'worn' : ''].join(' ').trim(), title: `${v.name}${v.by ? ', ' + v.by : ''}`, 'aria-label': `${v.name}${v.by ? ' by ' + v.by : ''}, ${state}`, style: { width: wide + 'px', height: tall + 'px', 'margin-top': 236 - tall + 'px', 'margin-bottom': '14px', '--c': v.color || clothOf(v.name) }, onclick: () => openTitle(v.row, s.ctx) },
-    h('span', { class: 'film' }, v.name), v.by && wide > 32 ? h('small', {}, v.by.split(' ').at(-1)) : null, v.part > 0 && !v.done ? h('i', { class: 'ribbon' }) : null);
+  const [r1, g1, b1] = (/^#(..)(..)(..)/.exec(v.color || '') || [0, 0, 0, 0]).slice(1).map(x => parseInt(x, 16) || 0), pale = r1 * .3 + g1 * .59 + b1 * .11 > 150; // gold on cream cannot be read
+  return h('button', { type: 'button', class: ['spine', v.form || 'pages', pale ? 'pale' : '', v.done ? 'worn' : ''].filter(Boolean).join(' '), title: `${v.name}${v.by ? ', ' + v.by : ''}`, 'aria-label': `${v.name}${v.by ? ' by ' + v.by : ''}, ${state}`, style: { width: wide + 'px', height: tall + 'px', 'margin-top': 236 - tall + 'px', 'margin-bottom': '14px', '--c': v.color || clothOf(v.name) }, onclick: () => openTitle(v.row, s.ctx) },
+    h('span', { class: 'film', style: { 'max-width': Math.max(1, Math.floor((wide - 5) / 15.75)) * 15.75 + 'px' } }, v.name.split(/ [([]|[:;] /)[0]), v.by && wide > 32 ? h('small', {}, v.by.split(' ').at(-1)) : null, v.part > 0 && !v.done ? h('i', { class: 'ribbon' }) : null);
 }
 const cases = (s, vs) => [['', null], ['audiobook', 'To listen to'], ['comic', 'Comics']].map(([form, name]) => {
   const xs = vs.filter(v => (v.form || '') === form); if (!xs.length) return null;

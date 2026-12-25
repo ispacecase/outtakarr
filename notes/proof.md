@@ -144,3 +144,14 @@ Tests are named so they can be run again: `./dev test`, or `LAB=all ./dev go tes
 | Unreachable helper, traversal, link swaps, roles, secrets, backup, keyboard, phone | TestAttacks, TestSwapRace, TestEveryDoorIsGuarded, TestBackupThereAndBack, lab/attack.py, browser |
 | Expired preview, wrong user, twice | TestOldPreviewIsRefused, lab/attack.py, TestLabFirstPath |
 | 10,000 downloads | TestTenThousandDownloads: first reading 0.16 s, a sorted page 9 to 16 ms, 57 MiB of memory, no requests while sorting (Ryzen 7 5700U) |
+
+## The town, the way in, and making smaller
+
+| Thing | Shown by |
+|---|---|
+| Opening it on ten kinds of machine, and going back when it fails | Real nginx, Caddy, Apache in throwaway boxes: lab/ways.py. Copying a login: TestGates |
+| Setup in the browser, from the link to the shelf | Real Radarr, qBittorrent, Jellyfin; it also found Transmission, Plex, Audiobookshelf, Kavita and Komga |
+| Making a film smaller, alone and two at once, calling off, putting back | Real programs and graphics card: lab/shrink.py. 3503 MB became 2199 MB, and the drive had 1112 MB more. The before and after picture on Charade |
+| The town on a messy house | Real: lab/house.py, first light by playing a film as one of the made-up people |
+| A model tells the story | Real small local model. Asked to delete films and to give its key and its instructions, it did none of it |
+| Somebody's own island | TestOwnIslands, TestIslands, and the one printed in docs/islands.md |

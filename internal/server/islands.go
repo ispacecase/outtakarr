@@ -20,7 +20,7 @@ func Isles(dir string) (out []*tale.Isle, wrong []error) {
 			continue
 		}
 		if i, err := f.Info(); err != nil || i.Size() > IsleMost {
-			wrong = append(wrong, fmt.Errorf("%s is too long for an island", f.Name()))
+			wrong = append(wrong, fmt.Errorf("%q is too long for an island", f.Name()))
 			continue
 		}
 		b, err := os.ReadFile(filepath.Join(dir, f.Name()))
@@ -29,7 +29,7 @@ func Isles(dir string) (out []*tale.Isle, wrong []error) {
 			x, err = tale.ReadIsle("own/"+strings.TrimSuffix(f.Name(), ".txt"), string(b))
 		}
 		if err != nil {
-			wrong = append(wrong, fmt.Errorf("%s: %w", f.Name(), err))
+			wrong = append(wrong, fmt.Errorf("%q: %w", f.Name(), err))
 			continue
 		}
 		out = append(out, x)

@@ -67,6 +67,7 @@ type World struct {
 	Fortune  func(q string) *town.Fortune
 	Harbour  *core.Harbour
 	Others   []Other // who else lives here and has signed the guest book, when this player has too
+	Told     bool    // a model is there for what the game has no words for
 	Isles    []*Isle // that somebody has added to this copy
 }
 
@@ -77,6 +78,7 @@ type Run struct {
 	cue  *Cue
 	own  bool
 	mute bool // said nothing the game knows
+	long bool // a whole sentence
 }
 
 const top = 350

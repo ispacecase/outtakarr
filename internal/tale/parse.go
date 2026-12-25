@@ -3,6 +3,7 @@ package tale
 import (
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,6 +29,8 @@ var verbs = map[string]string{
 	"dir": "dir", "ls": "dir", "cd": "cd", "del": "del", "delete": "del", "rm": "del", "format": "del", "erase": "del", "fdisk": "del", "cls": "cls", "ver": "ver", "quit": "quit", "q": "quit", "bye": "quit", "save": "save", "restore": "save", "cross": "cross", "strike": "cross", "name": "name", "call": "name", "ring": "ring", "break": "hit", "hit": "hit", "kill": "hit", "attack": "hit", "burn": "hit", "yes": "yes", "no": "no", "eat": "eat", "drink": "eat", "wear": "wear", "throw": "throw", "write": "write", "fish": "fish", "pray": "sit", "think": "think", "wash": "wash", "mix": "wash", "buy": "buy", "sail": "sail", "row": "sail", "embark": "sail", "voyage": "sail", "count": "look", "sign": "sign", "signs": "sign", "send": "write", "wind": "turn",
 }
 
+var meant = regexp.MustCompile(`^(?:i|i'd|i'll|let me|let's) (?:(?:now|then|just|try|want|would|will|like|carefully|quietly|slowly|quickly|please) (?:to )?)*`)
+
 func (r *Run) parse(low, raw string) {
 	if r.lamp(low) {
 		return
@@ -35,6 +38,10 @@ func (r *Run) parse(low, raw string) {
 	if low == "" {
 		r.say("The sea fills in for you.")
 		return
+	}
+	r.long = strings.Count(low, " ") >= 5
+	if x := meant.ReplaceAllString(low, ""); x != "" { // “I open the door” is how people talk
+		low = x
 	}
 	ws := strings.Fields(low)
 	first := ws[0]
@@ -633,6 +640,7 @@ func (r *Run) talk(rest string) {
 
 // pick says the next of a few lines, and stays on the last.
 func (r *Run) pick(who string, lines ...string) {
+	r.mute = r.mute || r.Told && r.long // something was really said to them, and there is somebody who can answer it
 	n := r.num("talk:" + who)
 	r.set("talk:"+who, fmt.Sprint(n+1))
 	r.say(lines[min(n, len(lines)-1)])

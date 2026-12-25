@@ -1,6 +1,7 @@
 package town
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"regexp"
@@ -278,7 +279,7 @@ func (h *House) museum() []Room {
 			twins = append(twins, same[k]...)
 		}
 	}
-	add("same", "Different Things With Precisely the Same Name", "Visitors are asked to say which one they mean.", 2, twins, func(x core.Thing) string { return fmt.Sprintf("%s, %d", one(x.Kind), x.Year) })
+	add("same", "Different Things With Precisely the Same Name", "Visitors are asked to say which one they mean.", 2, twins, func(x core.Thing) string { return one(x) })
 	add("pal", "Titles That Read the Same Backwards", "Please leave by the entrance.", 1, pick(h.Here, func(x core.Thing) bool { return palindrome(x.Name) }), none)
 	add("copies", "The Wing of Second Copies", "Objects of which this house owns more than one, for reasons not recorded.", 2, pick(h.Here, func(x core.Thing) bool { return x.Copies > 1 }), func(x core.Thing) string { return fmt.Sprintf("%d copies", x.Copies) })
 	add("tomato", "Food in Titles", "Do not feed the exhibits.", 2, pick(h.Here, func(x core.Thing) bool { return eats.MatchString(x.Name) }), none)
@@ -313,8 +314,12 @@ func or(t *time.Time) time.Time {
 	return *t
 }
 
-func one(kind string) string {
-	return map[string]string{model.Movie: "A film", model.Show: "A show", model.Music: "Music", model.Book: "A book"}[kind]
+func one(x core.Thing) string {
+	s := map[string]string{model.Movie: "A film", model.Show: "A show", model.Music: "Music", model.Book: "A book", model.Audiobook: "Read aloud", model.Comic: "A comic"}[cmp.Or(x.Form, x.Kind)]
+	if x.Year > 0 {
+		s += fmt.Sprintf(", %d", x.Year)
+	}
+	return s
 }
 
 var (

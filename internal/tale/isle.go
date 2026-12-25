@@ -31,8 +31,14 @@ type isleRoom struct {
 
 var isleKey = regexp.MustCompile(`^[a-z][a-z' -]{0,30}$`)
 
+// unseen finds what a terminal or a page would obey and nobody can see.
+var unseen = regexp.MustCompile(`[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x{9f}\x{200e}\x{200f}\x{202a}-\x{202e}\x{2066}-\x{2069}]`)
+
 // ReadIsle understands one island, or says which line it could not make sense of.
 func ReadIsle(id, s string) (*Isle, error) {
+	if unseen.MatchString(s) || strings.ToValidUTF8(s, "") != s {
+		return nil, fmt.Errorf("there are characters in it that cannot be seen; save it as plain text (UTF-8)")
+	}
 	x := &Isle{ID: id, Rooms: map[string]*isleRoom{}}
 	var at *isleRoom
 	for n, l := range strings.Split(strings.ReplaceAll(s, "\r", ""), "\n") {

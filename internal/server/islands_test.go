@@ -26,8 +26,9 @@ func TestOwnIslands(t *testing.T) {
 	os.WriteFile(filepath.Join(d, "mine.txt"), []byte(s), 0o600)
 	os.WriteFile(filepath.Join(d, "half.txt"), []byte("# Half\n"), 0o600)
 	os.Symlink("mine.txt", filepath.Join(d, "link.txt"))
+	os.WriteFile(filepath.Join(d, "sly.txt"), []byte(strings.Replace(s, "The Other", "The \x1b]52;c;x\x07", 1)), 0o600)
 	is, wrong := Isles(d)
-	if len(is) != 1 || is[0].ID != "own/mine" || len(wrong) != 1 {
+	if len(is) != 1 || is[0].ID != "own/mine" || len(wrong) != 2 {
 		t.Fatal(is, wrong)
 	}
 	w := &tale.World{Now: time.Now(), Town: &town.Town{}, Can: func(string, string) bool { return false }, Things: []core.Thing{}, Isles: is}
