@@ -58,7 +58,7 @@ curl -s http://127.0.0.1:8787/api/run -H "Authorization: Bearer $TOKEN" -d '{"pl
 
 The preview has an `id`, its `steps`, and `blocks`: reasons it cannot run. In `totals`, `now` is the bytes that come back at once, `later` is what comes back when the recycle bin lets go, and `unsure` is what nobody can promise; `pools` has the same for each drive. A plan works once, for the person who asked, for a short while. If anything changed in between, the answer is 409 with a fresh plan and nothing was touched.
 
-`POST /api/preview/bin` with `{"kind": "restore", "op": "..."}` prepares putting a cleanup back, and `"empty"` prepares emptying it. Both are run the same way.
+`POST /api/preview/bin` with `{"kind": "restore", "op": "..."}` prepares putting a cleanup back. Add `"jobs": "remove"` to also put its downloads back, and `"manager": "remove"` to have the manager look after it again. `"empty"` prepares emptying it. Both are run the same way.
 
 ## Being told
 

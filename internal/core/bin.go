@@ -186,6 +186,8 @@ func (e *Engine) binPlan(ctx context.Context, kind string, c Choice) (*Plan, err
 					if !forgot {
 						p.Steps = append(p.Steps, Step{Kind: "rescan", Conn: s.Conn, Target: s.Target, Name: s.Name, Soft: true, Text: "Have " + src + " look for the restored files"})
 					}
+				case s.Kind == "rescan" && c.Manager != "remove": // it knows the files are gone or changed, so it has to hear they are back
+					p.Steps = append(p.Steps, Step{Kind: "rescan", Conn: s.Conn, Target: s.Target, Name: s.Name, Soft: true, Text: "Have " + src + " look for the restored files"})
 				case s.Kind == "refresh":
 					p.Steps = append(p.Steps, Step{Kind: "refresh", Conn: s.Conn, Paths: s.Paths, Soft: true, Text: "Refresh just this part of " + src})
 				}

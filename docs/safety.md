@@ -38,6 +38,16 @@ It sits on the same drive as your files, so moving something there is quick and 
 
 What it cannot bring back is anything that was deleted for good.
 
+## Making a file smaller
+
+It can turn a file you already have into a smaller one. **Some quality is lost, and that does not come back**, so it asks first and shows you a moment of your own film both ways.
+
+- It needs room for both files, and checks that before it starts.
+- The original stays where it is until the new one is finished, plays from start to end, and has the same length, sound tracks and subtitles. Then the original goes to the recycle bin, unless you chose to delete it.
+- Deleting it only happens after your media server or manager has taken the new one in.
+- A changed file cannot be shared any more. If its torrent still has to be, it waits, and says that no space comes back before then.
+- Your manager keeps the title but stops looking for a bigger version.
+
 ## If something goes wrong halfway
 
 It writes down each step before it does it. After a crash or a power cut it first checks what really happened, and does not simply try again. If one step fails, it stops there and tells you exactly what was done and what was not.

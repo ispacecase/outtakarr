@@ -1,6 +1,7 @@
 package server
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -8,6 +9,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
@@ -185,8 +187,31 @@ func (s *Server) who(r *http.Request) *who {
 }
 
 func (s *Server) https(r *http.Request) bool {
-	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
+	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+		return true
+	}
+	u, err := url.Parse(s.Address) // some web servers do not say how somebody came in, but this address is always https
+	return err == nil && u.Scheme == "https" && (r.Host == u.Host || r.Header.Get("X-Forwarded-Host") == u.Host)
 }
+
+// Word is the answer to a question only the right copy can give.
+func Word(proof, nonce string) string {
+	m := hmac.New(sha256.New, []byte(proof))
+	m.Write([]byte(nonce))
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+// fromAfar is somebody on the internet itself: not this machine, the house, or a private network.
+func fromAfar(r *http.Request) bool {
+	a, err := netip.ParseAddr(addr(r))
+	if err != nil {
+		return true
+	}
+	a = a.Unmap()
+	return !a.IsLoopback() && !a.IsPrivate() && !a.IsLinkLocalUnicast() && !tailnet.Contains(a)
+}
+
+var tailnet = netip.MustParsePrefix("100.64.0.0/10")
 
 func (s *Server) cookie(r *http.Request) string { return "outtakarr" }
 
@@ -221,7 +246,7 @@ func addr(r *http.Request) string {
 
 // ownPage says whether a change came from our own page. Other sites cannot add this header, and the origin is
 // checked as well. Tools using a token do not carry cookies, so nobody can borrow them.
-func ownPage(r *http.Request) bool {
+func (s *Server) ownPage(r *http.Request) bool {
 	if a := r.Header.Get("Authorization"); strings.HasPrefix(a, "Bearer ") || strings.HasPrefix(a, "Copy ") {
 		return true
 	}
@@ -232,6 +257,9 @@ func ownPage(r *http.Request) bool {
 		u, err := url.Parse(o)
 		if err != nil {
 			return false
+		}
+		if a, err := url.Parse(s.Address); err == nil && a.Host != "" && u.Scheme == a.Scheme && u.Host == a.Host {
+			return true // a web server in between may call us by another name
 		}
 		host := r.Host
 		if f := r.Header.Get("X-Forwarded-Host"); f != "" {

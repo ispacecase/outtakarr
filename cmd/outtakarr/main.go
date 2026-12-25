@@ -25,6 +25,7 @@ const help = `Outtakarr shows what fills your drives, and safely gets the space 
   outtakarr start       run it in the background, now and after every restart
   outtakarr stop        stop it, and keep it stopped
   outtakarr status      is it running, and how to open it
+  outtakarr open        choose again how you open it: a web address, your house, a tunnel
   outtakarr code        show the setup code for the first account
   outtakarr password    give someone a new password
   outtakarr update      get the newest version, keeping your settings
@@ -43,7 +44,7 @@ start remembers --listen and --base.
 `
 
 var commands = map[string]func([]string) error{
-	"serve": serve, "start": start, "stop": stop, "restart": restart, "status": status, "code": code, "password": password,
+	"serve": serve, "start": start, "stop": stop, "restart": restart, "status": status, "open": reopen, "code": code, "password": password,
 	"update": update, "backup": backup, "restore": restore, "uninstall": uninstall, "demo": runDemo, "helper": runHelper,
 	"version":   func([]string) error { fmt.Println(called(), version); return nil },
 	"--version": func([]string) error { fmt.Println("outtakarr", version); return nil },

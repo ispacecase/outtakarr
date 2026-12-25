@@ -31,7 +31,7 @@ curl -fsSL https://github.com/ispacecase/outtakarr/releases/latest/download/inst
 - **Tells you the real number.** Something stored under three names is counted once, and its space only counts when the last name goes.
 - **Keeps what people care about.** Favorites, anything somebody is part way through, open requests, torrents that still have to be shared, and any rule you add.
 - **Has a recycle bin.** If you change your mind, it puts back the files, the torrent, and the entry in your collection manager together.
-- **Finds smaller versions.** Trade something huge for a smaller copy of the same thing. The old file is kept until the new one has arrived and plays.
+- **Finds smaller versions.** Trade something huge for a smaller copy of the same thing. The old file is kept until the new one has arrived and plays. Or it makes your own file smaller, on the graphics card if there is one.
 - **Finds what was left behind.** Downloads that belong to nothing, the same thing twice, and titles that keep coming back.
 - **Cleans up by itself, if you want.** It starts by only suggesting. You set the limits, and anyone in the house can object.
 - **Is for the whole household.** Others can sign in, see what is leaving soon, and ask to keep it.

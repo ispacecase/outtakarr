@@ -107,4 +107,4 @@ def main():
             if c: c.stop(); t = open(c.dir + "/log").read(); print("--", c.dir.split("/")[-1], t[-700:])
         srv.shutdown(); shutil.rmtree(S)
     print("All right." if not bad else f"{len(bad)} wrong: {bad}")
-main()
+if __name__ == "__main__": main()

@@ -29,6 +29,9 @@ type Server struct {
 	Web     fs.FS
 	Base    string // the part of the address before ours, when behind another web server
 	Version string
+	Address string // the web address the owner opens it with, when there is one
+	Guard   bool   // it listens to more than this machine, so the internet has to come in through Address
+	Proof   string // known to this copy only, so “outtakarr open” can tell that an address leads here
 	Open    bool   // the demo needs no sign-in, because nothing in it is real
 	Code    string // shown once in the terminal, to make the first account
 	Was     bool   // it was installed when the app was called Reclaimarr
@@ -87,7 +90,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		send(w, 404, map[string]string{"error": "there is nothing at that address"})
 	})
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		if n := r.URL.Query().Get("try"); n != "" && len(n) < 100 && s.Proof != "" {
+			w.Write([]byte(Word(s.Proof, n) + "\n"))
+			return
+		}
+		w.Write([]byte("ok\n"))
+	})
 	mux.HandleFunc("/", s.page)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -95,6 +104,10 @@ func (s *Server) Handler() http.Handler {
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+		if s.Guard && fromAfar(r) && !s.https(r) {
+			http.Error(w, "Outtakarr opens from here only over https."+map[bool]string{true: " Use " + s.Address}[s.Address != ""], http.StatusForbidden)
+			return
+		}
 		if s.Base != "" {
 			if r.URL.Path == s.Base {
 				http.Redirect(w, r, s.Base+"/", http.StatusPermanentRedirect)
@@ -153,7 +166,7 @@ func (s *Server) serve(method string, rt route) http.HandlerFunc {
 			w.Header().Set("X-Outtakarr-Home", s.homeID()) // so the other copy knows who answers
 		}
 		switch {
-		case method != "GET" && !ownPage(r):
+		case method != "GET" && !s.ownPage(r):
 			send(w, 403, map[string]string{"error": "this must come from Outtakarr's own page, or use a token"})
 			return
 		case rt.min > 0 && c.Who == nil:
@@ -597,6 +610,9 @@ func (s *Server) routes() map[string]route {
 				Kind string   `json:"kind"`
 				Rows []string `json:"rows"`
 				Op   string   `json:"op"`
+
+				Jobs    string `json:"jobs"` // remove: also put the downloads back
+				Manager string `json:"manager"`
 			}
 			if err := c.into(&x); err != nil {
 				return nil, err
@@ -611,7 +627,7 @@ func (s *Server) routes() map[string]route {
 					}
 				}
 			}
-			p, err := s.E.PreviewBin(c.Context(), c.Who.Name, x.Kind, core.Choice{Rows: x.Rows})
+			p, err := s.E.PreviewBin(c.Context(), c.Who.Name, x.Kind, core.Choice{Rows: x.Rows, How: core.How{Jobs: x.Jobs, Manager: x.Manager}})
 			if err != nil {
 				return nil, err
 			}

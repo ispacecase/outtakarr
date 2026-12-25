@@ -3,14 +3,15 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
-	"os/user"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -18,6 +19,7 @@ import (
 	"unicode"
 
 	"github.com/ispacecase/outtakarr/internal/core"
+	"github.com/ispacecase/outtakarr/internal/open"
 	"github.com/ispacecase/outtakarr/internal/server"
 	"github.com/ispacecase/outtakarr/internal/store"
 )
@@ -68,7 +70,9 @@ func serve(args []string) error {
 	}
 	ctx, end := context.WithCancel(context.Background())
 	defer end()
-	s := &server.Server{E: e, Web: page(), Base: h.Base, Version: version, Was: isLink(share(oldName)), Used: func() { os.Remove(h.at("setup-code")) }}
+	proof := make([]byte, 24)
+	rand.Read(proof)
+	s := &server.Server{E: e, Web: page(), Base: h.Base, Address: h.Address, Guard: h.Guard, Proof: hex.EncodeToString(proof), Version: version, Was: isLink(share(oldName)), Used: func() { os.Remove(h.at("setup-code")) }}
 	s.Belong()
 	if err := e.Start(ctx); err != nil {
 		return err
@@ -85,11 +89,33 @@ func serve(args []string) error {
 	} else {
 		os.Remove(h.at("setup-code"))
 	}
+	if err := os.WriteFile(h.at("proof"), []byte(s.Proof), 0o600); err != nil {
+		return err
+	}
+	all := s.Handler()
+	if h.Also != "" {
+		go second(ctx, h.Also, all)
+	}
 	go e.Live(ctx)
 	go s.Stay(ctx)
 	os.Remove(h.at(unproven))
 	log.Printf("version %s is at %s", version, h.url())
-	return listen(l, s.Handler())
+	return listen(l, all)
+}
+
+// second listens in a private network too. That may come up later than this program, or go away for a while.
+func second(ctx context.Context, at string, all http.Handler) {
+	for ctx.Err() == nil {
+		if l, err := net.Listen("tcp", at); err == nil {
+			log.Printf("also at http://%s", at)
+			listen(l, all)
+			return
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(20 * time.Second):
+		}
+	}
 }
 
 // newCode proves that whoever makes the first account can read this user's files. It has no letters that look alike.
@@ -128,12 +154,16 @@ func start(args []string) error {
 	if err := h.oneLine(); err != nil {
 		return err
 	}
+	new := h.Listen == "" && !h.Asked && !h.used()
 	after := h.stay()
 	if err := h.launch(); err != nil {
 		h.unstay() // or it would be tried again every minute
 		return err
 	}
 	fmt.Println("Outtakarr is running.", after)
+	if new && somebody() {
+		return h.settle(0, 0)
+	}
 	return h.tell()
 }
 
@@ -195,21 +225,32 @@ func (h *home) tell() error {
 		return err
 	}
 	host, port, _ := net.SplitHostPort(h.Listen)
-	fmt.Printf("\n  Open   %s\n", h.url())
-	if host == "127.0.0.1" || host == "localhost" {
-		name, _ := os.Hostname()
-		if u, err := user.Current(); err == nil {
-			name = u.Username + "@" + name
-		}
-		if os.Getenv("SSH_CONNECTION") != "" {
-			fmt.Printf("\n  Only this machine can reach it. From your own computer, first run\n\n    ssh -N -L %s:127.0.0.1:%s %s\n\n  and then open http://127.0.0.1:%s%s/ there.\n", port, port, name, port, h.Base)
-		} else {
-			fmt.Println("         Only this machine can reach it.")
-		}
+	here, c := open.Where(), ""
+	if b, err := os.ReadFile(h.at("setup-code")); err == nil {
+		c = strings.TrimSpace(string(b))
 	}
-	if c, err := os.ReadFile(h.at("setup-code")); err == nil {
-		fmt.Printf("\n  Setup code   %s\n         It is asked for once, to make the first account.\n", strings.TrimSpace(string(c)))
+	show := func(at string) string { // what follows # stays in the browser and is never sent along
+		if c != "" {
+			at += "#code=" + c
+		}
+		return at
 	}
+	switch {
+	case h.Address != "":
+		fmt.Printf("\n  Open this in your browser\n\n    %s\n", show(h.Address))
+	case h.Also != "":
+		fmt.Printf("\n  Open this on a device in your private network\n\n    %s\n", show("http://"+h.Also+h.Base+"/"))
+	case host == "0.0.0.0" && len(here.House) > 0:
+		fmt.Printf("\n  Open this on any device in your house\n\n    %s\n", show("http://"+here.House[0].String()+":"+port+h.Base+"/"))
+	case here.SSH.On && host == "127.0.0.1":
+		fmt.Printf("\n  1. On your own computer, open a new terminal window, paste this, and sign in the way you did here:\n\n    %s\n\n     It looks frozen after that. That is right: it is working, so leave that window open.\n\n  2. In the browser on that same computer, open\n\n    %s\n\n  Closing that window closes the way in. Outtakarr itself keeps running.\n", here.Tunnel(port), show("http://127.0.0.1:"+port+h.Base+"/"))
+	default:
+		fmt.Printf("\n  Open this in the browser on this computer\n\n    %s\n", show(h.url()))
+	}
+	if c != "" {
+		fmt.Printf("\n  Setup code   %s\n  It is already in that address. If the page asks for it anyway, type it there.\n", c)
+	}
+	fmt.Println("\n  To open it another way later: outtakarr open")
 	fmt.Println()
 	return nil
 }

@@ -315,6 +315,7 @@ func uninstall(args []string) error {
 	if err := h.halt(); err != nil {
 		return err
 	}
+	h.shut(h.Doors, nil)
 	if exists(h.dir) {
 		if len(waiting) == 0 && ask("Remove your settings and history too? Type yes, or press Enter to keep them: ") == "yes" {
 			if err := os.RemoveAll(h.dir); err != nil {

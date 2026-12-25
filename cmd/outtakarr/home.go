@@ -22,6 +22,12 @@ type home struct {
 	Listen string `json:"listen"`
 	Base   string `json:"base,omitempty"`
 
+	Address string `json:"address,omitempty"` // the web address the owner opens it with
+	Also    string `json:"also,omitempty"`    // a second address to listen on, in a private network
+	Guard   bool   `json:"guard,omitempty"`   // it listens to more than this machine; the internet only gets in through Address
+	Asked   bool   `json:"asked,omitempty"`   // how to open it has been settled
+	Doors   []door `json:"doors,omitempty"`   // what was added to a web server's settings
+
 	role string   // empty for Outtakarr itself, or helper
 	args []string // how the helper was started
 }
@@ -103,6 +109,11 @@ func (h *home) url() string {
 	return "http://" + host + ":" + port + h.Base + "/"
 }
 
+type door struct {
+	Kind string `json:"kind"`
+	File string `json:"file"`
+}
+
 var errRunning = errors.New("Outtakarr is already running")
 
 // lock makes sure one copy at a time uses this folder. The kernel drops it when the program ends, however it ends.
@@ -139,7 +150,27 @@ func (h *home) pid() int {
 	return p
 }
 
-var in = bufio.NewReader(os.Stdin)
+// Questions go to the person at the terminal, also when this was started by “curl … | sh” and the input is the script.
+var (
+	tty = terminal()
+	in  = bufio.NewReader(tty)
+)
+
+func terminal() *os.File {
+	if _, err := unix.IoctlGetTermios(int(os.Stdin.Fd()), unix.TCGETS); err != nil {
+		if f, err := os.OpenFile("/dev/tty", os.O_RDWR, 0); err == nil {
+			return f
+		}
+	}
+	return os.Stdin
+}
+
+// somebody says whether there is anyone to answer a question.
+func somebody() bool {
+	_, err := unix.IoctlGetTermios(int(tty.Fd()), unix.TCGETS)
+	_, out := unix.IoctlGetTermios(int(os.Stdout.Fd()), unix.TCGETS)
+	return err == nil && out == nil && os.Getenv("CI") == "" && env("QUIET") == ""
+}
 
 func ask(q string) string {
 	fmt.Print(q)
@@ -149,7 +180,7 @@ func ask(q string) string {
 
 // askSecret does not show what is typed.
 func askSecret(q string) string {
-	fd := int(os.Stdin.Fd())
+	fd := int(tty.Fd())
 	if t, err := unix.IoctlGetTermios(fd, unix.TCGETS); err == nil {
 		quiet := *t
 		quiet.Lflag &^= unix.ECHO

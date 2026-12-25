@@ -71,7 +71,7 @@ export function pressing(d, ctx) {
       h('div', { class: 'acts' },
         x.state === 'made' && x.note ? h('button', { class: 'btn main', onclick: () => confirmPlan('preview/shrink', { ID: x.id }, x.name, 'Let it take its place', ctx) }, 'Look it over') : null,
         (x.state === 'ready' || x.state === 'worse') && !x.forever ? h('button', { class: 'btn' + (x.state === 'ready' ? ' main' : ''), onclick: () => confirmPlan('preview/bin', { kind: 'empty', op: x.op }, x.name, 'Let the original go', ctx, true) }, 'Let the original go') : null,
-        x.state === 'ready' || x.state === 'worse' ? h('button', { class: 'btn', onclick: () => confirmPlan('preview/bin', { kind: 'restore', op: x.op }, x.name, 'Put the original back', ctx) }, 'Put the original back') : null,
+        x.state === 'ready' || x.state === 'worse' ? h('button', { class: 'btn', onclick: () => confirmPlan('preview/bin', { kind: 'restore', op: x.op, jobs: 'remove', manager: 'remove' }, x.name, 'Put the original back', ctx) }, 'Put the original back') : null,
         ['seeding', 'queued', 'working', 'made', 'stuck'].includes(x.state) ? h('button', { class: 'btn', onclick: busy(null, async () => { await api('press/off', { ID: x.id }); ctx.again(); }) }, x.state === 'stuck' ? 'Close this' : 'Call it off') : null)); };
   const made = d.items.filter(x => x.state === 'ready').reduce((n, x) => n + x.was - x.is, 0);
   return h('section', { class: 'sect' }, h('h2', {}, 'Being made smaller'),

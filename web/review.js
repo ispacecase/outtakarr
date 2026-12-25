@@ -77,8 +77,12 @@ export async function review(start, ctx) {
 // confirmBin is the same careful look for the recycle bin: putting things back, or emptying it.
 export async function confirmPlan(path, body, title, verb, ctx, danger) {
   const s = sheet(title, 'Nothing has happened yet.');
+  const back = path === 'preview/bin' && body.kind === 'restore', also = {}; if (back) body = { jobs: 'remove', manager: 'remove', ...body };
   let p; try { p = await api(path, body); } catch (e) { return put(s.body, h('p', { class: 'verdict no' }, e.message)); }
   let sure = !danger;
+  // Putting something back can also undo what the download program and the manager were told. Each only shows when there is something to undo.
+  if (back) { also.jobs = p.steps.some(x => x.kind === 'rejoin'); also.manager = p.steps.some(x => ['readd', 'monitor', 'unexclude'].includes(x.kind)); }
+  const again = (k, text) => also[k] ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: body[k] === 'remove', onchange: async e => { body[k] = e.target.checked ? 'remove' : ''; try { show(await api(path, body)); } catch (x) { oops(x); } } }), text) : null;
   const show = (p, changed) => {
     const blocks = p.blocks || [];
     const go = h('button', { class: 'btn ' + (danger ? 'danger' : 'main'), disabled: !sure || blocks.length > 0, onclick: busy(null, async () => { try { const o = await api('run', { Plan: p.id }); s.close(); location.hash = '#/op/' + o.id; } catch (e) { if (e.code === 409) show(e.data, true); else oops(e); } }) }, verb);
@@ -86,6 +90,7 @@ export async function confirmPlan(path, body, title, verb, ctx, danger) {
       blocks.length ? h('div', { class: 'verdict no' }, h('b', {}, 'This cannot go ahead yet.'), blocks.map(b => h('p', {}, b.text, b.fix ? ' ' + b.fix : ''))) : null,
       p.totals.now ? h('p', { class: 'verdict' }, h('b', {}, bytes(p.totals.now)), ' comes back.') : null,
       (p.stays || []).map(x => h('p', {}, up(x.text))), (p.warn || []).map(w => h('p', { class: 'verdict mid' }, up(w))),
+      again('jobs', 'Start sharing it again'), again('manager', 'Have the manager look after it again'),
       h('ol', { class: 'plain small' }, p.steps.map(x => h('li', {}, x.text))),
       danger ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: sure, onchange: e => { sure = e.target.checked; go.disabled = !sure || blocks.length > 0; } }), 'I know these files cannot be put back') : null,
       h('div', { class: 'bar' }, go, h('button', { class: 'btn', onclick: s.close }, 'Not now')));
