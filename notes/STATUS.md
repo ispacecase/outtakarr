@@ -25,7 +25,8 @@ What Cody wants now is in what-cody-wants-now.md. Done means on `main`.
 - **Things look like what they are** in every list: cases, box sets, jewel boxes, spines, staples. The bookshop is a bookcase.
 - **Making files smaller:** the engine is done, there are no screens.
 - **Sign in with Plex** (`internal/adapter/plextv.go`): the slip comes from the real plex.tv, the connection was made to the real test server; the list of servers in between was a stand-in, so nothing else on Cody's account was read. Nobody has pressed the button and signed in for real yet.
-- **Not started:** two copies in step, guided install, README story, new name.
+- **Two copies** (`internal/server/link.go`, `internal/core/away.go`, Settings, Another copy): `lab/two.py` proves it with two real processes on the real book programs and the test Plex, including a cleanup decided while the road was closed, clips and covers from home, and going apart. Not tried between two different machines.
+- **Not started:** guided install, README story.
 - Test library: `python3 lab/shelves.py` fills `.cache/shelves`. The claimed test Plex on port 19401 has to come off Cody's account at the end: `lab/claim.py --remove`.
 
 ## Next

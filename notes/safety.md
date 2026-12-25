@@ -60,3 +60,8 @@ Compare sizes, then verify full content equality and recheck stable identities f
 - After an uncertain result, block overlapping cleanups **and** provide a way to resolve it. A block that never clears is also a failure.
 - Repairs must name the two exact files. If more than one could match, refuse.
 - Measure space before and after on remote storage too, not only local.
+
+## Two copies
+- Only the copy next to the files has hands. A copy that is away has no folders, hosts or adapters, and every route to a file ends in a refusal.
+- A cleanup chosen while home was out of reach is planned afresh at home. It runs once, and only if the fresh plan is the one that was agreed to and is at most a week old. Otherwise it asks again.
+- Only an admin can make a code. A code works once and for fifteen minutes. AI keys, passwords, program keys and per-copy switches never cross, and nobody's unshared evenings do.

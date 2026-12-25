@@ -101,6 +101,7 @@ type copies struct {
 	met   sync.Mutex      // one meeting at a time
 	down  time.Time       // when home last did not answer
 	err   string
+	soon  chan struct{} // something was just done at home from here, so what is known here is old
 }
 
 type code struct {
@@ -283,6 +284,11 @@ func (s *Server) across(method, path string, rt route) route {
 				defer x.Body.Close()
 				if deeds[k] && x.StatusCode == 200 {
 					s.meet(c.Context()) // so it is here as well when the page looks again
+				} else if method != "GET" && !homeFirst[k] && !strings.HasPrefix(path, "preview") {
+					select {
+					case s.copies.soon <- struct{}{}:
+					default:
+					}
 				}
 				for _, h := range []string{"Content-Type", "Content-Disposition"} {
 					if v := x.Header.Get(h); v != "" {
@@ -1039,23 +1045,32 @@ func both(kind string, base []byte, here, there core.Leaf, skew time.Duration) (
 
 // Stay keeps two copies together for as long as the program runs.
 func (s *Server) Stay(ctx context.Context) {
-	for {
-		wait := 30 * time.Second
+	for hurry := 0; ; hurry-- {
 		if b := s.bond(); b != nil && !b.Gone {
 			if err := s.meet(ctx); err != nil && err != errOut {
 				log.Printf("bringing both copies together: %v", err)
 			}
 		}
+		wait := 30 * time.Second
+		if hurry > 0 { // a cleanup takes a moment, so look a few times
+			wait = 3 * time.Second
+		}
 		select {
 		case <-ctx.Done():
 			return
+		case <-s.copies.soon:
+			hurry = 4
+			time.Sleep(time.Second)
 		case <-time.After(wait):
 		}
 	}
 }
 
 // Belong has to be called before the engine starts.
-func (s *Server) Belong() { s.E.Hold(s.bond() != nil) }
+func (s *Server) Belong() {
+	s.copies.soon = make(chan struct{}, 1)
+	s.E.Hold(s.bond() != nil)
+}
 
 // fromHome passes something out of a file on, a piece at a time, without keeping any of it.
 func (s *Server) fromHome(c *call, b *bond, kind, key, seed string) error {

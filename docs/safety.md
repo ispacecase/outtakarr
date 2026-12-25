@@ -50,6 +50,14 @@ It writes down each step before it does it. After a crash or a power cut it firs
 - Passwords and keys are stored encrypted and never shown again.
 - Nothing about you or your collection is sent anywhere, unless you turn on something that needs it, such as notices to your phone.
 
+## If you have two copies
+
+- **Only one of them has hands.** The copy next to your files does all the cleaning up. The other one has no folders and no programs, so there is nothing it could delete.
+- **Something you decide while home is out of reach waits.** When both meet again, home looks at every file afresh. Only if that gives exactly what you agreed to does it happen, and only once. Otherwise it waits until you have looked again. After a week it is dropped.
+- **The code that joins them works once, for a quarter of an hour.** Only an owner can make one, and you can take a copy off the list at any time. It gets in as you, so somebody else's private evenings never go across.
+- **Keys and passwords never cross.** Neither do the keys of your programs, or of an AI.
+- The other copy keeps names, sizes and covers of what is in your library, so take as good care of that computer as of this one. It only joins over https, inside your own network, or through a tunnel.
+
 ## What it cannot promise
 
 - Some drives share data between files in ways a program cannot see, for example snapshots. The space can then come back later, or not at all.
