@@ -404,6 +404,10 @@ func apacheGate(x *Spot, text string, k, where, top, site *node) {
 				if !strings.HasPrefix(at, p) || strings.HasPrefix(x.Path, p) { // about something else, or about ours as well
 					continue
 				}
+				if slices.ContainsFunc(l.kids, limit) && len(x.extra) > 0 { // two of them put together would let in more people than either alone
+					x.extra = nil
+					x.wary(text, l)
+				}
 				for _, y := range l.kids {
 					if limit(y) {
 						for _, line := range strings.Split(strings.TrimSpace(text[y.from:y.to]), "\n") {

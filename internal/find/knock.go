@@ -1,7 +1,6 @@
 package find
 
 import (
-	"bufio"
 	"context"
 	"io"
 	"net/http"
@@ -30,42 +29,65 @@ var usual = []int{7878, 8989, 8686, 8787, 6969, 8080, 9091, 8112, 8085, 6789, 80
 var title = regexp.MustCompile(`(?is)<title[^>]*>([^<]{1,200})</title>`)
 
 // Listening gives the ports on which this user's own programs answer. When nobody else on the machine runs any, it is
-// the owner's own machine, and everything on it counts. On a shared one, a neighbor's programs are nobody's business.
+// the owner's own machine, and everything on it counts. On a shared one, a neighbor's programs are nobody's business, and
+// when that cannot be told, it counts as shared.
 func Listening() []int {
-	me, mine, theirs, others := os.Getuid(), []int{}, []int{}, false
-	for _, f := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
-		r, err := os.Open(f)
-		if err != nil {
-			continue
-		}
-		for s := bufio.NewScanner(r); s.Scan(); {
-			w := strings.Fields(s.Text())
-			if len(w) < 8 || w[3] != "0A" {
-				continue
-			}
-			_, h, _ := strings.Cut(w[1], ":")
-			p, err := strconv.ParseInt(h, 16, 32)
-			uid, _ := strconv.Atoi(w[7])
-			switch {
-			case err != nil || p == 22 || p == 25 || p == 53:
-			case uid == me:
-				mine = append(mine, int(p))
-			default:
-				theirs = append(theirs, int(p))
-				others = others || uid >= 1000 && uid < 60000
-			}
-		}
-		r.Close()
-	}
-	if others || shared() {
+	a, err := os.ReadFile("/proc/net/tcp")
+	b, err6 := os.ReadFile("/proc/net/tcp6")
+	mine, all, alone := owned(string(a)+"\n"+string(b), os.Getuid())
+	if err != nil || err6 != nil && !os.IsNotExist(err6) || !alone || shared() {
 		return mine
 	}
-	return append(append(mine, theirs...), usual...)
+	return append(all, usual...)
+}
+
+// owned reads the kernel's list. What counts for a port is who answers on 127.0.0.1: somebody listening on exactly that
+// address goes before somebody listening everywhere.
+func owned(list string, me int) (mine, all []int, alone bool) {
+	alone = true
+	exact, wide := map[int]int{}, map[int]int{}
+	for _, l := range strings.Split(list, "\n") {
+		w := strings.Fields(l)
+		if len(w) < 8 || w[3] != "0A" {
+			continue
+		}
+		at, h, _ := strings.Cut(w[1], ":")
+		p, err := strconv.ParseInt(h, 16, 32)
+		uid, bad := strconv.Atoi(w[7])
+		if err != nil || bad != nil {
+			return mine, nil, false
+		}
+		if uid >= 1000 && uid != me && uid != 65534 {
+			alone = false
+		}
+		into := map[string]map[int]int{"0100007F": exact, "0000000000000000FFFF00000100007F": exact, "00000000": wide, strings.Repeat("0", 32): wide}[at]
+		if into == nil || p == 22 || p == 25 || p == 53 {
+			continue
+		}
+		if was, two := into[int(p)]; two && was != uid {
+			uid = -1 // two people share it, so nobody can say who answers
+		}
+		into[int(p)] = uid
+	}
+	for p, uid := range wide {
+		if _, covered := exact[p]; !covered {
+			exact[p] = uid
+		}
+	}
+	for p, uid := range exact {
+		if all = append(all, p); uid == me {
+			mine = append(mine, p)
+		}
+	}
+	return
 }
 
 // shared says whether other people have a home here.
 func shared() bool {
-	es, _ := os.ReadDir("/home")
+	es, err := os.ReadDir("/home")
+	if err != nil {
+		return true
+	}
 	n := 0
 	for _, e := range es {
 		if e.IsDir() && e.Name() != "lost+found" && e.Name() != "linuxbrew" {
@@ -127,7 +149,7 @@ func front(ctx context.Context, at string) *Found {
 	if m := title.FindStringSubmatch(b); m != nil {
 		said += " " + strings.ToLower(m[1])
 	}
-	if m := title.FindString(b); m == "" && strings.Contains(strings.ToLower(b[:min(len(b), 800)]), "audiobookshelf") {
+	if strings.Contains(strings.ToLower(b[:min(len(b), 800)]), "audiobookshelf") {
 		said += " audiobookshelf" // it only names itself in its own files
 	}
 	if r.Header.Get("X-Plex-Protocol") != "" {

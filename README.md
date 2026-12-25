@@ -10,13 +10,13 @@ Outtakarr puts your movies, shows, music and books on one shelf, and shows who p
 
 ## Install
 
-On the Linux server or seedbox that holds your media, signed in as yourself:
+On the Linux server or seedbox that holds your media, paste this and press Enter:
 
 ```sh
 curl -fsSL https://github.com/ispacecase/outtakarr/releases/latest/download/install.sh | sh
 ```
 
-You do not need to be root, and you do not need Docker. It prints an address to open and a code for making your account.
+It sets itself up from there. It finds out how you can open it on that machine, then finds your programs and folders, and asks only what it cannot know. You do not need to be root, and you do not need Docker.
 
 To see it first on a made-up collection, without touching anything of yours:
 

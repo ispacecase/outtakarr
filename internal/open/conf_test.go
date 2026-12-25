@@ -64,6 +64,8 @@ func TestGates(t *testing.T) {
 		{"apache", "<VirtualHost *:443>\nServerName a.example.org\nProxyPass /radarr http://127.0.0.1:7878/radarr\n<Location /radarr>\nAuthType Basic\nAuthUserFile /x\nRequire valid-user\n</Location>\n<Location />\nRequire ip 10.0.0.0/8\n</Location>\n</VirtualHost>\n", "Require valid-user\n</Location>", ""},
 		{"apache", "<Location ~ ^/rad>\nRequire valid-user\n</Location>\n<IfModule mod_auth_basic.c>\n<Location /radarr>\nRequire user me\n</Location>\n</IfModule>\nProxyPass /radarr http://127.0.0.1:7878/radarr\n", "Require user me\n</Location>", "<Location ~ ^/rad>"},
 		{"caddy", "a.example.org {\n handle /radarr/* {\n  route {\n   basic_auth {\n    me $2a$14$x\n   }\n   basic_auth /radarr/x* {\n    you $2a$14$x\n   }\n   reverse_proxy localhost:7878\n  }\n }\n handle /other/* {\n  forward_auth x:1\n }\n route @out {\n  forward_auth y:1\n }\n}\n", "me $2a$14$x", "basic_auth /radarr/x* {|forward_auth y:1"},
+		{"apache", "<Location />\nRequire valid-user\n</Location>\n<Location /radarr>\nRequire ip 1.2.3.4\n</Location>\nProxyPass /radarr http://127.0.0.1:7878/radarr\n", "Require ip 1.2.3.4\n</Location>", ""},
+		{"apache", "<Location /me>\nRequire valid-user\n</Location>\n<Location /me/radarr>\nRequire ip 1.2.3.4\n</Location>\nProxyPass /me/radarr http://127.0.0.1:7878/radarr\n", "Require ip 1.2.3.4\n</Location>", ""},
 	} {
 		s := Spots(c.kind, "/x/a.conf", c.text, ports)[0]
 		if p := strings.ReplaceAll(s.Piece("1"), "    ", ""); !strings.Contains(p, c.want) || strings.Contains(p, "10.0.0.0") {

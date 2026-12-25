@@ -163,7 +163,7 @@ func start(args []string) error {
 	if err := h.oneLine(); err != nil {
 		return err
 	}
-	new := h.Listen == "" && !h.Asked && !h.used()
+	new := h.Listen == "" && h.Base == "" && !h.Asked && !h.used()
 	after := h.stay()
 	if err := h.launch(); err != nil {
 		h.unstay() // or it would be tried again every minute

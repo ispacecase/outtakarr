@@ -1,54 +1,65 @@
 # Setting up Outtakarr
 
-Install it **on the machine that holds the files**. That is the only place that can tell which files are really the same data.
+**On the machine that holds your files** (your seedbox, or your server at home), paste this and press Enter:
 
 ```sh
 curl -fsSL https://github.com/ispacecase/outtakarr/releases/latest/download/install.sh | sh
 ```
 
-At the end it prints an address and a setup code. Open the address, type the code, make your account. Lost the code? `outtakarr code` shows it again.
+On a seedbox you sign in with SSH first. From a phone, an app such as Termius does that too.
 
-After that, setup asks three things: which programs you use, which folders it may touch, and how long torrents have to be shared. It suggests folders from what your programs say, so you rarely type a path.
+## What you will see
 
-- [On a seedbox](#on-a-seedbox)
-- [On a server at home](#on-a-server-at-home)
-- [Files on another machine](#files-on-another-machine)
-- [Behind your own web address](#behind-your-own-web-address)
-- [Where to find addresses and keys](#where-to-find-addresses-and-keys)
-- [When something does not work](#when-something-does-not-work)
+**In the terminal.** It installs itself for you only, starts, and looks at what the machine can do. Then it offers the ways to open it that will really work there, the best one first:
 
-## On a seedbox
+- **A normal web address**, when your web server or your host allows one. If something has to be added to a web server, you see the lines first. It keeps the old file, tests the new one, opens the address to check it, and puts everything back if it does not work.
+- **From any device in your house**, or through a private network such as Tailscale.
+- **A private tunnel**, which always works. See below.
 
-1. Sign in with SSH. From a phone, an app such as Termius works too.
-2. Paste the install line above.
-3. Outtakarr only listens to the seedbox itself, so nobody else on it or on the internet sees it. The install prints a line that starts with `ssh -N -L`. Run that on your own computer, keep it open, and open the address it shows.
+It asks a question or two, and pressing Enter is always a fine answer. At the end it shows an address. Open it.
 
-Prefer a normal web address? See [behind your own web address](#behind-your-own-web-address). Many seedboxes let you add a small file for that.
+**In the browser.** Make your account. The setup code is already filled in. From there it
 
-Your programs' addresses are usually the ones you already open in the browser, with your seedbox login. If a login window appears before the program's own page, fill in *Extra login in front of it* under *More*. For rTorrent, use the address of ruTorrent if you do not know the other one.
+1. finds your programs by itself and connects the ones it can. For the others it says where in that program the missing key is;
+2. finds the folders they use, and asks which ones it may touch;
+3. asks how long you have to keep sharing torrents;
+4. checks that everything answers, and takes you to your shelf.
 
-If the seedbox has no cron and no systemd for users, the install says so. Run `outtakarr start` after a restart then.
+You can skip any of it and come back: Settings, Programs, *Look for programs again*. Nothing is removed or changed by setting it up.
 
-## On a server at home
+## If you use the tunnel
 
-The same line. To open it from other computers in the house:
+A tunnel makes a page on your seedbox show up in the browser on your own computer, and nobody else can see it.
+
+1. **On your own computer**, open a new terminal window, paste the line that starts with `ssh -N -L`, and sign in the way you always do.
+2. It looks frozen after that. That is right: it is working. Leave the window open.
+3. **On your own computer**, open the address it gave you, which starts with `http://127.0.0.1`.
+
+Closing that window closes the page. Outtakarr itself keeps running on the seedbox. To open the page again, paste the same line again.
+
+## To open it another way later
+
+**On the seedbox or server:**
 
 ```sh
-outtakarr stop
-outtakarr start --listen 0.0.0.0:8787
+outtakarr open
 ```
 
-Then open `http://your-server:8787`. That is fine inside your home. Do not open that port to the internet; put a web server with https in front instead.
+It goes through the same choices again. `outtakarr status` shows the address you have now, and `outtakarr code` the setup code. If your host only allows certain ports, use `outtakarr open --ports 10000-10100`.
 
-**Your programs run in Docker?** Nothing special is needed. Outtakarr runs next to them, not in a container. A container often calls a folder something else, `/data` instead of `/srv/media`. Setup notices, looks for the same files under the real name, and asks if that is right.
+## Good to know
 
-Run it as the user that owns the media files. If that is another user, looking works, but cleaning up may be refused by the system. Outtakarr tells you before it starts.
+**Programs in Docker** need nothing special. Outtakarr runs next to them, not in a container. A container often calls a folder something else, `/data` instead of `/srv/media`. Setup notices, looks for the same files under the real name, and asks if that is right.
+
+**Install it as the user that owns the media.** As somebody else you can look at everything, but cleaning up may be refused by the system. Outtakarr says so before it starts.
+
+**After a restart** it comes back by itself. A few machines offer no way to do that. The install says so then, and you run `outtakarr start` yourself.
 
 ## Files on another machine
 
 Two ways, and you can mix them.
 
-**A helper.** Say Outtakarr runs at home and the files are on a seedbox. On the seedbox:
+**A helper.** Say Outtakarr runs at home and the files are on a seedbox. **On the seedbox:**
 
 ```sh
 curl -fsSL https://github.com/ispacecase/outtakarr/releases/latest/download/install.sh | sh -s -- helper --allow /home/me/media --stay
@@ -56,7 +67,7 @@ curl -fsSL https://github.com/ispacecase/outtakarr/releases/latest/download/inst
 
 It prints a key. In Outtakarr, go to Settings, Folders, *Add a machine*, and enter the address and the key. The helper only ever touches the folders named there, whatever Outtakarr asks. `--look /folder` allows looking only, and `--never-delete` allows the recycle bin but nothing permanent.
 
-The helper listens to its own machine only. Reach it through SSH, on the machine where Outtakarr runs:
+The helper listens to its own machine only. Reach it through SSH. **On the machine where Outtakarr runs:**
 
 ```sh
 ssh -N -L 8790:127.0.0.1:8790 me@my-seedbox
@@ -66,14 +77,40 @@ and use `http://127.0.0.1:8790` as its address.
 
 **No helper.** Without access to the files, Outtakarr can still show everything your programs know and remove things through them. It cannot see which files are the same data then, so it says how much space is *unsure* instead of promising.
 
-## Behind your own web address
+## When something does not work
 
-Give it a path:
+**The page does not open.** With the tunnel, the window with the `ssh` line has to stay open. Otherwise run `outtakarr open` on the seedbox or server and choose another way.
+
+**It says a page answered instead of data.** The address opens a login page. Use the program's own address, or fill in *Extra login in front of it*.
+
+**It does not find the files.** Settings, Folders shows for each program whether its names for folders match yours.
+
+**It will not clean something up.** The reason is on the title's page and in the preview. Usually it is a rule, a favorite, a torrent that still has to seed, or a program that is not answering. Outtakarr never clears something it is unsure about.
+
+**The space did not come back.** With the recycle bin on, it comes back when the bin is emptied, by itself after two weeks or when you do it. The history shows what was measured on the drive.
+
+**Forgot a password.** `outtakarr password` on the server.
+
+**Move to another server.** `outtakarr backup` on the old one, install on the new one, then `outtakarr restore` with the file.
+
+## If you had Reclaimarr
+
+That is what Outtakarr was called until version 1.0.3. Run `reclaimarr update`, or the install line above. Your settings, history, accounts and recycle bin come along, and it keeps the address it had. From then on the command is `outtakarr`; the old one still works.
+
+---
+
+The rest is for doing it by hand.
+
+## Your own web server
+
+`outtakarr open` adds these lines for you when it can, and gives you the finished ones when it cannot. By hand, tell Outtakarr its path first, **on the seedbox or server:**
 
 ```sh
 outtakarr stop
 outtakarr start --base /outtakarr
 ```
+
+Then add this to the web server and have it read its settings again. Use the port from `outtakarr status` if it is not 8787.
 
 nginx:
 
@@ -98,7 +135,7 @@ RewriteEngine On
 RewriteRule ^outtakarr/(.*)$ http://127.0.0.1:8787/outtakarr/$1 [P,L]
 ```
 
-Use https there, since you sign in with a password.
+Only do this where the address starts with https, since you sign in with a password.
 
 ## Where to find addresses and keys
 
@@ -124,21 +161,3 @@ Use https there, since you sign in with a password.
 | Where a film can be streamed | A free key from themoviedb.org |
 
 Press *Test* before you save. The test only reads and says what the program can and cannot do.
-
-## If you had Reclaimarr
-
-That is what Outtakarr was called until version 1.0.3. Run `reclaimarr update`, or the install line above. Your settings, history, accounts and recycle bin come along, and it keeps the address it had. From then on the command is `outtakarr`; the old one still works.
-
-## When something does not work
-
-**It says a page answered instead of data.** The address opens a login page. Use the program's own address, or fill in *Extra login in front of it*.
-
-**It does not find the files.** Settings, Folders shows for each program whether its names for folders match yours.
-
-**It will not clean something up.** The reason is on the title's page and in the preview. Usually it is a rule, a favorite, a torrent that still has to seed, or a program that is not answering. Outtakarr never clears something it is unsure about.
-
-**The space did not come back.** With the recycle bin on, it comes back when the bin is emptied, by itself after two weeks or when you do it. The history shows what was measured on the drive.
-
-**Forgot a password.** `outtakarr password` on the server.
-
-**Move to another server.** `outtakarr backup` on the old one, install on the new one, then `outtakarr restore` with the file.
