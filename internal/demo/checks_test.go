@@ -877,6 +877,9 @@ func TestLooseEndsAreFound(t *testing.T) {
 		t.Fatalf("a file nothing knows was not found: %+v", r.e.Trouble())
 	}
 	p := r.plan(*f.Finish)
+	if !p.Hidden || !slices.Contains(p.Titles, "nobody.mkv") {
+		t.Fatalf("it needs a name here, and none in a message: %v %v", p.Hidden, p.Titles)
+	}
 	r.clean(p)
 	if o := r.run(p); o.State != "done" || r.w.Disk.Files["/demo/downloads/nobody.mkv"] != nil {
 		t.Fatalf("%+v", o)

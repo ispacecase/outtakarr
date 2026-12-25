@@ -1219,6 +1219,7 @@ func (x *planner) steps(jobs []*JobN) {
 				s.Name = base(path.Dir(q.Path))
 			}
 			p.Titles = model.Uniq(append(p.Titles, s.Name))
+			p.Hidden = true // nobody can say whether it belongs to something private, so no message names it
 		}
 		for _, src := range l.W.Sources {
 			if src.Family == "player" && !still[src.Kind] && src.Host == q.Host && src.Snap != nil && x.hows[q.Obj].Refresh {
