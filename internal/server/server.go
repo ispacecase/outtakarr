@@ -11,12 +11,14 @@ import (
 	"log"
 	"maps"
 	"net/http"
+	"net/netip"
 	"path"
 	"reflect"
 	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ispacecase/outtakarr/internal/adapter"
@@ -29,9 +31,12 @@ type Server struct {
 	Web     fs.FS
 	Base    string // the part of the address before ours, when behind another web server
 	Version string
-	Address string // the web address the owner opens it with, when there is one
-	Guard   bool   // it listens to more than this machine, so the internet has to come in through Address
-	Proof   string // known to this copy only, so “outtakarr open” can tell that an address leads here
+	Address string            // the web address the owner opens it with, when there is one
+	Guard   bool              // it listens to more than this machine, so the internet has to come in through Address
+	Proof   string            // known to this copy only, so “outtakarr open” can tell that an address leads here
+	Asking  func(string) bool // whether “outtakarr open” is asking this question right now
+	Through func(netip.Addr)  // the web server its question came through, which may keep coming in
+	Trust   atomic.Pointer[netip.Addr]
 	Open    bool   // the demo needs no sign-in, because nothing in it is real
 	Code    string // shown once in the terminal, to make the first account
 	Was     bool   // it was installed when the app was called Reclaimarr
@@ -92,6 +97,11 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if n := r.URL.Query().Get("try"); n != "" && len(n) < 100 && s.Proof != "" {
+			if a, err := netip.ParseAddr(addr(r)); err == nil && s.Guard && s.Asking != nil && s.Asking(n) {
+				a = a.Unmap()
+				s.Trust.Store(&a)
+				s.Through(a)
+			}
 			w.Write([]byte(Word(s.Proof, n) + "\n"))
 			return
 		}
@@ -104,8 +114,8 @@ func (s *Server) Handler() http.Handler {
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-		if s.Guard && fromAfar(r) && !s.https(r) {
-			http.Error(w, "Outtakarr opens from here only over https."+map[bool]string{true: " Use " + s.Address}[s.Address != ""], http.StatusForbidden)
+		if s.Guard && r.TLS == nil && fromAfar(r) && !s.known(r) {
+			http.Error(w, "Outtakarr does not open from here. Use its https address.", http.StatusForbidden)
 			return
 		}
 		if s.Base != "" {

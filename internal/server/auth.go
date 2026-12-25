@@ -191,7 +191,7 @@ func (s *Server) https(r *http.Request) bool {
 		return true
 	}
 	u, err := url.Parse(s.Address) // some web servers do not say how somebody came in, but this address is always https
-	return err == nil && u.Scheme == "https" && (r.Host == u.Host || r.Header.Get("X-Forwarded-Host") == u.Host)
+	return err == nil && u.Scheme == "https" && (r.Host == u.Host || r.Header.Get("X-Forwarded-Host") == u.Host || r.Header.Get("Origin") == "https://"+u.Host)
 }
 
 // Word is the answer to a question only the right copy can give.
@@ -209,6 +209,17 @@ func fromAfar(r *http.Request) bool {
 	}
 	a = a.Unmap()
 	return !a.IsLoopback() && !a.IsPrivate() && !a.IsLinkLocalUnicast() && !tailnet.Contains(a)
+}
+
+// known is the web server in front of us. What a request says about itself does not count, but
+// while “outtakarr open” is asking its question, whoever brings that exact question may introduce itself.
+func (s *Server) known(r *http.Request) bool {
+	if n := r.URL.Query().Get("try"); r.Method == "GET" && n != "" && strings.HasSuffix(r.URL.Path, "/healthz") && s.Asking != nil && s.Asking(n) {
+		return true
+	}
+	t := s.Trust.Load()
+	a, err := netip.ParseAddr(addr(r))
+	return t != nil && err == nil && *t == a.Unmap()
 }
 
 var tailnet = netip.MustParsePrefix("100.64.0.0/10")

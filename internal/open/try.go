@@ -183,6 +183,9 @@ func (c *Change) Again(h *Here) bool {
 	return c.Kind == "htaccess" || p != nil && p.mine
 }
 
+// New says that there was no such file yet.
+func (c *Change) New() bool { return !c.was }
+
 func (c *Change) test(h *Here) (string, error) {
 	p := h.runs(c.Kind)
 	if c.Kind == "htaccess" || p == nil || !p.mine {
@@ -191,23 +194,16 @@ func (c *Change) test(h *Here) (string, error) {
 	var x *exec.Cmd
 	switch c.Kind {
 	case "nginx":
-		x = exec.Command(p.args[0], append(p.args[1:], "-t")...)
+		x = exec.Command(p.exe, append(p.args, "-t")...)
 	case "caddy":
-		x = exec.Command(p.exe(), "validate", "--config", c.main(p), "--adapter", "caddyfile")
+		x = exec.Command(p.exe, "validate", "--config", c.main(p), "--adapter", "caddyfile")
 	case "apache":
-		x = exec.Command(p.args[0], append(p.args[1:], "-t")...)
+		x = exec.Command(p.exe, append(p.args, "-t")...)
 		x.Env = append(os.Environ(), p.env()...)
 	}
 	b, err := x.CombinedOutput()
 	ls := strings.Split(strings.TrimSpace(string(b)), "\n")
 	return ls[max(0, len(ls)-2)], err
-}
-
-func (p *proc) exe() string {
-	if e, err := os.Readlink(fmt.Sprintf("/proc/%d/exe", p.pid)); err == nil {
-		return e
-	}
-	return p.args[0]
 }
 
 // env is what the web server was started with; Apache's own settings lean on it.
@@ -236,7 +232,7 @@ func (c *Change) again(h *Here) error {
 	case "apache":
 		return syscall.Kill(p.pid, syscall.SIGUSR1)
 	}
-	if b, err := exec.Command(p.exe(), "reload", "--config", c.main(p), "--adapter", "caddyfile").CombinedOutput(); err != nil {
+	if b, err := exec.Command(p.exe, "reload", "--config", c.main(p), "--adapter", "caddyfile").CombinedOutput(); err != nil {
 		return fmt.Errorf("the web server would not read it again: %s", strings.TrimSpace(string(b)))
 	}
 	return nil

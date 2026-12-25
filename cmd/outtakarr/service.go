@@ -10,6 +10,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -89,6 +90,14 @@ func serve(args []string) error {
 	} else {
 		os.Remove(h.at("setup-code"))
 	}
+	if a, err := netip.ParseAddr(h.Through); err == nil {
+		s.Trust.Store(&a)
+	}
+	s.Asking = func(n string) bool {
+		b, err := os.ReadFile(h.at("asking"))
+		return err == nil && len(n) > 20 && string(b) == n
+	}
+	s.Through = func(a netip.Addr) { os.WriteFile(h.at("through"), []byte(a.String()), 0o600) }
 	if err := os.WriteFile(h.at("proof"), []byte(s.Proof), 0o600); err != nil {
 		return err
 	}

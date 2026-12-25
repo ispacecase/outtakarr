@@ -161,7 +161,8 @@ type Spot struct {
 	seen  string // the file as it was looked at
 	at    int
 	pad   string
-	extra []string // the login and address limits in front of the other program, kept in front of ours too
+	extra []string // the login and other limits in front of the other program, kept in front of ours too
+	Wary  []string // what may stand in front of it and could not be copied
 }
 
 var local = regexp.MustCompile(`(?:127\.0\.0\.1|localhost|\[::1\]|0\.0\.0\.0):(\d+)`)
@@ -252,8 +253,10 @@ func Spots(kind, file, text string, ports map[string]string) (out []Spot) {
 					x.Path = "/outtakarr/" // that program has the whole name to itself; ours fits in below it
 				}
 				for _, l := range where.kids {
-					if l.is("auth_basic") || l.is("auth_basic_user_file") || l.is("allow") || l.is("deny") || l.is("satisfy") {
+					if w := strings.ToLower(l.words[0]); strings.HasPrefix(w, "auth_") || w == "allow" || w == "deny" || w == "satisfy" || w == "error_page" {
 						x.extra = append(x.extra, strings.TrimSpace(text[l.from:l.to]))
+					} else if w == "include" || w == "if" || strings.HasSuffix(w, "_by_lua_block") || strings.HasSuffix(w, "_by_lua_file") {
+						x.Wary = append(x.Wary, strings.TrimSpace(strings.SplitN(text[l.from:l.to], "\n", 2)[0]))
 					}
 				}
 				x.Fresh = i == 0 && site == nil
@@ -262,6 +265,7 @@ func Spots(kind, file, text string, ports map[string]string) (out []Spot) {
 					where = trail[i]
 				}
 				x.at, x.Path = where.to, "/outtakarr/"
+				caddyGate(&x, text, where, site)
 				for _, w := range append(slices.Clone(where.words), k.words...) {
 					if strings.HasPrefix(w, "/") && len(w) > 2 {
 						x.Path = beside(strings.TrimSuffix(w, "*"))
@@ -280,6 +284,7 @@ func Spots(kind, file, text string, ports map[string]string) (out []Spot) {
 					x.Path = beside(k.words[1])
 				}
 				x.at = where.from
+				apacheGate(&x, text, k, where, trail, site)
 			}
 			if x.Path == "" {
 				continue
@@ -310,6 +315,69 @@ func Spots(kind, file, text string, ports map[string]string) (out []Spot) {
 	return
 }
 
+var gates = map[string]bool{"basic_auth": true, "basicauth": true, "forward_auth": true, "authorize": true, "authenticate": true}
+
+// caddyGate copies a login that belongs to the other program only. One for the whole site already covers ours.
+func caddyGate(x *Spot, text string, where, site *node) {
+	look := where.kids
+	if where.is("reverse_proxy") {
+		look = nil
+	}
+	for _, l := range look {
+		if len(l.words) > 0 && gates[l.words[0]] {
+			x.extra = append(x.extra, strings.TrimSpace(text[l.from:l.to]))
+		} else if l.is("import") {
+			x.Wary = append(x.Wary, strings.TrimSpace(text[l.from:l.to]))
+		}
+	}
+	if site == nil {
+		return
+	}
+	for _, l := range site.kids {
+		if len(l.words) > 1 && gates[l.words[0]] && (strings.HasPrefix(l.words[1], "/") || strings.HasPrefix(l.words[1], "@")) {
+			x.Wary = append(x.Wary, strings.TrimSpace(strings.SplitN(text[l.from:l.to], "\n", 2)[0]))
+		} else if l.is("import") {
+			x.Wary = append(x.Wary, strings.TrimSpace(text[l.from:l.to]))
+		}
+	}
+}
+
+// apacheGate copies what Location blocks say about who may see the other program.
+func apacheGate(x *Spot, text string, k, where *node, trail []*node, site *node) {
+	at := "/"
+	if where != k {
+		at = where.words[len(where.words)-1]
+	} else if strings.HasPrefix(k.words[1], "/") {
+		at = k.words[1]
+	}
+	at = strings.TrimRight(at, "/") + "/"
+	var all []*node
+	if site != nil {
+		all = site.kids
+	} else if len(trail) > 0 {
+		all = trail[:1]
+	}
+	for _, l := range all {
+		if l.is("LocationMatch") || l.is("Include") || l.is("IncludeOptional") {
+			x.Wary = append(x.Wary, strings.TrimSpace(strings.SplitN(text[l.from:l.to], "\n", 2)[0]))
+		}
+		if !l.is("Location") || len(l.words) < 2 {
+			continue
+		}
+		p := strings.TrimRight(l.words[len(l.words)-1], "/") + "/"
+		if !strings.HasPrefix(at, p) || strings.HasPrefix(x.Path, p) { // about something else, or about ours as well
+			continue
+		}
+		for _, y := range l.kids {
+			if w := strings.ToLower(y.words[0]); strings.HasPrefix(w, "auth") || strings.HasPrefix(w, "require") || strings.HasPrefix(w, "<require") || strings.HasPrefix(w, "limit") || w == "order" || w == "allow" || w == "deny" || w == "satisfy" {
+				for _, line := range strings.Split(strings.TrimSpace(text[y.from:y.to]), "\n") {
+					x.extra = append(x.extra, strings.TrimSpace(line))
+				}
+			}
+		}
+	}
+}
+
 func tail(s string) string { return s[len(strings.TrimRight(s, " \t")):] }
 
 // beside turns /me/radarr/ into /me/outtakarr/.
@@ -334,9 +402,13 @@ func (s Spot) Piece(port string) string {
 		ls = append([]string{"location " + p + " {"}, prefix("    ", s.extra)...)
 		ls = append(ls, "    proxy_pass "+at+";", "    proxy_set_header Host $http_host;", "    proxy_set_header X-Forwarded-Proto $scheme;", "    proxy_read_timeout 300;", "}")
 	case "caddy":
-		ls = []string{"redir " + strings.TrimSuffix(p, "/") + " " + p, "handle_path " + p + "* {", "    reverse_proxy 127.0.0.1:" + port, "}"}
+		ls = []string{"redir " + strings.TrimSuffix(p, "/") + " " + p, "handle_path " + p + "* {"}
+		ls = append(append(ls, prefix("    ", s.extra)...), "    reverse_proxy 127.0.0.1:"+port, "}")
 	case "apache":
 		ls = []string{`ProxyPass "` + p + `" "` + at + `"`, `ProxyPassReverse "` + p + `" "` + at + `"`}
+		if len(s.extra) > 0 {
+			ls = append(append(append(ls, `<Location "`+p+`">`), prefix("    ", s.extra)...), "</Location>")
+		}
 	case "htaccess":
 		ls = []string{"RewriteEngine On", "RewriteRule ^(.*)$ " + at + "$1 [P,L]"}
 	}

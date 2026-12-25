@@ -25,6 +25,7 @@ type home struct {
 	Address string `json:"address,omitempty"` // the web address the owner opens it with
 	Also    string `json:"also,omitempty"`    // a second address to listen on, in a private network
 	Guard   bool   `json:"guard,omitempty"`   // it listens to more than this machine; the internet only gets in through Address
+	Through string `json:"through,omitempty"` // the web server that comes in from another machine
 	Asked   bool   `json:"asked,omitempty"`   // how to open it has been settled
 	Doors   []door `json:"doors,omitempty"`   // what was added to a web server's settings
 

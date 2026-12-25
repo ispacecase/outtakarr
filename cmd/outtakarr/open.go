@@ -108,7 +108,7 @@ func (h *home) settle(from, to int) error {
 	web := len(ws)
 	seen := map[string]bool{}
 	for _, s := range here.Spots {
-		if len(seen) == 2 || seen[s.File] {
+		if len(seen) == 2 || seen[s.File] || len(seen) > 0 && s.Like == "" {
 			continue
 		}
 		seen[s.File] = true
@@ -217,7 +217,7 @@ func (h *home) anew() error {
 // done closes the ways that were open before, opens this one, and says how to use it.
 func (h *home) done(set func()) bool {
 	keep := h.Doors
-	h.Address, h.Also, h.Guard, h.Doors, h.Base = "", "", false, nil, ""
+	h.Address, h.Also, h.Through, h.Guard, h.Doors, h.Base = "", "", "", false, nil, ""
 	h.Listen = "127.0.0.1:" + h.port()
 	set()
 	h.shut(keep, h.Doors)
@@ -248,6 +248,8 @@ func (h *home) check(at string) open.Answer {
 	b := make([]byte, 12)
 	rand.Read(b)
 	n := hex.EncodeToString(b)
+	os.WriteFile(h.at("asking"), []byte(n), 0o600)
+	defer os.Remove(h.at("asking"))
 	return open.Check(context.Background(), at, n, server.Word(string(p), n))
 }
 
@@ -281,11 +283,20 @@ func (h *home) web(here *open.Here, s open.Spot) bool {
 		return false
 	}
 	verb := "These lines go into"
-	if s.Fresh || s.Kind == "htaccess" {
+	if c.New() {
 		verb = "This becomes a new file,"
 	}
 	fmt.Printf("\n%s %s:\n\n%s\n", verb, short(s.File), indent(c.Piece))
-	fmt.Println("The file as it is now is kept. The web server tests the new one, and I open the address to see that it works.\nIf anything is wrong, everything goes back to how it was.")
+	if len(s.Wary) > 0 {
+		fmt.Printf("%s has this in front of it, which may be a login of its own. It cannot be copied for sure:\n\n%s\nWithout it, Outtakarr’s own sign-in is what keeps others out.\n\n", s.Like, indent(strings.Join(s.Wary, "\n")))
+		if !yes("Is that all right?", false) {
+			return false
+		}
+	}
+	if !c.New() {
+		fmt.Println("A copy of the file as it is now is kept.")
+	}
+	fmt.Println("The web server tests the new one, and I open the address to see that it works.\nIf anything is wrong, everything goes back to how it was.")
 	if !yes("Shall I?", true) {
 		return false
 	}
@@ -380,6 +391,7 @@ func (h *home) hostPage(here *open.Here) bool {
 	}
 	fmt.Printf("\nOn that page of your host, add an app with\n\n    Name   outtakarr\n    Port   %s\n\nIf it asks for a type, choose http. If it asks where the app runs, that is 127.0.0.1, or localhost.\n", h.port())
 	open1 := false
+	os.Remove(h.at("through"))
 	for i := 0; i < 4; i++ {
 		t := ask("\nThen paste the address it gives you here, or press Enter to stop: ")
 		if t == "" {
@@ -411,6 +423,8 @@ func (h *home) hostPage(here *open.Here) bool {
 				h.Address, h.Base = at, strings.TrimRight(u.Path, "/")
 				if wide {
 					h.Listen, h.Guard = "0.0.0.0:"+h.port(), true
+					b, _ := os.ReadFile(h.at("through"))
+					h.Through = string(b)
 				}
 			})
 		}

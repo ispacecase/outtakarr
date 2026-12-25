@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -308,5 +309,35 @@ func TestNothingOfAnOldListStaysBehind(t *testing.T) {
 	}
 	if now = save(m{"protect": m{"rareSeeders": 3}}); now.Protect.Favorites != was.Protect.Favorites || len(now.Roots) != 1 {
 		t.Error("the rest of a part that was sent changed")
+	}
+}
+
+// Listening to more than this machine must not open the page to the internet over plain http, whatever a request says about itself.
+func TestGuard(t *testing.T) {
+	r := open(t)
+	r.s.Guard, r.s.Address, r.s.Proof = true, "https://box.example.org/outtakarr/", "secret"
+	var let string
+	r.s.Asking, r.s.Through = func(n string) bool { return n == "the question" }, func(a netip.Addr) { let = a.String() }
+	get := func(from, path string) int {
+		q := httptest.NewRequest("GET", path, nil)
+		q.RemoteAddr, q.Host = from+":999", "box.example.org"
+		q.Header.Set("X-Forwarded-Proto", "https")
+		w := httptest.NewRecorder()
+		r.h.ServeHTTP(w, q)
+		return w.Code
+	}
+	for from, want := range map[string]int{"127.0.0.1": 200, "192.168.1.9": 200, "100.70.1.2": 200, "198.51.100.7": 403} {
+		if got := get(from, "/"); got != want {
+			t.Errorf("%s got %d", from, got)
+		}
+	}
+	if get("198.51.100.7", "/healthz?try=another+question") != 403 || get("198.51.100.7", "/") != 403 {
+		t.Error("a stranger introduced itself")
+	}
+	if get("198.51.100.7", "/healthz?try=the+question") != 200 || let != "198.51.100.7" || get("198.51.100.7", "/") != 200 {
+		t.Error("the web server in front was not let in")
+	}
+	if get("198.51.100.8", "/") != 403 {
+		t.Error("letting one in let everybody in")
 	}
 }

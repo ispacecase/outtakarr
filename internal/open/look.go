@@ -309,11 +309,16 @@ func (h *Here) pages() {
 // proc is a web server that is running, outside any container.
 type proc struct {
 	pid  int
-	args []string
-	mine bool
+	args []string // what followed its name when it was started
+	exe  string   // the program itself, only known for our own
+	mine bool     // started by this very user
 }
 
-func (h *Here) runs(kind string) *proc {
+var programs = map[string][]string{"nginx": {"nginx", "openresty"}, "caddy": {"caddy"}, "apache": {"apache2", "httpd"}}
+
+// runs finds the web server of this kind. On a shared machine anybody can call a program nginx, so another user's is only
+// ever noticed. Ours has to be ours by its owner, and be the real program by the file it runs from.
+func (h *Here) runs(kind string) (found *proc) {
 	ps, _ := filepath.Glob("/proc/[0-9]*")
 	for _, p := range ps {
 		b, err := os.ReadFile(p + "/cmdline")
@@ -329,6 +334,9 @@ func (h *Here) runs(kind string) *proc {
 				continue
 			}
 			x.args = strings.Fields(l[i+len("master process "):])
+			if len(x.args) == 0 {
+				continue
+			}
 		case "caddy":
 			if filepath.Base(l) != "caddy" {
 				continue
@@ -353,11 +361,43 @@ func (h *Here) runs(kind string) *proc {
 		x.pid, _ = strconv.Atoi(filepath.Base(p))
 		if i, err := os.Stat(p); err == nil {
 			uid := i.Sys().(*syscall.Stat_t).Uid
-			x.mine = os.Geteuid() == 0 || int(uid) == os.Geteuid()
+			x.mine = int(uid) == os.Geteuid()
 		}
-		return x
+		x.args = x.args[1:]
+		if x.mine {
+			e, err := os.Readlink(p + "/exe")
+			if x.exe = e; err != nil || !slices.Contains(programs[kind], filepath.Base(e)) || !safe(e) {
+				continue
+			}
+			return x
+		}
+		if found == nil {
+			found = x
+		}
 	}
-	return nil
+	return
+}
+
+// safe says that nobody but this user or the system can have put something else in that place.
+func safe(p string) bool {
+	for ; ; p = filepath.Dir(p) {
+		i, err := os.Lstat(p)
+		if err != nil {
+			return false
+		}
+		if u := int(i.Sys().(*syscall.Stat_t).Uid); u != 0 && u != os.Geteuid() || i.Mode().Perm()&0o022 != 0 && i.Mode()&os.ModeSticky == 0 && i.Mode()&os.ModeSymlink == 0 && !own(i) {
+			return false
+		}
+		if p == "/" || p == "." {
+			return true
+		}
+	}
+}
+
+// own is a folder or file of this user's that only their own group may write to, which is how many systems make them.
+func own(i os.FileInfo) bool {
+	s := i.Sys().(*syscall.Stat_t)
+	return os.Geteuid() != 0 && int(s.Uid) == os.Geteuid() && int(s.Gid) == os.Getegid() && i.Mode().Perm()&0o002 == 0
 }
 
 func inBox() bool { // whether this itself runs in a container, where everything beside it does too

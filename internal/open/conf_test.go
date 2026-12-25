@@ -55,6 +55,27 @@ func TestSpots(t *testing.T) {
 	}
 }
 
+// A login in front of the other program has to be in front of ours, or be named when it cannot be.
+func TestGates(t *testing.T) {
+	for _, c := range []struct{ kind, text, want, wary string }{
+		{"nginx", "location /radarr {\n auth_request /sso;\n include /etc/authelia.conf;\n proxy_pass http://127.0.0.1:7878;\n}\n", "auth_request /sso;", "include /etc/authelia.conf;"},
+		{"caddy", "a.example.org {\n handle /radarr/* {\n  basic_auth {\n   me $2a$14$x\n  }\n  reverse_proxy localhost:7878\n }\n}\n", "me $2a$14$x", ""},
+		{"caddy", "a.example.org {\n basic_auth /radarr/* {\n  me $2a$14$x\n }\n reverse_proxy /radarr/* localhost:7878\n}\n", "", "basic_auth /radarr/* {"},
+		{"apache", "<VirtualHost *:443>\nServerName a.example.org\nProxyPass /radarr http://127.0.0.1:7878/radarr\n<Location /radarr>\nAuthType Basic\nAuthUserFile /x\nRequire valid-user\n</Location>\n<Location />\nRequire ip 10.0.0.0/8\n</Location>\n</VirtualHost>\n", "Require valid-user\n</Location>", ""},
+	} {
+		s := Spots(c.kind, "/x/a.conf", c.text, ports)[0]
+		if p := strings.ReplaceAll(s.Piece("1"), "    ", ""); !strings.Contains(p, c.want) || strings.Contains(p, "10.0.0.0") {
+			t.Errorf("%s: not in front\n%s", c.kind, p)
+		}
+		if w := strings.Join(s.Wary, "|"); w != c.wary {
+			t.Errorf("%s: said %q", c.kind, w)
+		}
+		if a := s.Put(c.text, "1"); !s.Fresh && parse(c.kind, a) == nil {
+			t.Errorf("broken\n%s", a)
+		}
+	}
+}
+
 func TestChangeAndBack(t *testing.T) {
 	d := t.TempDir()
 	f := filepath.Join(d, "site.conf")

@@ -23,8 +23,17 @@ def up():
     lab.dc("up", "-d", "--quiet-pull", *S); lab.setup_seeder(); lab.setup_qbittorrent()
     a = lab.setup_arr("radarr", "radarr", "/data/library/movies", "radarr", "movieCategory", [2000]); lab.add_movies(a, [(t, y) for t, (y, *_) in TWO.items()])
     lab.wait(lambda: sum(1 for m in a("movie") if m["hasFile"]) >= 2, 420, 5, "radarr imports"); lab.setup_jellyfin(); print("Up.")
+def mend():
+    a = lab.arr("radarr"); shutil.rmtree(D + "/media/library/.outtakarr-recycle", ignore_errors=True); shutil.rmtree(D + "/media/downloads/.outtakarr-recycle", ignore_errors=True)
+    q = lab.qb(); q("torrents/delete", {"hashes": "all", "deleteFiles": "true"}, raw=True); time.sleep(3)
+    for n in map(rel, TWO): shutil.rmtree(f"{D}/media/downloads/{n}", ignore_errors=True)
+    for m in a("movie"):
+        t = m["title"]; n = rel(t)
+        for old in pathlib.Path(D, "media/library/movies", f"{t} ({TWO[t][0]})").glob("*.mkv"): old.unlink()
+        lab.into_qb(n, "radarr", lambda f, t=t: f"movies/{t} ({TWO[t][0]})/{f}"); m["monitored"] = True; a(f"movie/{m['id']}", m, "PUT"); lab.cmd(a, name="RescanMovie", movieId=m["id"])
+    token = lab.conn("jellyfin")["apiKey"]; lab.jf("/Library/Refresh", {}, "POST", token); time.sleep(8); print("As it was.")
 def prove():
-    import two; bad = two.bad; check = two.check; L = f"{D}/media"
+    mend(); import two; bad = two.bad; check = two.check; L = f"{D}/media"
     files = lambda t: sorted(p for p in pathlib.Path(L, "library/movies").rglob("*.mkv") if t.split()[0] in str(p)); size = lambda t: sum(p.stat().st_size for p in files(t))
     tracks = lambda p: subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name:stream_tags=language:format=duration", "-of", "csv=p=0", str(p)], capture_output=True, text=True).stdout.split()
     radarr = lab.arr("radarr"); movie = lambda t: next(m for m in radarr("movie") if m["title"] == t); torrents = lambda: [x["name"] for x in lab.qb()("torrents/info")]
