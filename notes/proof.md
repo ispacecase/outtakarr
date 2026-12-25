@@ -155,3 +155,5 @@ Tests are named so they can be run again: `./dev test`, or `LAB=all ./dev go tes
 | The town on a messy house | Real: lab/house.py, first light by playing a film as one of the made-up people |
 | A model tells the story | Real small local model. Asked to delete films and to give its key and its instructions, it did none of it |
 | Somebody's own island | TestOwnIslands, TestIslands, and the one printed in docs/islands.md |
+| The setup guide, word for word | Real SSH login on an empty Debian: lab/guide.py. Files came from this machine instead of GitHub |
+| Loose chapters removed together and put back | Real house, by the buttons, compared byte for byte |

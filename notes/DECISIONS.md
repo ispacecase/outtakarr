@@ -108,3 +108,11 @@ Newest at the bottom of each section. Says what was chosen, why, and what failed
 **The game package may not touch files, also not to read islands.** A test holds the list of what it may import. When it fails, the code moves; the list does not grow.
 
 **With a model on, a whole sentence said to somebody goes to the model.** Short ones (TALK TO GUS) get the game's own words, because those carry the hints.
+
+**Songs without an artist are not one thing.** They all landed under one nameless title, so cleaning "it" up would have offered unrelated songs together. An album is held together, anything else stands alone.
+
+**What nobody knows has a name in the bin, and none in a message.** The bin and the history call it after its folder or file. Notices stay neutral, since it could belong to something private.
+
+**No counts of who watched.** Jeeves wanted "watched by 1 of 2" on the shelf. In a house of two that tells each what the other did. It says "some have seen it".
+
+**Film pictures in the README are the invented ones.** The test films are free to share, their posters come from TMDB and nobody has said the same of those. The bookshop picture is real: the books are public domain and the spines are drawn here.

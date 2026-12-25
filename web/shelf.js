@@ -29,8 +29,8 @@ export async function shelf(main, ctx) {
       home.shelves.length > 1 ? h('div', { class: 'pools', role: 'group', 'aria-label': 'Drive' }, home.shelves.map(s => h('button', { 'aria-pressed': String(s === pool), onclick: () => { pool = s; saved.set('pool', s.pool); n = 0; said.clear(); open(); } }, s.name))) : null,
       h('h1', {}, h('span', { class: 'sum' }), h('span', { class: 'after' })),
       h('p', { class: 'lead' }),
-      !can.length ? because(stay) : h('div', { class: 'ask' }, [25, 50, 100, 250].map(g => h('button', { class: 'chip', onclick: () => room(g * G) }, g + ' GiB')), pool.free < pool.total * .2 ? h('button', { class: 'chip', onclick: () => room(pool.total * .2 - pool.free) }, 'A fifth of the drive') : null,
-        h('label', { class: 'amount' }, h('input', { type: 'number', min: 0, inputmode: 'decimal', 'aria-label': 'Another amount, in GiB', placeholder: 'Other', onchange: e => room(Math.max(0, +e.target.value || 0) * G) }), h('span', {}, 'GiB'))));
+      !can.length ? because(stay) : [h('p', { class: 'howmuch' }, 'How much more room do you need?'), h('div', { class: 'ask' }, [25, 50, 100, 250].map(g => h('button', { class: 'chip', disabled: sum(can) < g * G, onclick: () => room(g * G) }, g + ' GiB')), pool.free < pool.total * .2 ? h('button', { class: 'chip', disabled: sum(can) < pool.total * .2 - pool.free, onclick: () => room(pool.total * .2 - pool.free) }, 'Until a fifth is free') : null,
+        h('label', { class: 'amount' }, h('input', { type: 'number', min: 0, inputmode: 'decimal', 'aria-label': 'Another amount, in GiB', placeholder: 'Other', onchange: e => room(Math.max(0, +e.target.value || 0) * G) }), h('span', {}, 'GiB')))]);
     wall.classList.toggle('hide', !can.length);
     put(wall, h('div', { class: 'free' }, h('div', { class: 'hole' }, h('b', {}, bytes(pool.free)), h('span', {}, 'free now'))), end);
     more(48); drawStay(); paint();
@@ -113,7 +113,7 @@ export async function shelf(main, ctx) {
     for (const c of cards) { const on = going.has(c.s), t = c.querySelector('.take'); if (c.classList.toggle('going', on) !== (t.ariaPressed === 'true') || !t.ariaLabel) { t.ariaPressed = String(on); t.ariaLabel = (on ? 'Keep ' : 'Take ') + c.s.name; t.title = on ? 'Keep it' : 'Take it'; } }
     count(pool.free + got);
     head.querySelector('.after').textContent = out.length ? ` free, once ${out.length === 1 ? 'this one goes' : `these ${out.length} go`}` : ' free';
-    put(head.querySelector('.lead'), out.length ? `${bytes(pool.free)} free now.` : can.length ? 'Need more room? Push the bookend along the shelf. Nothing goes before you have seen the whole list and said yes. What would be missed least stands first.' : stay.length ? 'Nothing may go from this drive right now.' : 'There are no titles on this drive.',
+    put(head.querySelector('.lead'), out.length ? `${bytes(pool.free)} free now.` : can.length ? 'Push the bookend along the shelf. Nothing goes before you have seen the whole list and said yes. What would be missed least stands first.' : stay.length ? 'Nothing may go from this drive right now.' : 'There are no titles on this drive.',
       pool.waiting ? [' ', h('a', { href: '#/bin' }, `${bytes(pool.waiting)} waits in the recycle bin`), ' and comes back when that is emptied.'] : null, !out.length && ctx.level >= 2 ? [' Or ', h('a', { href: '#/slim' }, 'keep them all, in less room'), '.'] : null);
     note.classList.toggle('hide', !short); put(note, `That is everything that can safely go, and it is ${bytes(short)} short.`);
     end.setAttribute('aria-valuemax', can.length); end.setAttribute('aria-valuenow', n); end.setAttribute('aria-valuetext', out.length ? `${many(out.length, 'title')}, ${bytes(got)}. Enter to look it over` : 'nothing goes');

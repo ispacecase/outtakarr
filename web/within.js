@@ -124,8 +124,10 @@ function spine(s, v) {
   const wide = Math.round(Math.max(28, Math.min(56, 24 + Math.log2(1 + (v.size || 1e6) / (v.form ? 2e7 : 5e5)) * 7))), tall = v.form ? 168 : 178 + r % 44;
   const state = v.done ? 'read' : v.part > 0 ? `${Math.round(v.part * 100)}% read` : 'not opened yet';
   const [r1, g1, b1] = (/^#(..)(..)(..)/.exec(v.color || '') || [0, 0, 0, 0]).slice(1).map(x => parseInt(x, 16) || 0), pale = r1 * .3 + g1 * .59 + b1 * .11 > 150; // gold on cream cannot be read
+  const name = v.name.split(/ [([]|[:;] /)[0], by = v.by && wide > 32 ? v.by.split(' ').at(-1) : '', long = tall - 32 - by.length * 6.4; let size = 15.5, lines; // set smaller until it fits, as a printer would
+  do { size -= .5; lines = Math.max(1, Math.floor((wide - 4) / (size * 1.05))); } while (size > 9.5 && name.length * size * .47 > lines * long * (lines > 1 ? .82 : 1));
   return h('button', { type: 'button', class: ['spine', v.form || 'pages', pale ? 'pale' : '', v.done ? 'worn' : ''].filter(Boolean).join(' '), title: `${v.name}${v.by ? ', ' + v.by : ''}`, 'aria-label': `${v.name}${v.by ? ' by ' + v.by : ''}, ${state}`, style: { width: wide + 'px', height: tall + 'px', 'margin-top': 236 - tall + 'px', 'margin-bottom': '14px', '--c': v.color || clothOf(v.name) }, onclick: () => openTitle(v.row, s.ctx) },
-    h('span', { class: 'film', style: { 'max-width': Math.max(1, Math.floor((wide - 5) / 15.75)) * 15.75 + 'px' } }, v.name.split(/ [([]|[:;] /)[0]), v.by && wide > 32 ? h('small', {}, v.by.split(' ').at(-1)) : null, v.part > 0 && !v.done ? h('i', { class: 'ribbon' }) : null);
+    h('span', { class: 'film', style: { 'font-size': size + 'px', 'max-width': lines * size * 1.05 + 'px' } }, name), by ? h('small', {}, by) : null, v.part > 0 && !v.done ? h('i', { class: 'ribbon' }) : null);
 }
 const cases = (s, vs) => [['', null], ['audiobook', 'To listen to'], ['comic', 'Comics']].map(([form, name]) => {
   const xs = vs.filter(v => (v.form || '') === form); if (!xs.length) return null;
@@ -151,7 +153,7 @@ function street(s, d) {
   if (d) put(out, by.length ? by.map(p => evening(s, p)) : h('p', { class: 'soft' }, d === s.street.today ? 'Tonight is still dark. Whatever you put on will light it.' : 'Nothing was on that evening.'));
   const ts = s.street.trails || [];
   return [h('h2', {}, d ? long(d) : 'Your evenings'), d ? out : h('p', { class: 'soft' }, `${many(new Set(s.street.panes.filter(p => !p.by).map(p => p.day)).size, 'lit window')}. A house is a month and a window is a day. Look into any of them.`),
-    h('h3', {}, 'Who put you onto this?'), h('p', { class: 'soft small' }, 'Somebody lent you a record once, and here you are. Follow it from there.'), h('ul', { class: 'trails' }, ts.map(t => h('li', {}, h('a', { href: '#/trail/' + t.id }, h('span', { class: 'lampdot', 'aria-hidden': 'true' }), h('b', {}, t.who || t.name || 'A trail'), h('span', { class: 'soft' }, ` ${t.steps.slice(0, 3).map(x => x.name).join(', ')}`)))), h('li', {}, h('a', { href: '#/trail/new' }, h('span', { class: 'lampdot off', 'aria-hidden': 'true' }), 'Somebody new')))];
+    h('h3', {}, 'Where it began'), ts.length ? null : h('p', { class: 'soft small' }, 'An aunt with a record player, a friend with opinions. Open an evening to remember who put you onto something, or start with the person.'), h('ul', { class: 'trails' }, ts.map(t => h('li', {}, h('a', { href: '#/trail/' + t.id }, h('span', { class: 'lampdot', 'aria-hidden': 'true' }), h('b', {}, t.who || t.name || 'A trail'), h('span', { class: 'soft' }, ` ${t.steps.slice(0, 3).map(x => x.name).join(', ')}`)))), h('li', {}, h('a', { href: '#/trail/new' }, h('span', { class: 'lampdot off', 'aria-hidden': 'true' }), ts.length ? 'Somebody new' : 'Start with a person')))];
 }
 
 export function evening(s, p) {

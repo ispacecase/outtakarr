@@ -10,6 +10,8 @@ Updated 24 December 2026, late. [proof.md](proof.md) says, item by item, how eac
 - **The town and the game** on a real house (`lab/house.py up`): Jellyfin with two made-up people and two years of history, plus the three book programs. First light took 15 seconds.
 - **A model telling the story:** with a real small model on this machine (Qwen 2.5 3B, llama.cpp). It told, kept the key, deleted nothing, gave no ending away. No company's model has been tried.
 - **Two copies**, `lab/two.py`. Not tried between two different machines.
+- **Hostile things** get nowhere: `lab/attack.py`, 48 tries, among them a storyteller that means harm.
+- **The setup guide** is followed word for word by `lab/guide.py`, over a real SSH login and through the tunnel it prints. **Updating from 1.0.3** four ways: `lab/upgrade.py`.
 - **Islands** anybody can write: docs/islands.md, `outtakarr island`.
 
 ## Not finished, because only Cody can do it
@@ -24,4 +26,4 @@ Updated 24 December 2026, late. [proof.md](proof.md) says, item by item, how eac
 - `python3 lab/shelves.py` fills `.cache/shelves` with things that are free to share.
 
 ## Next
-TV mode, letters and dragging in the flat by hand; compressing with Sonarr; then IDEAS.md.
+Letters and dragging in the flat by hand; compressing with Sonarr; then IDEAS.md.

@@ -48,6 +48,8 @@ curl -fsSL https://github.com/ispacecase/outtakarr/releases/latest/download/inst
 
 Nothing in the town can delete anything, and nothing in it keeps score.
 
+<img src="docs/pictures/books.png" width="620" alt="The bookshop. Books from Kavita, Komga, Calibre or a folder stand by author, and a book you finished has a creased back">
+
 ## Making room
 
 ![Your collection as a shelf. Push the bookend along it to choose what goes](docs/pictures/shelf.png)

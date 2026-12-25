@@ -722,7 +722,11 @@ func (l *Library) score(r *Row) {
 	add("size", math.Log10(1+float64(r.Size)/1e9)/2, "for its size")
 	if r.Done != nil {
 		d := r.now.Sub(*r.Done).Hours() / 24
-		add("age", d/365, days(r.now.Sub(*r.Done))+" old")
+		old := days(r.now.Sub(*r.Done)) + " old"
+		if d < 1 {
+			old = "added today"
+		}
+		add("age", d/365, old)
 	}
 	if r.Ratio != nil {
 		add("ratio", *r.Ratio/3, fmt.Sprintf("ratio %.2f", *r.Ratio))

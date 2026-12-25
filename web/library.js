@@ -1,5 +1,5 @@
 // The library as a list: everything known, to sort, narrow, group and choose from.
-import { h, put, api, bytes, many, ago, saved, sheet, cover, did, up, oops, say } from './lib.js';
+import { h, put, api, bytes, many, ago, now, saved, sheet, cover, did, up, oops, say } from './lib.js';
 import { openTitle } from './title.js';
 import { press } from './press.js';
 import { review } from './review.js';
@@ -15,7 +15,7 @@ const show = {
   protected: r => r.reasons?.length ? 'Yes' : 'No', protectedBy: r => r.reasons?.map(x => x.text).join('; ') || 'Nothing', pool: r => r.pools?.join(', '), client: r => r.clients?.join(', ') || 'None', category: r => r.category?.join(', ') || 'None', state: r => r.state?.join(', ') || 'No download', audio: r => r.audio?.join(', '), episodes: r => r.episodes || null, year: r => r.year || null, score: r => Math.round(r.score), ready: r => yn(r.ready), freeleech: r => yn(r.freeleech),
 };
 // On a phone a row is one plain sentence instead of a line of unlabelled numbers.
-const line = r => [r.watchedAll ? `Everyone has ${did(r)} it` : r.watchedAny ? `Some have ${did(r)} it` : r.watchedAny === false ? `Nobody has ${did(r)} it` : r.private ? 'Who played it is private' : `Not known who ${did(r)} it`, r.ratio == null ? null : `ratio ${r.ratio.toFixed(2)}`, r.done ? `${ago(r.done).replace(' ago', '')} old` : null, r.back != null && r.back < r.size * .95 ? `${bytes(r.back)} would come back` : null].filter(Boolean).join(', ') + '. ' + (r.ready ? 'Can go.' : r.ready === false ? 'Stays: ' + (r.reasons?.[0]?.text || 'it still has to be shared for a while') : 'Not sure it can go.');
+const line = r => [r.watchedAll ? `Everyone has ${did(r)} it` : r.watchedAny ? `Some have ${did(r)} it` : r.watchedAny === false ? `Nobody has ${did(r)} it` : r.private ? 'Who played it is private' : `Not known who ${did(r)} it`, r.ratio == null ? null : `ratio ${r.ratio.toFixed(2)}`, r.done ? now() - new Date(r.done) < 864e5 ? 'added today' : `${ago(r.done).replace(' ago', '')} old` : null, r.back != null && r.back < r.size * .95 ? `${bytes(r.back)} would come back` : null].filter(Boolean).join(', ') + '. ' + (r.ready ? 'Can go.' : r.ready === false ? 'Stays: ' + (r.reasons?.[0]?.text || 'it still has to be shared for a while') : 'Not sure it can go.');
 const right = new Set(['size', 'back', 'ratio', 'uploaded', 'percent', 'score', 'seeders', 'links', 'copies', 'episodes', 'year', 'resolution']);
 
 let open = false, q = { level: 'title', sort: 'size', desc: true, q: '', group: '', filter: null }, columns = saved.get('cols', plain), chosen = new Map(), view = 'all', views = [];

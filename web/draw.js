@@ -27,7 +27,7 @@ function place(id, name, l, w, body) { return { id, at: l + w / 2, svg: `<g clas
 // a month: a tall house that is also a calendar
 function month(key, panes, l, today) {
   const [y, m] = key.split('-').map(Number), r = dice('house', key), days = new Date(y, m, 0).getDate(), first = (new Date(y, m - 1, 1).getDay() + 6) % 7;
-  const cols = 7, cw = 12.4, ch = 17, rows = Math.ceil((first + days) / 7), w = cols * cw + 13, top = Q - 34 - rows * ch - 12, p = paints[Math.floor(r() * paints.length)];
+  const cols = 7, cw = 12.4, ch = 17, rows = Math.ceil((first + days) / 7), w = cols * cw + 13, top = Q - 43 - rows * ch - 12, p = paints[Math.floor(r() * paints.length)];
   const by = new Map(); for (const a of panes) by.set(a.day, [...(by.get(a.day) || []), a]);
   let s = poly(cut(r, l, top, w, Q - top), 'wall', wall(p));
   const roof = Math.floor(r() * 5), mid = l + w / 2;
@@ -43,8 +43,8 @@ function month(key, panes, l, today) {
     if (a) s += `<rect class="eve" data-day="${k}" x="${r1(wx)}" y="${r1(wy)}" width="8.6" height="11.6" style="--c:${a.find(z => z.color)?.color || '#d9a867'}"/>`;
     else s += `<rect class="dark${k === today ? ' tonight' : ''}" ${k === today ? 'data-day="' + k + '"' : ''} x="${r1(wx)}" y="${r1(wy)}" width="8.6" height="11.6"/>`;
   }
-  const name = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'long' });
-  s += box(mid - 7, Q - 26, 14, 26, 'door') + `<circle class="knob" cx="${mid + 4}" cy="${Q - 12}" r="1.2"/>` + text(l + 6, Q - 30, name, 'month') ;
+  const name = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'long' }), long = name.length * 6.6 + 12, lit1 = [...by.values()].filter(a => a.length).length;
+  s += box(mid - 7, Q - 26, 14, 26, 'door') + `<circle class="knob" cx="${mid + 4}" cy="${Q - 12}" r="1.2"/>` + `<g class="plaque"><title>${x(name)} ${y}, ${lit1 === 1 ? '1 evening' : lit1 + ' evenings'}</title>` + box(mid - long / 2, Q - 45, long, 16, 'enamel') + text(mid, Q - 33.2, name, 'month') + '</g>';
   return { w, svg: `<g class="house">${s}</g>` };
 }
 
