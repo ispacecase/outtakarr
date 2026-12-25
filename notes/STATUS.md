@@ -1,6 +1,6 @@
 # Status
 
-Updated 24 December 2026, late. [proof.md](proof.md) says, item by item, how each thing was shown to work. Read DECISIONS.md next.
+Updated 24 December 2026. Released: 2.0.0. The container images from testing stay until Cody says otherwise. [proof.md](proof.md) says, item by item, how each thing was shown to work. Read DECISIONS.md next.
 
 ## Works
 - The whole cleanup on real programs: preview, clean up once, gone everywhere, not downloaded again, space measured back, restore (files, torrent and manager entry).
