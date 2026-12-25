@@ -56,6 +56,7 @@ addEventListener('signedout', () => location.reload());
 async function begin() {
   me = await api('me');
   if (!me.name) { nav(); document.title = 'Outtakarr'; const main = h('div'); put($('#main'), main); return door(main, me, begin); }
+  if (me.now) clock(me.now);
   Object.assign(ctx, { level: { viewer: 1, operator: 2, admin: 3 }[me.role] || 0, name: me.name, role: me.role, demo: me.demo, version: me.version, was: me.was, setup: me.setup, away: me.away, binDays: me.binDays, how: me.how });
   ctx.fields = await api('fields');
   if (me.setup && ctx.level >= 3 && !location.hash.startsWith('#/settings')) location.replace('#/welcome');

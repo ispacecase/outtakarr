@@ -36,7 +36,7 @@ var forCopies = map[string]bool{}
 
 func init() {
 	for _, k := range []string{"GET me", "GET home", "GET tick", "POST rows", "GET fields", "GET detail", "POST whatif", "GET art", "GET street/art",
-		"GET slim", "GET slim/offers", "POST preview", "POST preview/bin", "POST preview/swap", "POST preview/join", "POST run", "GET ops", "GET op", "POST settle", "POST stop",
+		"GET slim", "GET slim/offers", "GET press", "GET press/studio", "POST press/try", "POST preview/press", "POST press/begin", "POST press/pause", "POST press/off", "POST preview/shrink", "POST preview", "POST preview/bin", "POST preview/swap", "POST preview/join", "POST run", "GET ops", "GET op", "POST settle", "POST stop",
 		"POST answer", "GET proposals", "GET bin", "GET trends", "GET trouble", "POST dismiss", "GET views", "POST views", "POST mark", "POST unmark", "POST suggest", "POST end", "POST sync",
 		"GET settings", "POST settings", "POST how", "GET matches", "GET people",
 		"GET street", "POST street/share", "POST street/dare", "POST town/letter", "POST town/cat", "GET game/media",
@@ -60,7 +60,7 @@ func init() {
 }
 
 // homeFirst are asked at home, and answered from what is known here when home is out of reach.
-var homeFirst = map[string]bool{"GET home": true, "POST rows": true, "GET detail": true, "POST whatif": true, "GET slim": true, "GET ops": true, "GET op": true, "GET proposals": true, "GET bin": true, "GET trouble": true, "GET views": true, "GET trends": true, "GET wishes": true}
+var homeFirst = map[string]bool{"GET home": true, "POST rows": true, "GET detail": true, "POST whatif": true, "GET slim": true, "GET press": true, "GET ops": true, "GET op": true, "GET proposals": true, "GET bin": true, "GET trouble": true, "GET views": true, "GET trends": true, "GET wishes": true}
 
 // deeds are small things somebody does that are kept and told at home later.
 var deeds = map[string]bool{"POST mark": true, "POST town/letter": true, "POST town/cat": true, "POST dismiss": true}

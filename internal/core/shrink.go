@@ -657,6 +657,19 @@ func (e *Engine) PauseLine(ctx context.Context, on bool) error {
 	return nil
 }
 
+// Hush says whether the work waits while somebody is watching.
+func (e *Engine) Hush(ctx context.Context, on bool) error {
+	l := e.Line()
+	if l.Quiet = on; !on {
+		l.Yields = ""
+	}
+	if err := e.DB.Put("line", "press", l); err != nil {
+		return err
+	}
+	e.steer(ctx, l.Paused || l.Yields != "")
+	return nil
+}
+
 func (e *Engine) steer(ctx context.Context, hold bool) {
 	for _, s := range e.Shrinks() {
 		if s.State != "working" {

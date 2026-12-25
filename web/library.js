@@ -1,6 +1,7 @@
 // The library as a list: everything known, to sort, narrow, group and choose from.
 import { h, put, api, bytes, many, ago, saved, sheet, cover, did, up, oops, say } from './lib.js';
 import { openTitle } from './title.js';
+import { press } from './press.js';
 import { review } from './review.js';
 import { cols, filters, another } from './filters.js';
 
@@ -76,7 +77,7 @@ export async function library(main, ctx) {
     if (!op) return;
     ctx.tray(chosen.size ? [h('div', {}, h('b', {}, many(chosen.size, 'chosen', 'chosen')), h('div', { class: 'soft small' }, `${bytes([...chosen.values()].reduce((n, r) => n + (r.size || 0), 0))} on paper`)),
       total > rows.length && chosen.size < total ? h('button', { class: 'btn', onclick: async () => { const a = await api('rows', { ...q, keys: true, limit: 1 }); a.keys.forEach(k => chosen.has(k) || chosen.set(k, rows.find(r => r.key === k) || { key: k, size: 0 })); table(); say(`All ${a.total.toLocaleString()} matches are chosen.`); } }, `Choose all ${total.toLocaleString()} matches`) : null,
-      h('div', { class: 'end' }, h('button', { class: 'btn', onclick: () => { chosen.clear(); table(); } }, 'Clear'), h('button', { class: 'btn main', onclick: () => review({ rows: [...chosen.keys()] }, ctx) }, 'Look it over'))] : null);
+      h('div', { class: 'end' }, h('button', { class: 'btn', onclick: () => { chosen.clear(); table(); } }, 'Clear'), h('button', { class: 'btn', onclick: () => press([...chosen.keys()], chosen.size === 1 ? [...chosen.values()][0].title || 'One title' : many(chosen.size, 'title'), ctx) }, 'Make smaller'), h('button', { class: 'btn main', onclick: () => review({ rows: [...chosen.keys()] }, ctx) }, 'Look it over'))] : null);
   }
   head(); await load();
 }

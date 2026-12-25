@@ -24,7 +24,7 @@ export async function town(main, ctx, arg) {
   const form = h('form', { class: 'prompt', onsubmit: e => { e.preventDefault(); const v = ask.value; ask.value = ''; line(v); } }, h('span', { 'aria-hidden': 'true' }, '>'), ask, h('button', { class: 'btn', 'aria-label': 'Do it' }, 'Go'));
   ask.addEventListener('keydown', e => { if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown' || !past.length) return; e.preventDefault(); back = Math.max(0, Math.min(past.length, back + (e.key === 'ArrowUp' ? 1 : -1))); ask.value = back ? past[past.length - back] : ''; });
   const story = h('section', { class: 'story', 'aria-label': 'The story', hidden: true }, log, stage, ways, form, h('button', { class: 'link small', type: 'button', onclick: () => { hushNow(); put(stage); tell(false); } }, 'Put the story away')), below = h('div', { class: 'below' }, story, card), invite = h('div', { class: 'invite' });
-  put(main, h('h1', { class: 'away' }, 'The town'), h('div', { class: 'view' }, scene, h('div', { class: 'over' }, h('p', {}, weather(s)), h('div', {}, quiet, tv))), below, invite);
+  put(main, h('h1', { class: 'away' }, 'The town'), h('div', { class: 'view' }, scene, h('div', { class: 'aloft' }, h('p', {}, weather(s)), h('div', {}, quiet, tv))), below, invite);
   ears();
   // The story keeps out of the way until somebody wants it. Then it stands next to wherever they are.
   function tell(on) {

@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"path"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -217,6 +218,10 @@ func (s *Server) stepShow(x core.Step) StepShow {
 
 func (s *Server) planShow(p *core.Plan) *PlanShow {
 	o := &PlanShow{Plan: *p, Steps: []StepShow{}}
+	o.Press = slices.Clone(p.Press)
+	for i := range o.Press { // where it is on the machine stays between the machine and Outtakarr
+		o.Press[i].Path = ""
+	}
 	for _, x := range p.Steps {
 		o.Steps = append(o.Steps, s.stepShow(x))
 	}
@@ -760,6 +765,7 @@ func (s *Server) routes() map[string]route {
 	maps.Copy(m, s.admin())
 	maps.Copy(m, s.setup())
 	maps.Copy(m, s.streetRoutes())
+	maps.Copy(m, s.pressRoutes())
 	maps.Copy(m, s.plexRoutes())
 	maps.Copy(m, s.gameRoutes())
 	maps.Copy(m, s.tellerRoutes())
@@ -813,7 +819,7 @@ func (s *Server) me(c *call) (any, error) {
 	o := map[string]any{"version": s.Version, "demo": s.Open, "was": s.Was, "fresh": !s.Open && len(s.users()) == 0}
 	if c.Who != nil {
 		set := s.E.Settings()
-		o["name"], o["role"], o["setup"], o["away"] = c.Who.Name, c.Who.Role, !set.SetupDone, s.E.IsAway()
+		o["name"], o["role"], o["setup"], o["away"], o["now"] = c.Who.Name, c.Who.Role, !set.SetupDone, s.E.IsAway(), s.E.Clock()
 		if c.Who.Level >= Operator { // what a cleanup starts from
 			o["how"], o["binDays"] = set.How, set.BinDays
 		}
