@@ -92,8 +92,9 @@ Newest at the bottom of each section. Says what was chosen, why, and what failed
 
 **An account means a person on one server.** When a connection starts speaking to another server, the old accounts are filed under a name of that server's own, with their evenings and their owner (`sameServer`, `retire` in engine.go). Nobody loses anything, nobody new gets it.
 
-**Two copies: a link belongs to one person.** The home copy is next to the files. A person signed in there makes a code; typed into the other copy, it lets that copy act at home as that person, with their role and never more. So a computer never gets what a housemate watches, and every check at home applies.
+**Two copies: a link belongs to one person, and only an owner (admin) can make one**, because the other copy keeps folders, file names and settings that only owners see at home. The home copy is next to the files. A person signed in there makes a code; typed into the other copy, it lets that copy act at home as that person, with their role and never more. So a computer never gets what a housemate watches, and every check at home applies.
 - What the person made (game, trails, evenings, flat, letters and so on) is merged by the away copy, three ways: what both had last time, what is here, what is there. No stamps are needed and home never merges.
 - What is in the library comes from home as it looks to that person, and is kept for when home is out of reach.
 - Everything that touches a program or a file is passed on to home and happens there. When home is out of reach the choice waits, and home makes a fresh plan for it later. Only if that plan is what the person saw does it run, once; otherwise it asks.
 - AI keys, passwords, connections and switches never cross.
+- A copy that may only look has a list of what it may do; anything new is refused until it is put on that list.

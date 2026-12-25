@@ -6,7 +6,7 @@ import { filters, another, words } from './filters.js';
 import { fate, choices } from './how.js';
 import { wishes } from './review.js';
 
-const rooms = [['programs', 'Programs', 3], ['folders', 'Folders', 3], ['keep', 'What stays', 3], ['people', 'People', 3], ['bin', 'Cleaning up', 3], ['auto', 'Automatic cleanup', 3], ['notices', 'Notices', 3], ['evenings', 'Your evenings', 1], ['copies', 'Another copy', 2], ['access', 'Accounts', 1], ['about', 'Backup and sharing', 3]];
+const rooms = [['programs', 'Programs', 3], ['folders', 'Folders', 3], ['keep', 'What stays', 3], ['people', 'People', 3], ['bin', 'Cleaning up', 3], ['auto', 'Automatic cleanup', 3], ['notices', 'Notices', 3], ['evenings', 'Your evenings', 1], ['copies', 'Another copy', 3], ['access', 'Accounts', 1], ['about', 'Backup and sharing', 3]];
 const num = (value, on, props = {}) => h('input', { type: 'number', value, style: { width: '96px' }, onchange: e => on(+e.target.value), ...props });
 const sw = (label, sub, on, change) => h('label', { class: 'switch' }, h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: e => change(e.target.checked) }), h('span', {}, h('b', {}, label), sub ? h('small', {}, sub) : null));
 const sect = (title, ...kids) => h('section', { class: 'sect' }, title ? h('h2', {}, title) : null, kids);

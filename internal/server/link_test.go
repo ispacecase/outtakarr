@@ -343,8 +343,22 @@ func TestCopyKnowsItsPlace(t *testing.T) {
 		t.Fatal(l)
 	}
 	p.home.must("link/copy", map[string]any{"id": l.Copies[0].ID, "look": true})
-	if c, _ := as("POST", "preview", `{"rows":[]}`); c != 403 {
-		t.Fatal("it may still clean up", c)
+	for k := range forCopies {
+		if looks[k] {
+			continue
+		}
+		m, path, _ := strings.Cut(k, " ")
+		if c, o := as(m, path, "{}"); c != 403 {
+			t.Error("only looking, and still:", k, c, o)
+		}
+	}
+	for _, k := range []string{"POST stop", "POST mark", "POST unmark", "POST preview", "POST run", "POST link/wish", "POST settings", "POST views"} {
+		if looks[k] {
+			t.Error("a copy that only looks may", k)
+		}
+	}
+	if w := p.home.do("operator", "POST", "link/code", map[string]any{"URL": p.at.URL}); w.Code != 403 {
+		t.Error("somebody other than the owner made a copy of everything", w.Code)
 	}
 	// it only counts as its own person, and not on a page
 	if c, _ := as("GET", "home", ""); c != 200 {
@@ -367,7 +381,7 @@ func TestCopyKnowsItsPlace(t *testing.T) {
 	// and apart: what was made stays, what was home's goes
 	p.away.must("game", map[string]any{"Line": "look"})
 	p.away.must("link/leave", nil)
-	for _, k := range []string{"conn", "snap", "op", "work"} {
+	for _, k := range []string{"conn", "snap", "op", "work", "inv", "roots"} {
 		if ds, _ := p.away.s.E.DB.Raw(k); len(ds) != 0 {
 			t.Error("left behind:", k, len(ds))
 		}

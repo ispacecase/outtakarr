@@ -362,7 +362,8 @@ func (e *Engine) LetGo() error {
 			drawer = "night"
 		}
 		for id := range e.HaveShown(k) {
-			if k == "light" {
+			if id == Me { // their own window stays theirs
+				e.DB.Del("shown-"+k, id)
 				continue
 			}
 			if err := errors.Join(e.DB.Del(drawer, id), e.DB.Del("shown-"+k, id)); err != nil {

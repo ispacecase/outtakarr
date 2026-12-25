@@ -45,8 +45,19 @@ func init() {
 	}
 }
 
-// changes are the requests that lead to something being removed or replaced, or decide what will be.
-var changes = map[string]bool{"POST preview": true, "POST preview/bin": true, "POST preview/swap": true, "POST preview/join": true, "POST run": true, "POST settle": true, "POST answer": true, "POST settings": true, "POST how": true, "POST link/wish": true, "POST end": true, "POST unmark": true}
+// looks are what is left of that for a copy that may only look: it sees everything, and keeps this person's own things
+// together. Anything not named here is refused, so something new has to be let in on purpose.
+var looks = map[string]bool{}
+
+func init() {
+	for k := range forCopies {
+		looks[k] = strings.HasPrefix(k, "GET ")
+	}
+	for _, k := range []string{"POST rows", "POST whatif", "POST sync", "POST street/share", "POST street/dare", "POST town/letter", "POST town/cat",
+		"POST link/meet", "POST link/take", "POST link/give", "POST link/line", "POST wish/no", "POST link/bye"} {
+		looks[k] = true
+	}
+}
 
 // homeFirst are asked at home, and answered from what is known here when home is out of reach.
 var homeFirst = map[string]bool{"GET home": true, "POST rows": true, "GET detail": true, "POST whatif": true, "GET slim": true, "GET ops": true, "GET op": true, "GET proposals": true, "GET bin": true, "GET trouble": true, "GET views": true, "GET trends": true, "GET wishes": true}
@@ -128,7 +139,7 @@ func (s *Server) linked(r *http.Request, x Session, u User) *who {
 		s.owning.Unlock()
 	}
 	w := &who{Name: u.Name, Role: u.Role, Person: u.Person, Level: roles[u.Role], Login: strings.ToLower(u.Name), hash: u.Hash, Copy: true}
-	if x.Look && changes[r.Method+" "+strings.TrimPrefix(r.URL.Path, "/api/")] {
+	if u.Role != "admin" || x.Look && !looks[r.Method+" "+strings.TrimPrefix(r.URL.Path, "/api/")] {
 		w.Level = 0
 	}
 	return w
@@ -357,7 +368,7 @@ func (s *Server) linkRoutes() map[string]route {
 		}
 	}
 	copyOnly := func(f func(*call, string) (any, error)) route {
-		return route{Operator, own(func(c *call, me string) (any, error) {
+		return route{Admin, own(func(c *call, me string) (any, error) {
 			if !c.Who.Copy {
 				return nil, fail{403, "only another copy asks that", nil}
 			}
@@ -366,7 +377,7 @@ func (s *Server) linkRoutes() map[string]route {
 	}
 	return map[string]route{
 		// at home
-		"GET link": {Operator, own(func(c *call, me string) (any, error) {
+		"GET link": {Admin, own(func(c *call, me string) (any, error) {
 			if b := s.bond(); b != nil {
 				s.copies.mu.Lock()
 				defer s.copies.mu.Unlock()
@@ -378,7 +389,7 @@ func (s *Server) linkRoutes() map[string]route {
 			ls = slices.DeleteFunc(ls, func(x Session) bool { return x.User != me })
 			return map[string]any{"away": false, "copies": ls, "empty": s.bare() == nil}, nil
 		})},
-		"POST link/code": {Operator, own(func(c *call, me string) (any, error) {
+		"POST link/code": {Admin, own(func(c *call, me string) (any, error) {
 			var x struct{ URL string }
 			if err := c.into(&x); err != nil {
 				return nil, err
@@ -441,7 +452,7 @@ func (s *Server) linkRoutes() map[string]route {
 			}
 			return map[string]any{"key": t, "home": s.homeID(), "name": u.Name}, nil
 		}},
-		"POST link/copy": {Operator, own(func(c *call, me string) (any, error) { // change or end one
+		"POST link/copy": {Admin, own(func(c *call, me string) (any, error) { // change or end one
 			var x struct {
 				ID   string
 				Look *bool
