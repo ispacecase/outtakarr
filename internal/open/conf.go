@@ -256,7 +256,7 @@ func Spots(kind, file, text string, ports map[string]string) (out []Spot) {
 					if w := strings.ToLower(l.words[0]); strings.HasPrefix(w, "auth_") || w == "allow" || w == "deny" || w == "satisfy" || w == "error_page" {
 						x.extra = append(x.extra, strings.TrimSpace(text[l.from:l.to]))
 					} else if w == "include" || w == "if" || strings.HasSuffix(w, "_by_lua_block") || strings.HasSuffix(w, "_by_lua_file") {
-						x.Wary = append(x.Wary, strings.TrimSpace(strings.SplitN(text[l.from:l.to], "\n", 2)[0]))
+						x.wary(text, l)
 					}
 				}
 				x.Fresh = i == 0 && site == nil
@@ -265,7 +265,7 @@ func Spots(kind, file, text string, ports map[string]string) (out []Spot) {
 					where = trail[i]
 				}
 				x.at, x.Path = where.to, "/outtakarr/"
-				caddyGate(&x, text, where, site)
+				caddyGate(&x, text, trail, site)
 				for _, w := range append(slices.Clone(where.words), k.words...) {
 					if strings.HasPrefix(w, "/") && len(w) > 2 {
 						x.Path = beside(strings.TrimSuffix(w, "*"))
@@ -284,7 +284,7 @@ func Spots(kind, file, text string, ports map[string]string) (out []Spot) {
 					x.Path = beside(k.words[1])
 				}
 				x.at = where.from
-				apacheGate(&x, text, k, where, trail, site)
+				apacheGate(&x, text, k, where, top, site)
 			}
 			if x.Path == "" {
 				continue
@@ -317,33 +317,63 @@ func Spots(kind, file, text string, ports map[string]string) (out []Spot) {
 
 var gates = map[string]bool{"basic_auth": true, "basicauth": true, "forward_auth": true, "authorize": true, "authenticate": true}
 
-// caddyGate copies a login that belongs to the other program only. One for the whole site already covers ours.
-func caddyGate(x *Spot, text string, where, site *node) {
-	look := where.kids
-	if where.is("reverse_proxy") {
-		look = nil
-	}
-	for _, l := range look {
-		if len(l.words) > 0 && gates[l.words[0]] {
-			x.extra = append(x.extra, strings.TrimSpace(text[l.from:l.to]))
-		} else if l.is("import") {
-			x.Wary = append(x.Wary, strings.TrimSpace(text[l.from:l.to]))
-		}
-	}
-	if site == nil {
-		return
-	}
-	for _, l := range site.kids {
-		if len(l.words) > 1 && gates[l.words[0]] && (strings.HasPrefix(l.words[1], "/") || strings.HasPrefix(l.words[1], "@")) {
-			x.Wary = append(x.Wary, strings.TrimSpace(strings.SplitN(text[l.from:l.to], "\n", 2)[0]))
-		} else if l.is("import") {
-			x.Wary = append(x.Wary, strings.TrimSpace(text[l.from:l.to]))
-		}
+func first(text string, n *node) string {
+	return strings.TrimSpace(strings.SplitN(text[n.from:n.to], "\n", 2)[0])
+}
+
+func (s *Spot) wary(text string, n *node) {
+	if l := first(text, n); !slices.Contains(s.Wary, l) {
+		s.Wary = append(s.Wary, l)
 	}
 }
 
-// apacheGate copies what Location blocks say about who may see the other program.
-func apacheGate(x *Spot, text string, k, where *node, trail []*node, site *node) {
+// caddyGate copies a login that belongs to the other program only. One for the whole site covers ours as it is. Anything
+// that might be a login and is neither of those is named, so the owner decides.
+func caddyGate(x *Spot, text string, trail []*node, site *node) {
+	for i, b := range trail {
+		if b == site || site == nil && i == 0 {
+			continue
+		}
+		for _, l := range b.kids {
+			switch {
+			case len(l.words) == 0:
+			case gates[l.words[0]] && !matched(l):
+				x.extra = append(x.extra, strings.TrimSpace(text[l.from:l.to]))
+			case gates[l.words[0]] || l.is("import"):
+				x.wary(text, l)
+			}
+		}
+	}
+	var walk func(n *node, top bool)
+	walk = func(n *node, top bool) {
+		for _, l := range n.kids {
+			if len(l.words) == 0 {
+				continue
+			}
+			w := l.words[0]
+			elsewhere := (w == "handle" || w == "handle_path") && len(l.words) > 1 && strings.HasPrefix(l.words[1], "/")
+			switch {
+			case slices.Contains(trail, l) || elsewhere: // looked at above, or about another program
+			case l.is("import"), gates[w] && (!top || matched(l)):
+				x.wary(text, l)
+			default:
+				walk(l, false)
+			}
+		}
+	}
+	if site != nil {
+		walk(site, true)
+	}
+}
+
+func matched(l *node) bool {
+	return len(l.words) > 1 && (strings.HasPrefix(l.words[1], "/") || strings.HasPrefix(l.words[1], "@") || l.words[1] == "*")
+}
+
+var limits = []string{"auth", "require", "limit", "order", "allow", "deny", "satisfy", "ssl", "session"}
+
+// apacheGate does the same for what Apache's blocks say about who may see the other program.
+func apacheGate(x *Spot, text string, k, where, top, site *node) {
 	at := "/"
 	if where != k {
 		at = where.words[len(where.words)-1]
@@ -351,30 +381,46 @@ func apacheGate(x *Spot, text string, k, where *node, trail []*node, site *node)
 		at = k.words[1]
 	}
 	at = strings.TrimRight(at, "/") + "/"
-	var all []*node
-	if site != nil {
-		all = site.kids
-	} else if len(trail) > 0 {
-		all = trail[:1]
+	limit := func(n *node) bool {
+		w := strings.ToLower(n.words[0])
+		return slices.ContainsFunc(limits, func(p string) bool { return strings.HasPrefix(w, p) }) && w != "allowoverride"
 	}
-	for _, l := range all {
-		if l.is("LocationMatch") || l.is("Include") || l.is("IncludeOptional") {
-			x.Wary = append(x.Wary, strings.TrimSpace(strings.SplitN(text[l.from:l.to], "\n", 2)[0]))
-		}
-		if !l.is("Location") || len(l.words) < 2 {
-			continue
-		}
-		p := strings.TrimRight(l.words[len(l.words)-1], "/") + "/"
-		if !strings.HasPrefix(at, p) || strings.HasPrefix(x.Path, p) { // about something else, or about ours as well
-			continue
-		}
-		for _, y := range l.kids {
-			if w := strings.ToLower(y.words[0]); strings.HasPrefix(w, "auth") || strings.HasPrefix(w, "require") || strings.HasPrefix(w, "<require") || strings.HasPrefix(w, "limit") || w == "order" || w == "allow" || w == "deny" || w == "satisfy" {
-				for _, line := range strings.Split(strings.TrimSpace(text[y.from:y.to]), "\n") {
-					x.extra = append(x.extra, strings.TrimSpace(line))
+	var guarded func(n *node) bool
+	guarded = func(n *node) bool {
+		return slices.ContainsFunc(n.kids, func(c *node) bool { return limit(c) || c.is("Include") || c.is("IncludeOptional") || guarded(c) })
+	}
+	var walk func(n *node)
+	walk = func(n *node) {
+		for _, l := range n.kids {
+			switch {
+			case l.is("Include"), l.is("IncludeOptional"), l.is("Use"):
+				x.wary(text, l)
+			case l.is("LocationMatch"), l.is("Proxy"), l.is("ProxyMatch"), l.is("Location") && (len(l.words) != 2 || strings.ContainsAny(l.words[1], "~*?[")):
+				if guarded(l) {
+					x.wary(text, l)
 				}
+			case l.is("Location"):
+				p := strings.TrimRight(l.words[1], "/") + "/"
+				if !strings.HasPrefix(at, p) || strings.HasPrefix(x.Path, p) { // about something else, or about ours as well
+					continue
+				}
+				for _, y := range l.kids {
+					if limit(y) {
+						for _, line := range strings.Split(strings.TrimSpace(text[y.from:y.to]), "\n") {
+							x.extra = append(x.extra, strings.TrimSpace(line))
+						}
+					} else if y.body > 0 && guarded(y) || y.is("Include") || y.is("IncludeOptional") {
+						x.wary(text, y)
+					}
+				}
+			case l.body > 0 && !l.is("Directory") && !l.is("Files") && !l.is("VirtualHost"): // <IfModule …> and the like
+				walk(l)
 			}
 		}
+	}
+	walk(top)
+	if site != nil {
+		walk(site)
 	}
 }
 

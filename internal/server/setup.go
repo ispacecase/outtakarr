@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -30,16 +31,21 @@ func (s *Server) setup() map[string]route {
 			if err != nil {
 				return nil, err
 			}
-			fs := find.Look(home)
+			fs := find.All(c.Context(), home)
 			out := []find.Found{}
 			for _, f := range fs {
 				k := adapter.Find(f.Kind)
-				if k == nil || slices.ContainsFunc(s.E.Conns(), func(c adapter.Conn) bool { return c.Kind == f.Kind && place(c.URL) == place(f.URL) }) {
+				if k == nil || slices.ContainsFunc(s.E.Conns(), func(c adapter.Conn) bool {
+					return c.Kind == f.Kind && (f.Folder != "" && filepath.Clean(c.Options["folder"]) == f.Folder || f.Folder == "" && place(c.URL) == place(f.URL))
+				}) {
 					continue
 				}
-				f.Name = k.Name
+				f.Name, f.Hint = k.Name, k.Hint
 				for _, n := range k.Fields {
-					if n != "user" && f.Secret[n] == "" && !(k.ID == "rtorrent") {
+					if n == "folder" || n == "web" {
+						continue
+					}
+					if (n != "user" || f.Seen && f.User == "") && f.Secret[n] == "" && !(k.ID == "rtorrent") {
 						f.Needs = append(f.Needs, n)
 					}
 				}
@@ -59,16 +65,23 @@ func (s *Server) setup() map[string]route {
 				return nil, bad("the demo connects to nothing real")
 			}
 			home, _ := os.UserHomeDir()
-			for _, f := range find.Look(home) {
+			for _, f := range find.All(c.Context(), home) {
 				if f.ID != x.ID {
 					continue
 				}
 				for k, v := range x.Secret {
 					if v != "" {
+						if k == "user" {
+							f.User = v
+							continue
+						}
 						f.Secret[k] = v
 					}
 				}
 				k := adapter.Conn{Kind: f.Kind, Name: x.Name, URL: f.URL, User: f.User, Secret: f.Secret}
+				if f.Folder != "" {
+					k.Options = map[string]string{"folder": f.Folder}
+				}
 				if err := s.tidy(&k); err != nil {
 					return nil, err
 				}

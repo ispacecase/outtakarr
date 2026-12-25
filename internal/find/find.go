@@ -21,9 +21,12 @@ type Found struct {
 	Name   string            `json:"name"`
 	URL    string            `json:"url"`
 	User   string            `json:"user,omitempty"`
+	Folder string            `json:"folder,omitempty"`
 	From   string            `json:"from"` // the file it was read from, starting at ~
 	Has    []string          `json:"has"`  // which secrets were found
 	Needs  []string          `json:"needs"`
+	Seen   bool              `json:"seen,omitempty"` // it answered, but its settings are out of reach
+	Hint   string            `json:"hint,omitempty"` // where the missing part is found
 	Secret map[string]string `json:"-"`
 }
 
@@ -215,6 +218,11 @@ func Look(home string) []Found {
 				}
 				continue
 			}
+			if e.Name() == "metadata.db" && e.Type().IsRegular() && calibre(p) && len(out) < 200 { // a Calibre library is a folder, not a program
+				rel, _ := filepath.Rel(home, dir)
+				out = append(out, Found{ID: "calibre " + dir, Kind: "calibre", Folder: dir, From: "~/" + rel, Has: []string{}, Needs: []string{}, Secret: map[string]string{}})
+				continue
+			}
 			for _, r := range byFile[e.Name()] {
 				if !e.Type().IsRegular() || !inside(home, p, r.dir) {
 					continue
@@ -248,6 +256,12 @@ func Look(home string) []Found {
 	walk(home, 0)
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
+}
+
+// calibre knows its database by what stands beside it: a folder for each author, with a book in it that has a metadata.opf.
+func calibre(p string) bool {
+	m, _ := filepath.Glob(filepath.Join(filepath.Dir(p), "*", "*", "metadata.opf"))
+	return len(m) > 0
 }
 
 func inside(home, p, want string) bool {

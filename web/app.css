@@ -225,6 +225,10 @@ fieldset { border: 0; padding: 0; margin: 0; } legend { font-weight: 600; } .war
 @media (max-width: 760px) { .door { grid-template-columns: 1fr; gap: 26px; margin-top: 0; } .doorart { height: 130px; } .desk { grid-template-columns: minmax(0, 1fr); } .side a { font-size: 19px; padding: 14px 0; margin: 0; border: 0; border-top: 1px solid var(--line); } .picks li { flex-wrap: wrap; } .picks li.tall > div:first-child, .picks li:has(.acts input) > div:first-child { flex-basis: 100%; } .slide { grid-template-columns: 1fr 34px; gap: 2px 12px; } .slide span { grid-column: 1 / -1; } .rail { gap: 6px 14px; } .rail li { min-width: 64px; } }
 @media (forced-colors: active) { .switch input { border: 1px solid; } }
 .guide { max-width: 860px; }
+.railbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; } .rail button { color: inherit; }
+.where { margin: 6px 0 0; max-width: 56ch; } .guide .acts input { width: 210px; } .guide form.acts { flex-wrap: wrap; justify-content: flex-end; max-width: 460px; }
+.joined { display: flex; flex-wrap: wrap; gap: 8px 22px; color: var(--soft); } .joined li::before, .checks li.good b::before { content: ''; display: inline-block; width: 6px; height: 11px; margin: 0 9px 2px 3px; border: solid var(--good, currentColor); border-width: 0 2.5px 2.5px 0; transform: rotate(42deg); vertical-align: middle; }
+@media (max-width: 760px) { .railbar { flex-direction: column-reverse; gap: 0; } .rail { gap: 6px 14px; } .rail li { min-width: 0; } .guide .picks li.tall { flex-direction: column; align-items: stretch; } .guide form.acts { justify-content: flex-start; } .guide .acts input { flex: 1; } }
 @media (min-width: 761px) { .three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
 /* Slim down */
