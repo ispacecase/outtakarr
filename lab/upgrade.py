@@ -1,6 +1,6 @@
 """Updates a real Reclaimarr 1.0.3 to this version and looks whether anything got lost. Runs in containers of its own.
 
-    ./dev release 1.1.0 && python3 lab/upgrade.py [update|install|stopped|broken]
+    ./dev release <version> && python3 lab/upgrade.py [update|install|stopped|broken]
 
 It needs the files of the old release in .cache/old (gh release download v1.0.3 -D .cache/old).
 """
@@ -14,6 +14,10 @@ for port, d in ((9001, '/old'), (9002, '/new')):
     threading.Thread(target=http.server.ThreadingHTTPServer(('127.0.0.1', port), functools.partial(q, directory=d)).serve_forever, daemon=True).start()
 def sh(c, **k):
     r = subprocess.run(c, shell=True, capture_output=True, text=True, **k); return r.stdout + r.stderr
+def kept(a, b): # a new version may know more, but never less, and never something else
+    if isinstance(a, dict): return isinstance(b, dict) and all(k in b and kept(a[k], b[k]) for k in a)
+    if isinstance(a, list): return isinstance(b, list) and len(a) == len(b) and all(map(kept, a, b))
+    return a == b
 bad = 0
 def show(what, good, said=''):
     global bad; bad += not good; print(('  yes  ' if good else '  NO   ') + what + (f'   [{said}]' if said and not good else ''))
@@ -64,14 +68,14 @@ if way == 'broken':
         time.sleep(1)
     show('the old version runs', '1.0.3' in sh(f'{B}/reclaimarr version') and 'is running' in sh(f'{B}/reclaimarr status'), sh(f'{B}/reclaimarr status'))
 else:
-    show('the new command is there and runs', 'outtakarr 1.1' in sh(B + '/outtakarr version') and 'is running' in sh(B + '/outtakarr status'), sh(B + '/outtakarr status'))
+    show('the new command is there and runs', 'outtakarr' in sh(B + '/outtakarr version') and '1.0.3' not in sh(B + '/outtakarr version') and 'is running' in sh(B + '/outtakarr status'), sh(B + '/outtakarr status'))
     show('the old command still works', 'is running' in sh(B + '/reclaimarr status'))
     show('settings live in the new folder', os.path.exists(D + '/outtakarr/outtakarr.db') and not os.path.islink(D + '/outtakarr') and not glob.glob(D + '/outtakarr/reclaimarr.db*'), sh(f'ls -la {D} {D}/*'))
     ct = sh('crontab -l'); show('the lines that keep it running have the new name', ct.count('# outtakarr') == 2 and 'reclaimarr' not in ct, ct)
 if way == 'broken':
     api('user', {'name': 'later', 'role': 'viewer', 'password': 'made-up-password'}); was['users'] = api('users') # changed after the failed update
     sh(f'{NEW} {B}/reclaimarr update'); time.sleep(1)
-    show('a second try works', 'outtakarr 1.1' in sh(B + '/outtakarr version') and 'is running' in sh(B + '/outtakarr status'), sh(B + '/outtakarr status'))
+    show('a second try works', 'outtakarr' in sh(B + '/outtakarr version') and '1.0.3' not in sh(B + '/outtakarr version') and 'is running' in sh(B + '/outtakarr status'), sh(B + '/outtakarr status'))
     sh(B + '/outtakarr stop; ' + B + '/outtakarr start'); time.sleep(1)
 now = {k: api(k) for k in was}
 show('still signed in, at the same address', 'error' not in now['settings'], now['settings'])
@@ -81,7 +85,7 @@ for k in was:
     if k == 'conns': a, b = ([(x['id'], x['name'], x['kind']) for x in s] for s in (a, b))
     if k == 'ops': a, b = ([(x['id'], x['state'], len(x['steps'])) for x in s] for s in (a, b))
     if k == 'users': a, b = (json.dumps(s, sort_keys=True) for s in (a, b))
-    show(f'{k} are the same', a == b and bool(a), f'{a} / {b}')
+    show(f'{k} are the same', kept(a, b) and bool(a), f'{a} / {b}')
 p = api('preview/bin', {'kind': 'restore', 'rows': [x['id'] for x in now['bin']]}); api('run', {'Plan': p.get('id', '')}); time.sleep(2)
 show('the film comes back out of the recycle bin, whole', os.path.exists(film) and open(film, 'rb').read() == body, p)
 if way != 'broken':
