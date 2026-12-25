@@ -23,14 +23,14 @@ export async function review(start, ctx) {
   function show(p, changed) {
     const T = p.totals, blocks = p.blocks || [], items = p.items || [], n = items.length;
     const days = ctx.binDays ?? 14, back = new Date(now() + days * 864e5);
-    const gone = items.filter(i => i.forever), binned = items.filter(i => !i.forever && i.how.copies.length), files = gone.length + binned.length;
+    const gone = items.filter(i => i.forever), binned = items.filter(i => !i.forever && i.how.copies.length), files = gone.length + binned.length, kind = items.every(i => i.row.startsWith('f:')) ? 'file' : 'title';
     const shelf = pool => home?.shelves.find(x => x.pool === pool);
     const ready = () => !blocks.length && p.steps.length && (sure || !gone.length);
     const go = h('button', { class: 'btn ' + (gone.length ? 'danger' : 'main'), disabled: !ready(), onclick: busy(null, async () => {
       if (asOf) { try { await api('wish', picks()); s.close(); ctx.tray(null); say('Kept. It happens when home is back, if nothing changed by then.'); ctx.again(); } catch (e) { oops(e); } return; }
       try { const o = await api('run', { Plan: p.id }); s.close(); ctx.tray(null); location.hash = '#/op/' + o.id; }
       catch (e) { if (e.code === 409) { show(e.data, true); s.d.scrollTo(0, 0); } else oops(e); } }) },
-      gone.length && binned.length ? `Delete ${gone.length.toLocaleString()} for good, move ${binned.length.toLocaleString()} to the bin` : gone.length ? `Delete ${many(gone.length, 'title')} for good` : binned.length ? `Move ${many(binned.length, 'title')} to the recycle bin` : 'Do it');
+      gone.length && binned.length ? `Delete ${gone.length.toLocaleString()} for good, move ${binned.length.toLocaleString()} to the bin` : gone.length ? `Delete ${many(gone.length, kind)} for good` : binned.length ? `Move ${many(binned.length, kind)} to the recycle bin` : 'Do it');
     if (asOf) put(go, 'Do this when home is back');
     put(s.body,
       asOf ? h('p', { class: 'verdict mid' }, h('b', {}, 'Home is out of reach.'), ` This is made of what was true ${ago(asOf)}. Once home is back, every file is checked again there. If anything is different by then, nothing happens until you have looked again.`) : null,

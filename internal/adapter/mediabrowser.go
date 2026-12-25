@@ -77,6 +77,7 @@ type mbItem struct {
 	People                                                     []struct{ Name, Type string }
 	SeriesName, SeriesId, SeasonId, SeasonName, Album, AlbumId string
 	AlbumArtist                                                string
+	Artists                                                    []string
 	ParentIndexNumber, IndexNumber                             *int
 	RunTimeTicks                                               int64
 	ProviderIds                                                map[string]string
@@ -262,6 +263,9 @@ func (m *mb) read(ctx context.Context, s *model.Snapshot, only []string) error {
 						it.Group = fmt.Sprintf("Season %d", *x.ParentIndexNumber)
 					}
 				case "Audio":
+					if x.AlbumArtist == "" && len(x.Artists) > 0 {
+						x.AlbumArtist = x.Artists[0]
+					}
 					it.Kind, it.Show, it.Group, it.ShowID = model.Music, x.AlbumArtist, x.Album, x.AlbumId
 				case "Book", "AudioBook":
 					it.Kind = model.Book

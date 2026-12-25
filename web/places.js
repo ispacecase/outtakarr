@@ -45,7 +45,7 @@ export async function op(main, ctx, id) {
 export async function bin(main, ctx) {
   const [all, home] = await Promise.all([api('bin'), api('home')]), here = all.filter(b => b.state === 'here' && !b.pin), pins = all.filter(b => b.pin), odd = all.filter(b => b.state !== 'here'), chosen = new Set();
   const size = bs => [...new Map(bs.map(b => [b.file, b.size])).values()].reduce((a, b) => a + b, 0); // two names, one file, one size
-  const groups = Object.values(Object.groupBy(here, b => b.op + b.row)), ids = gs => gs.flat().map(b => b.id), total = bytes(size(here));
+  const groups = Object.values(Object.groupBy(here, b => b.op + b.row + (b.row === 't:' ? b.title : ''))), ids = gs => gs.flat().map(b => b.id), total = bytes(size(here));
   const empty = gs => confirmPlan('preview/bin', { kind: 'empty', rows: ids(gs) }, 'Delete for good', `Delete ${many(gs.length, 'title')} for good`, ctx, true);
   const back = gs => confirmPlan('preview/bin', { kind: 'restore', rows: ids(gs) }, 'Put back', `Put back ${many(gs.length, 'title')}`, ctx);
   const tray = () => { const gs = [...chosen]; ctx.tray(gs.length ? [fan(gs.map(g => g[0])), h('div', {}, h('b', {}, bytes(size(gs.flat()))), h('div', { class: 'soft small' }, many(gs.length, 'title'))), h('div', { class: 'end' }, h('button', { class: 'btn', onclick: () => empty(gs) }, 'Delete for good'), h('button', { class: 'btn main', onclick: () => back(gs) }, 'Put back'))] : null); };
@@ -62,23 +62,32 @@ export async function bin(main, ctx) {
 const heads = { ended: ['Asked for, but only for a while', 'The date somebody set for these has passed.'], vanished: ['Downloads that disappeared', 'They were removed outside Outtakarr. The library copy is safe, but it may be the only thing still using the space.'], orphan: ['Files nothing knows about', 'No download, manager or media server mentions them.'], copies: ['The same file, stored twice', 'Two identical copies can become one shared file. Both names keep working, and one copy’s space comes back.'], import: ['Finished but never imported', ''], stuck: ['Downloads going nowhere', ''], ghost: ['Listed, but the file is missing', ''] };
 // Twenty episodes stored twice are one problem, not twenty.
 const some = fs => { let n = 0; return fs.filter((f, i) => (n += f.size) < 40 * 2 ** 30 || i === 0); }; // every byte is compared, so a sitting has a limit
-const tally = fs => fs.filter(f => f.kind !== 'copies').length + pairs(fs.filter(f => f.kind === 'copies')).length;
+const tally = fs => fs.filter(f => f.kind !== 'copies' && f.kind !== 'orphan').length + ['copies', 'orphan'].reduce((n, k) => n + gather(k, fs.filter(f => f.kind === k)).length, 0);
 function pairs(fs) {
   const by = new Map(); for (const f of fs) by.has(f.title) ? by.get(f.title).push(f) : by.set(f.title, [f]);
   return [...by.values()].map(g => g.length === 1 ? g[0] : { ...g[0], all: g, size: g.reduce((n, f) => n + f.size, 0), text: `${g.length} files, each stored twice at exactly the same size. If their contents match, each pair can share one copy.`, detail: g.slice(0, 2).flatMap(f => f.detail) });
 }
+
+// The chapters of one audiobook, or the songs of one record, are one thing nobody knows about. Films in one folder are not.
+const heard = /\.(mp3|m4a|m4b|flac|ogg|opus|wav)$/i;
+function folders(fs) {
+  const by = new Map(), at = f => heard.test(f.title) && f.finish ? f.detail[0].replace(/\/[^/]*$/, '') : f.id;
+  for (const f of fs) by.has(at(f)) ? by.get(at(f)).push(f) : by.set(at(f), [f]);
+  return [...by].map(([dir, g]) => g.length === 1 ? g[0] : { ...g[0], all: g, title: dir.split('/').at(-1), size: g.reduce((n, f) => n + f.size, 0), rows: null, text: `No download, manager or media server knows these ${g.length} files.`, finish: { ...g[0].finish, rows: g.flatMap(f => f.finish.rows) }, detail: [dir, ...g.slice(0, 3).map(f => f.title), ...(g.length > 3 ? [`and ${g.length - 3} more`] : [])] });
+}
+const gather = (k, fs) => k === 'copies' ? pairs(fs) : k === 'orphan' ? folders(fs) : fs;
 
 export async function trouble(main, ctx) {
   const fs = await api('trouble'); let hidden = false;
   const draw = () => {
     const open = fs.filter(f => !f.dismissed), gone = fs.filter(f => f.dismissed), size = open.reduce((n, f) => n + (f.size || 0), 0);
     const one = f => h('div', { class: 'finding' + (f.dismissed ? ' gone' : '') }, f.rows?.[0]?.startsWith('t:') ? cover(f.rows[0], f.title) : null, h('div', {}, h('h3', { class: f.rows?.[0] ? 'film' : '' }, f.title, f.size ? h('span', { class: 'soft' }, ', ' + bytes(f.size)) : null), f.kind === 'copies' && !f.all ? null : h('p', {}, up(f.text)), (f.detail || []).slice(0, 5).map(x => h('p', { class: 'path small soft', style: { 'overflow-wrap': 'anywhere' } }, x))),
-      h('div', { class: 'acts' }, f.finish ? h('button', { class: 'btn', onclick: () => review({ ...f.finish }, ctx) }, { orphan: 'Remove it', ended: 'Let it go' }[f.kind] || 'Finish the job') : null, f.keep ? h('button', { class: 'btn', onclick: () => confirmPlan('preview/join', { Pairs: some(f.all || [f]).map(x => [x.keep, x.other]) }, 'Make them one file', 'Join them', ctx) }, 'Join them') : null, f.rows?.length && f.rows[0] ? h('button', { class: 'link', onclick: () => openTitle(f.rows[0], ctx) }, 'Look closer') : null,
+      h('div', { class: 'acts' }, f.finish ? h('button', { class: 'btn', onclick: () => review({ ...f.finish }, ctx) }, { orphan: f.all ? 'Remove them' : 'Remove it', ended: 'Let it go' }[f.kind] || 'Finish the job') : null, f.keep ? h('button', { class: 'btn', onclick: () => confirmPlan('preview/join', { Pairs: some(f.all || [f]).map(x => [x.keep, x.other]) }, 'Make them one file', 'Join them', ctx) }, 'Join them') : null, f.rows?.length && f.rows[0] ? h('button', { class: 'link', onclick: () => openTitle(f.rows[0], ctx) }, 'Look closer') : null,
         h('button', { class: 'link', onclick: async () => { for (const x of f.all || [f]) { await api('dismiss', { ID: x.id, Back: !!x.dismissed }); x.dismissed = !x.dismissed; } draw(); ctx.count(tally(fs.filter(x => !x.dismissed))); } }, f.dismissed ? 'Bring it back' : 'Leave it be')));
     const joinAll = xs => { const all = xs.flatMap(f => f.all || [f]), now = some(all), n = bytes(now.reduce((n, f) => n + f.size, 0)); return h('button', { class: 'btn', onclick: () => confirmPlan('preview/join', { Pairs: now.map(x => [x.keep, x.other]) }, 'Make each pair one file', 'Join them', ctx) }, now.length === all.length ? `Join them all, ${n}` : `Join the first ${now.length}, ${n}`); };
-    put(main, h('h1', {}, open.length ? `${many(open.length - open.filter(f => f.kind === 'copies').length + pairs(open.filter(f => f.kind === 'copies')).length, 'loose end')}` + (size > 1e8 ? `, holding ${bytes(size)}.` : '.') : 'No loose ends.'), open.length ? null : h('p', { class: 'soft', style: { 'margin-top': '10px' } }, 'Everything on your drives is accounted for.'),
-      Object.entries(heads).map(([k, [t, d]]) => { const xs = k === 'copies' ? pairs(open.filter(f => f.kind === k)) : open.filter(f => f.kind === k); return xs.length ? h('section', { class: 'sect' }, h('h2', {}, t), d ? h('p', { class: 'soft', style: { 'max-width': '62ch', 'margin-bottom': '10px' } }, d) : null, k === 'copies' && !xs[1] || k !== 'copies' ? null : h('div', { class: 'bar', style: { 'margin-bottom': '14px' } }, joinAll(xs)), xs.map(one)) : null; }),
-      gone.length ? h('section', { class: 'sect' }, h('button', { class: 'link', 'aria-expanded': String(hidden), onclick: () => { hidden = !hidden; draw(); } }, `${many(gone.length, 'thing')} you left alone`), hidden ? gone.map(one) : null) : null);
+    put(main, h('h1', {}, open.length ? `${many(tally(open), 'loose end')}` + (size > 1e8 ? `, holding ${bytes(size)}.` : '.') : 'No loose ends.'), open.length ? null : h('p', { class: 'soft', style: { 'margin-top': '10px' } }, 'Everything on your drives is accounted for.'),
+      Object.entries(heads).map(([k, [t, d]]) => { const xs = gather(k, open.filter(f => f.kind === k)); return xs.length ? h('section', { class: 'sect' }, h('h2', {}, t), d ? h('p', { class: 'soft', style: { 'max-width': '62ch', 'margin-bottom': '10px' } }, d) : null, k === 'copies' && !xs[1] || k !== 'copies' ? null : h('div', { class: 'bar', style: { 'margin-bottom': '14px' } }, joinAll(xs)), xs.map(one)) : null; }),
+      gone.length ? h('section', { class: 'sect' }, h('button', { class: 'link', 'aria-expanded': String(hidden), onclick: () => { hidden = !hidden; draw(); } }, `${many(gone.length, 'thing')} you left alone`), hidden ? [...folders(gone.filter(f => f.kind === 'orphan')), ...gone.filter(f => f.kind !== 'orphan')].map(one) : null) : null);
   };
   draw();
 }

@@ -426,8 +426,12 @@ func (b *joiner) title(s *Source, t *model.Title) {
 
 func (b *joiner) item(s *Source, i *model.Item) {
 	n := node{key: "i:" + i.Conn + "|" + i.ID, kind: i.Kind, name: i.Name, year: i.Year, ids: i.IDs, i: i}
-	switch i.Kind {
-	case model.Show, model.Music:
+	if i.Kind == model.Music && nobody(i.Show) {
+		// Songs without an artist have only that in common. An album is held together, anything else stands alone.
+		if i.Group != "" && i.ShowID != "" {
+			n.key, n.name = "s:"+i.Conn+"|music|#"+i.ShowID+"|"+strings.ToLower(i.Group), i.Group
+		}
+	} else if i.Kind == model.Show || i.Kind == model.Music {
 		if i.ShowID != "" || i.Show != "" { // all episodes of a show belong together
 			id := i.ShowID
 			if id == "" { // a server that leaves it out must not make every show one show
@@ -439,7 +443,7 @@ func (b *joiner) item(s *Source, i *model.Item) {
 				n.ids = i.IDs
 			}
 		}
-	case model.Book:
+	} else if i.Kind == model.Book {
 		if i.ShowID != "" && i.Show != "" { // comics that run on
 			n.key, n.name, n.ids, n.year = "s:"+i.Conn+"|book|"+i.ShowID, i.Show, nil, 0
 		}
@@ -454,6 +458,14 @@ func (b *joiner) item(s *Source, i *model.Item) {
 		n.objs = append(n.objs, p.Obj)
 	}
 	b.add(n)
+}
+
+func nobody(artist string) bool {
+	switch strings.ToLower(strings.Trim(artist, " []<>()")) {
+	case "", "unknown", "unknown artist":
+		return true
+	}
+	return false
 }
 
 func (b *joiner) finish() {

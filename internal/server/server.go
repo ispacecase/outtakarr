@@ -485,10 +485,11 @@ func (s *Server) sources() []SourceShow {
 func (s *Server) home(c *call) (any, error) {
 	n, twice := 0, map[string]bool{}
 	for _, f := range s.E.Trouble() {
-		if f.Gone || f.Kind == "copies" && twice[f.Title] { // a season stored twice is one problem
+		if k := f.Heap(); f.Gone || k != "" && twice[k] { // a season stored twice is one problem
 			continue
+		} else if k != "" {
+			twice[k] = true
 		}
-		twice[f.Title] = twice[f.Title] || f.Kind == "copies"
 		n++
 	}
 	var run *OpShow

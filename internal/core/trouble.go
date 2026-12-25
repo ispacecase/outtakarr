@@ -28,6 +28,22 @@ type Finding struct {
 	Gone   bool      `json:"dismissed,omitempty"`
 }
 
+// Heap is what findings that are really one problem have in common: a season stored twice, the chapters of one audiobook.
+// The page gathers them the same way (web/places.js).
+func (f Finding) Heap() string {
+	switch {
+	case f.Kind == "copies":
+		return "copies:" + f.Title
+	case f.Kind == "orphan" && len(f.Detail) > 0 && sound(f.Title):
+		return "orphan:" + path.Dir(f.Detail[0])
+	}
+	return ""
+}
+
+func sound(p string) bool {
+	return slices.Contains([]string{".mp3", ".m4a", ".m4b", ".flac", ".ogg", ".opus", ".wav"}, strings.ToLower(path.Ext(p)))
+}
+
 var video = map[string]bool{".mkv": true, ".mp4": true, ".avi": true, ".m4v": true, ".ts": true, ".m2ts": true, ".wmv": true, ".mov": true, ".mpg": true, ".mpeg": true, ".webm": true, ".iso": true, ".flac": true, ".mp3": true, ".m4a": true, ".ogg": true, ".opus": true, ".wav": true, ".m4b": true, ".epub": true, ".mobi": true, ".azw3": true, ".pdf": true, ".cbz": true, ".cbr": true}
 
 // WhyBack reads a manager's history after a moment and says why it fetched something again.

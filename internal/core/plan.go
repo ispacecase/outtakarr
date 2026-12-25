@@ -352,7 +352,11 @@ func (x *planner) build() {
 func (x *planner) item(s *Scope, h How) {
 	r := x.l.row(levelOf(s.Row), s)
 	_, own := x.c.Own[s.Row]
-	x.p.Items = append(x.p.Items, Item{Row: s.Row, Title: r.Title, Part: or(r.Sub, r.Name), How: h, Own: own})
+	name, part := r.Title, or(r.Sub, r.Name)
+	if name == "" { // a file nothing knows has only its own name
+		name, part = r.Name, ""
+	}
+	x.p.Items = append(x.p.Items, Item{Row: s.Row, Title: name, Part: part, How: h, Own: own})
 }
 
 // treat says what happens to a file. A file of two titles gets what both agree to.
@@ -1209,6 +1213,12 @@ func (x *planner) steps(jobs []*JobN) {
 		s := Step{Host: q.Host, Path: q.Path, Shown: l.Show(q)}
 		if len(q.Obj.Ts) > 0 {
 			s.Title, s.Name = q.Obj.Ts[0].Key, q.Obj.Ts[0].Name
+		} else { // the recycle bin and the history have to call it something
+			s.Name = base(q.Path)
+			if sound(q.Path) {
+				s.Name = base(path.Dir(q.Path))
+			}
+			p.Titles = model.Uniq(append(p.Titles, s.Name))
 		}
 		for _, src := range l.W.Sources {
 			if src.Family == "player" && !still[src.Kind] && src.Host == q.Host && src.Snap != nil && x.hows[q.Obj].Refresh {

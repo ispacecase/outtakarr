@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -1078,5 +1079,38 @@ func TestRequestWithAnEndDate(t *testing.T) {
 	}
 	if r.w.Did("discard")+r.w.Did("remove") > 0 {
 		t.Fatal("it is suggested, not done")
+	}
+}
+
+func TestSongsWithoutAnArtistAreNotOneThing(t *testing.T) {
+	r := newRig(t)
+	r.w.Lock(func() {
+		for i, x := range [][3]string{{"", "", ""}, {"", "", ""}, {"Unknown Artist", "Side one", "u"}, {"Unknown Artist", "Side one", "u"}, {"Unknown Artist", "Side two", "u"}} {
+			p := fmt.Sprintf("/demo/library/songs/%d.mp3", i)
+			r.w.Disk.Add(p, p, 1<<20)
+			r.w.ItemsL = append(r.w.ItemsL, model.Item{Conn: "plex-demo", ID: fmt.Sprint("song", i), Kind: model.Music, Name: fmt.Sprint("Song ", i), Show: x[0], Group: x[1], ShowID: x[2], Paths: []string{p}, Sizes: []int64{1 << 20}, Watch: map[string]model.Watch{}})
+		}
+		for i := range 3 {
+			r.w.Disk.Add(fmt.Sprintf("/demo/library/A long book/%d.mp3", i), fmt.Sprint("chapter", i), int64(i+1)<<20)
+		}
+	})
+	r.e.SyncAll(bg)
+	got := map[string]int{}
+	for _, x := range r.e.Lib().Ts {
+		if x.Kind == model.Music && (strings.HasPrefix(x.Name, "Song") || strings.HasPrefix(x.Name, "Side") || x.Name == "" || x.Name == "Unknown Artist") {
+			got[x.Name]++
+		}
+	}
+	if want := map[string]int{"Song 0": 1, "Song 1": 1, "Side one": 1, "Side two": 1}; !maps.Equal(got, want) {
+		t.Fatalf("songs that share only a missing name: %v", got)
+	}
+	heaps := map[string]int{}
+	for _, f := range r.e.Trouble() {
+		if f.Kind == "orphan" {
+			heaps[f.Heap()]++
+		}
+	}
+	if len(heaps) != 1 {
+		t.Fatalf("the chapters of one book are one loose end: %v", heaps)
 	}
 }

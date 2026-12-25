@@ -49,6 +49,7 @@ class App:
             with self.o.open(r.Request("http://127.0.0.1:18794/api/" + p, None if b is None else json.dumps(b).encode(), {"X-Outtakarr": "1", "Content-Type": "application/json"}), timeout=240) as x: return json.loads(x.read() or b"null")
         except urllib.error.HTTPError as e: return {"error": e.read()[:300].decode()}
 def up():
+    os.umask(0o077); HOUSE.mkdir(parents=True, exist_ok=True); HOUSE.chmod(0o700) # passwords and a sign-in lie in it
     key = jelly(); pid = HOUSE / "pid"
     if pid.exists():
         try: os.kill(int(pid.read_text()), signal.SIGTERM); time.sleep(1)
