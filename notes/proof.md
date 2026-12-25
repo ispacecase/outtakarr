@@ -157,3 +157,5 @@ Tests are named so they can be run again: `./dev test`, or `LAB=all ./dev go tes
 | Somebody's own island | TestOwnIslands, TestIslands, and the one printed in docs/islands.md |
 | The setup guide, word for word | Real SSH login on an empty Debian: lab/guide.py. Files came from this machine instead of GitHub |
 | Loose chapters removed together and put back | Real house, by the buttons, compared byte for byte |
+| Two episodes in one torrent made smaller, and put back | Real Sonarr, qBittorrent, Jellyfin: lab/shrink.py tv. 2.7 GiB became 1.5 GiB, tracks kept, not fetched again. One episode alone is refused, because the torrent holds the other |
+| Three levels of choices when cleaning up | Browser, on the released build: one title for good, the batch changed around it, set back, "from now on" picked up by the next cleanup. TestOneTitleTreatedDifferently and the four beside it |

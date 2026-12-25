@@ -6,7 +6,7 @@ Updated 24 December 2026. Released: 2.0.0. The container images from testing sta
 - The whole cleanup on real programs: preview, clean up once, gone everywhere, not downloaded again, space measured back, restore (files, torrent and manager entry).
 - All services in the list against the real program, books and comics included. TMDB is the exception.
 - **Getting going:** one install line, then it finds how this machine can be opened (`outtakarr open`), and the page finds programs and folders, checks everything and ends at the shelf. `lab/ways.py` walks ten kinds of machine. Tailscale and a real seedbox host have not been tried.
-- **Making a file smaller:** `lab/shrink.py prove` on real qBittorrent, Radarr and Jellyfin with a graphics card, alone and as a batch, calling off, pausing and putting back. Not tried with Sonarr.
+- **Making a file smaller:** `lab/shrink.py prove` on real qBittorrent, Radarr and Jellyfin with a graphics card, alone and as a batch, calling off, pausing and putting back. `lab/shrink.py tv` does the same with real Sonarr and two episodes in one torrent.
 - **The town and the game** on a real house (`lab/house.py up`): Jellyfin with two made-up people and two years of history, plus the three book programs. First light took 15 seconds.
 - **A model telling the story:** with a real small model on this machine (Qwen 2.5 3B, llama.cpp). It told, kept the key, deleted nothing, gave no ending away. No company's model has been tried.
 - **Two copies**, `lab/two.py`. Not tried between two different machines.
@@ -26,4 +26,4 @@ Updated 24 December 2026. Released: 2.0.0. The container images from testing sta
 - `python3 lab/shelves.py` fills `.cache/shelves` with things that are free to share.
 
 ## Next
-Letters and dragging in the flat by hand; compressing with Sonarr; then IDEAS.md.
+Letters and dragging in the flat by hand; then IDEAS.md.

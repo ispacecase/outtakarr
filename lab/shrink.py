@@ -1,6 +1,7 @@
 """Makes films you already have smaller, with the real programs around them: qBittorrent, Radarr and Jellyfin. The two films
 are public domain (python3 lab/shelves.py), blown up here to the size a careless release would have.
     python3 lab/shrink.py up       start everything and let Radarr fetch them, through a real download
+    python3 lab/shrink.py tv       start Sonarr too, with two heavy episodes in one torrent, and do the same with those
     python3 lab/shrink.py prove    then: wait for seeding, pause, make, check, put back, a batch, and for good"""
 import json, os, pathlib, shutil, subprocess, sys, time
 sys.path.insert(0, str(pathlib.Path(__file__).parent)); import lab
@@ -80,4 +81,49 @@ def prove():
     finally:
         c.stop(); print(open(c.dir + "/log").read()[-900:]); shutil.rmtree(two.S)
     print("All right." if not bad else f"{len(bad)} wrong: {bad}")
-if __name__ == "__main__": {"up": up, "prove": prove}[sys.argv[1]]()
+PACK = "Sherlock.Holmes.1954.S01.1080p.BluRay.x264-HEAVY"
+def tv():
+    lab.make(); sys.argv = ["x"]; import make_media as m, two; m.index = json.load(open(D + "/hub/index.json")); bad, check = two.bad, two.check; L = f"{D}/media"
+    for e in (1, 2):
+        p = f"{D}/media/seed/{PACK}/{PACK.replace('S01', f'S01E{e:02d}')}.mkv"; os.makedirs(os.path.dirname(p), exist_ok=True); src = next((ROOT / ".cache/shelves/tv").rglob(f"*S01E{e:02d}*.mkv"))
+        if not os.path.exists(p):
+            srt = D + "/tv.srt"; open(srt, "w").write("".join(f"{i+1}\n00:{i:02d}:05,000 --> 00:{i:02d}:09,000\nCard number {i+1}\n\n" for i in range(24))); print("blowing up episode", e, flush=True)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-i", srt, "-map", "0:v:0", "-map", "0:a:0", "-map", "0:a:0", "-map", "1:s", "-vf", "scale=1440:1080,setsar=1,noise=alls=6:allf=t", "-r", "25", "-c:v", "libx264", "-preset", "ultrafast", "-b:v", "7M", "-maxrate", "8M", "-bufsize", "14M", "-c:a", "aac", "-c:s", "srt", "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=spa", "-metadata:s:s:0", "language=eng", p], check=True)
+    m.torrent(PACK, 5000); json.dump(list({r["file"]: r for r in m.index}.values()), open(D + "/hub/index.json", "w"), indent=1); S = ["hub", "seeder", "qbittorrent", "sonarr", "jellyfin"]
+    for s in S: os.makedirs(f"{D}/{s}", exist_ok=True)
+    lab.dc("up", "-d", "--quiet-pull", *S); lab.setup_seeder(); lab.setup_qbittorrent(); a = lab.setup_arr("sonarr", "sonarr", "/data/library/tv", "sonarr", "tvCategory", [5000])
+    look = [x for x in a("series/lookup?term=Sherlock%20Holmes%201954") if x["year"] == 1954]; print("  Sonarr knows it as", look[0]["title"]); lab.add_series(a, look[0]["title"], 1954)
+    show = lambda: next(x for x in a("series") if x["year"] == 1954); eps = lambda: {e["episodeNumber"]: e for e in a(f"episode?seriesId={show()['id']}&includeEpisodeFile=true") if e["seasonNumber"] == 1 and e["episodeNumber"] < 3}
+    lab.wait(lambda: sum(e["hasFile"] for e in eps().values()) == 2, 420, 5, "sonarr imports"); lab.setup_jellyfin()
+    files = lambda: {int(p.name.split("S01E")[1][:2]): p for p in pathlib.Path(L, "library/tv").rglob("*.mkv") if "1954" in str(p)}; tracks = lambda p: subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type:stream_tags=language", "-of", "csv=p=0", str(p)], capture_output=True, text=True).stdout.split()
+    torrents = lambda: [x["name"] for x in lab.qb()("torrents/info")]; c = two.Copy("home", 18791, "vera")
+    def ended(want, secs=1800):
+        end = time.time() + secs; x = None
+        while time.time() < end:
+            x = c("press")["items"]
+            if not x or x[0]["state"] in (*want, "stuck", "worse"): return x and x[0]
+            time.sleep(2)
+        return x
+    def run(p):
+        x = c("run", {"plan": p["id"]})
+        while c("op?id=" + x["id"])["state"] == "running": time.sleep(1)
+        return c("op?id=" + x["id"])
+    try:
+        x = c("settings", {**c("settings")["settings"], "roots": [{"path": L + "/library", "purpose": "library", "label": "Library"}, {"path": L + "/downloads", "purpose": "download", "label": "Downloads"}], "setupDone": True, "seeding": [{"tracker": "", "none": True}]}); assert "error" not in x, x
+        for n in ("qbittorrent", "sonarr", "jellyfin"):
+            k = lab.conn(n); x = c("conn", {"Kind": n, "URL": k["url"], "Secret": {i: k[i] for i in ("password", "apiKey") if i in k}, "User": k.get("username", ""), "Mappings": k["mappings"]}); check(n + " connects", "error" not in x, x.get("error", ""))
+        c("sync", {}); time.sleep(6); c("sync", {}); time.sleep(3); was = {e: p.stat().st_size for e, p in files().items()}; row = lambda lv, w: next(r["key"] for r in c("rows", {"level": lv, "limit": 200})["rows"] if w in json.dumps(r) and "Sherlock" in json.dumps(r))
+        print("  ", {e: s >> 20 for e, s in was.items()}, torrents())
+        one = c("preview/press", {"Rows": [row("unit", "S01E01")], "Level": "same"}); print("   one episode out of the pack:", one.get("error") or [b["text"] for b in one["blocks"]] or [s["text"] for s in one["steps"]]); [print("      warns:", w) for w in one.get("warn") or []]
+        p = c("preview/press", {"Rows": [row("title", "Sherlock")], "Level": "same"}); check("the whole show can be looked over", "id" in p and not p.get("blocks"), p.get("error") or p.get("blocks")); [print("     ", s["text"]) for s in p["steps"]]
+        before = {e: tracks(f) for e, f in files().items()}; x = c("press/begin", {"Plan": p["id"]}); check("a yes lines it up", isinstance(x, list), x); x = ended(["ready"]); check("both took their places", x and x["state"] == "ready", x); print("  ", x and x.get("note"))
+        now = files(); size = {e: q.stat().st_size for e, q in now.items()}; print("  ", {e: s >> 20 for e, s in size.items()}); check("both are smaller, and one file each", len(now) == 2 and all(size[e] < was[e] * .7 for e in was)); check("sound tracks and subtitles are all there", {e: tracks(f) for e, f in now.items()} == before, {e: tracks(f) for e, f in now.items()})
+        e = eps(); check("Sonarr has the new files", all(e[i].get("episodeFile", {}).get("size") == size[i] for i in size), [z.get("episodeFile", {}).get("size") for z in e.values()]); check("and stopped watching those episodes for bigger ones", not any(z["monitored"] for z in e.values())); check("the torrent is gone", PACK not in torrents(), torrents())
+        jf = lambda: sorted(i["MediaSources"][0]["Size"] for i in lab.jf("/Items?Recursive=true&IncludeItemTypes=Episode&Fields=MediaSources", token=lab.conn("jellyfin")["apiKey"])["Items"] if i["MediaSources"][0]["Size"] in (*size.values(), *was.values())); check("Jellyfin has the new ones, once", jf() == sorted(size.values()), jf())
+        a("command", {"name": "MissingEpisodeSearch"}); time.sleep(45); check("Sonarr does not fetch the big ones again", PACK not in torrents() and {e: q.stat().st_size for e, q in files().items()} == size, torrents())
+        p = c("preview/bin", {"kind": "restore", "op": x["op"], "jobs": "remove", "manager": "remove"}); check("the way back can be looked over", not p.get("blocks"), p.get("blocks")); o = run(p); check("and both originals are back", o["state"] == "done" and {e: q.stat().st_size for e, q in files().items()} == was, [s.get("note") for s in o["steps"]])
+        time.sleep(6); e = eps(); check("with their torrent", PACK in torrents()); check("and Sonarr knows, and watches again", all(e[i].get("episodeFile", {}).get("size") == was[i] and e[i]["monitored"] for i in was), [(z["monitored"], z.get("episodeFile", {}).get("size")) for z in e.values()])
+    finally:
+        c.stop(); print(open(c.dir + "/log").read()[-900:]); shutil.rmtree(two.S)
+    print("All right." if not bad else f"{len(bad)} wrong: {bad}")
+if __name__ == "__main__": {"up": up, "prove": prove, "tv": tv}[sys.argv[1]]()
