@@ -370,6 +370,9 @@ func matched(l *node) bool {
 	return len(l.words) > 1 && (strings.HasPrefix(l.words[1], "/") || strings.HasPrefix(l.words[1], "@") || l.words[1] == "*")
 }
 
+// next stands between what two <Location> blocks say.
+const next = "\x00"
+
 var limits = []string{"auth", "require", "limit", "order", "allow", "deny", "satisfy", "ssl", "session"}
 
 // apacheGate does the same for what Apache's blocks say about who may see the other program.
@@ -401,12 +404,17 @@ func apacheGate(x *Spot, text string, k, where, top, site *node) {
 				}
 			case l.is("Location"):
 				p := strings.TrimRight(l.words[1], "/") + "/"
-				if !strings.HasPrefix(at, p) || strings.HasPrefix(x.Path, p) { // about something else, or about ours as well
+				if !strings.HasPrefix(at, p) { // about something else
 					continue
 				}
-				if slices.ContainsFunc(l.kids, limit) && len(x.extra) > 0 { // two of them put together would let in more people than either alone
-					x.extra = nil
-					x.wary(text, l)
+				if strings.HasPrefix(x.Path, p) { // about ours as well, so it needs no copy; but coming later it would have the last word there
+					if len(x.extra) > 0 && guarded(l) {
+						x.wary(text, l)
+					}
+					continue
+				}
+				if slices.ContainsFunc(l.kids, limit) && len(x.extra) > 0 {
+					x.extra = append(x.extra, next) // each block stays whole and in order, so Apache adds them up the way it does for the other program
 				}
 				for _, y := range l.kids {
 					if limit(y) {
@@ -457,7 +465,15 @@ func (s Spot) Piece(port string) string {
 	case "apache":
 		ls = []string{`ProxyPass "` + p + `" "` + at + `"`, `ProxyPassReverse "` + p + `" "` + at + `"`}
 		if len(s.extra) > 0 {
-			ls = append(append(append(ls, `<Location "`+p+`">`), prefix("    ", s.extra)...), "</Location>")
+			ls = append(ls, `<Location "`+p+`">`)
+			for _, l := range s.extra {
+				if l == next {
+					ls = append(ls, "</Location>", `<Location "`+p+`">`)
+				} else {
+					ls = append(ls, "    "+l)
+				}
+			}
+			ls = append(ls, "</Location>")
 		}
 	case "htaccess":
 		ls = []string{"RewriteEngine On", "RewriteRule ^(.*)$ " + at + "$1 [P,L]"}
