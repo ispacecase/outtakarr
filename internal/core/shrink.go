@@ -419,7 +419,7 @@ func (e *Engine) pressPlan(ctx context.Context, c Choice) (*Plan, error) {
 		case e.DB.Get("taste", tasteKey(f.Host, f.Want, c.Level), &t) == nil && t.Refuse != "":
 			block("refuse", f.Title+": "+t.Refuse, "Leave it as it is, or look for a smaller version to download.")
 		case f.Tried && f.Little:
-			block("little", small(f)+".", "")
+			block("little", small(f.Title, f.Alloc, f.Likely)+".", "")
 		}
 		if x := l.Scope(f.Row); l.W.Pressing[f.Host+"|"+f.Path] || x != nil && x.T != nil && l.W.Swapping[x.T.Key] {
 			block("busy", f.Title+" is already on its way to being smaller.", "")
@@ -878,7 +878,7 @@ func (e *Engine) begin(ctx context.Context, s *Shrink) {
 			f.Likely, f.Secs, f.Tried = t.Size, t.Secs, true
 		}
 		if f.Likely > f.Alloc*85/100 {
-			s.State, s.Note = "stuck", small(f)+", so it stays as it is."
+			s.State, s.Note = "stuck", small(f.Title, f.Alloc, f.Likely)+", so it stays as it is."
 			return
 		}
 		need += f.Likely
@@ -1150,9 +1150,9 @@ func (e *Engine) close(ctx context.Context, s *Shrink) {
 }
 
 // small says why there is no point in it.
-func small(f *Pressing) string {
-	if f.Likely >= f.Alloc {
-		return f.Title + " is packed as tightly as this machine can already. Doing it again would only make it bigger"
+func small(title string, now, then int64) string {
+	if then >= now {
+		return title + " is packed as tightly as this machine can already. Doing it again would only make it bigger"
 	}
-	return fmt.Sprintf("%s would only go from %s to %s. That is not worth losing quality for", f.Title, Bytes(f.Alloc), Bytes(f.Likely))
+	return fmt.Sprintf("%s would only go from %s to %s. That is not worth losing quality for", title, Bytes(now), Bytes(then))
 }
